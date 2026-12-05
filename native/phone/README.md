@@ -10,6 +10,6 @@ A session can send an HTML page with `notify --file board.html`. The phone shows
 
 From the checkout, with the lodge’s Python launcher and uv on PATH, install into an existing data root:
 
-    native/install-phone --wolts-dir /path/to/wolts --owner you@example.com
+    native/install-phone --wolts-dir /path/to/wolts
 
-The installer includes the built page and Web Push dependencies, selects the manifest supported by the installed core, and enables the phone on port 4391 by default. Use `--port` to choose another port. For trusted sites, supply `--lodge-url` and `--phone-url` with the two configured origins. Start the lodge to load a new connector plan. Repeating the command preserves phone data and reports whether files or settings changed. An existing manually installed connector is reported for review before replacement.
+The installer includes the built page and Web Push dependencies, selects the manifest supported by the installed core, and enables the phone on port 4493 by default, with the app in front of it on port 4392. Use `--port` and `--app-port` to choose others. For trusted sites, supply `--lodge-url` with the lodge's own origin. The phone's public address is the lodge's own (see the README at the top); `--phone-url` writes down another one. Start the lodge to load a new connector plan. Repeating the command preserves phone data and reports whether files or settings changed. An existing manually installed connector is reported for review before replacement.

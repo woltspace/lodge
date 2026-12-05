@@ -37,6 +37,7 @@ import os
 import re
 import secrets
 import sqlite3
+import sys
 import threading
 import time
 import urllib.parse
@@ -205,6 +206,28 @@ def wolts() -> list[dict]:
 
 
 LODGE_URL = os.environ.get("LODGE_PHONE_LODGE_URL", "").rstrip("/")
+APP = "native-phone"  # the lodge app in front of this page: <APP>.localhost on this computer, <APP>.<domain> through a tunnel
+_ORIGIN = {"at": 0.0, "value": ""}
+
+
+def phone_origin() -> str:
+    """This page's public address, or "" when the lodge has none: LODGE_PHONE_URL if the owner set one, else the app's
+    name on the lodge's own named tunnel, as the lodge reports it. Asked again after a minute."""
+    if os.environ.get("LODGE_PHONE_URL"):
+        return os.environ["LODGE_PHONE_URL"].rstrip("/")
+    if time.time() - _ORIGIN["at"] > 60:
+        value = ""
+        try:
+            with urllib.request.urlopen(LODGE_API + "/tunnel", timeout=3) as r:
+                d = json.load(r)
+            u = urllib.parse.urlsplit(str(d.get("url") or ""))
+            domain = (u.hostname or "").partition(".")[2]
+            if d.get("mode") == "named" and u.scheme == "https" and "." in domain:
+                value = f"https://{APP}.{domain}"
+        except Exception:
+            value = ""
+        _ORIGIN.update(at=time.time(), value=value)
+    return _ORIGIN["value"]
 
 
 def lodge_origin():
@@ -222,7 +245,7 @@ def lodge_origin():
         named = (re.fullmatch(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})", host) and len(host) <= 253)
         if not (plain and named and (port is None or 1 <= port <= 65535)) or LODGE_URL != f"https://{host}" + (f":{port}" if port else ""):
             return ""
-        mine = urllib.parse.urlsplit(os.environ.get("LODGE_PHONE_URL") or "")
+        mine = urllib.parse.urlsplit(phone_origin())
         mine_host, mine_port = (mine.hostname or "").lower(), mine.port  # read in full, whatever it is: one that can't be read stops here
         if mine_host == host and (mine_port or 443) == (port or 443):
             return ""
@@ -1500,16 +1523,36 @@ class Page(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    access_error = "this phone answers on its own computer only"
+    @property
+    def access_error(self) -> str:
+        return ("open the phone at the lodge's own address and sign in there" if self.passed_on()
+                else "this phone answers on its own computer only")
+
+    def passed_on(self) -> bool:
+        """Came through a proxy or a tunnel: not a browser on this computer."""
+        return any(self.headers.get(h) for h in ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Cf-Connecting-Ip", "X-Real-Ip"))
+
+    def edge_owner(self) -> bool:
+        """Through the lodge's tunnel, the sign-in is Cloudflare's, at its edge, as for every lodge app: whoever the
+        lodge's owner lets in there is let in here. This page checks that the request really carries that sign-in,
+        for this address (access_login). An address with no sign-in in front of it lets nobody in from outside."""
+        here = str(Path(__file__).resolve().parent)  # access_login.py lives beside this file
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import access_login
+        return access_login.signed_in(self.headers.get("Cf-Access-Jwt-Assertion", ""), phone_origin())
 
     def at_home(self) -> bool:
-        """Only this computer, under this computer's own name: nothing passed on by a proxy counts as here."""
+        """The owner through the lodge's tunnel, or this computer under its own name."""
+        if self.passed_on():
+            return self.edge_owner()
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
         named = host in ("127.0.0.1", "localhost") or host.endswith(".localhost")
-        passed = any(self.headers.get(h) for h in ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Cf-Connecting-Ip", "X-Real-Ip"))
-        return named and self.client_address[0] in ("127.0.0.1", "::1") and not passed
+        return named and self.client_address[0] in ("127.0.0.1", "::1")
 
     def known(self) -> bool:
+        if self.passed_on():
+            return self.edge_owner()
         jar = dict(p.strip().split("=", 1) for p in (self.headers.get("Cookie") or "").split(";") if "=" in p)
         with LOCK, db() as c:
             row = c.execute("select v from kv where k='login'").fetchone()
@@ -1518,13 +1561,22 @@ class Page(http.server.BaseHTTPRequestHandler):
     def ours(self) -> bool:
         """A change must come from this page itself, never from another site open in the same browser."""
         origin = self.headers.get("Origin")
-        return (not origin or urllib.parse.urlsplit(origin).netloc == self.headers.get("Host")) and self.headers.get("Sec-Fetch-Site") in (None, "same-origin")
+        if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin"):
+            return False
+        if not origin:
+            return True
+        if self.passed_on():
+            return origin == phone_origin()
+        lodge_port = urllib.parse.urlsplit(LODGE_API).port or 80
+        return urllib.parse.urlsplit(origin).netloc == self.headers.get("Host") or origin == f"http://{APP}.localhost:{lodge_port}"
 
     def do_GET(self):
         if not self.at_home():
             return self.answer(403, {"error": self.access_error})
         url = urllib.parse.urlsplit(self.path)
-        q = urllib.parse.parse_qs(url.query)
+        q = urllib.parse.parse_qs(url.query, keep_blank_values=True)
+        if "k" in q and self.passed_on():  # the one-time link is this computer's door only
+            return self.answer(403, {"error": "the one-time link opens the phone on its own computer only"})
         if url.path == "/" and q.get("k"):
             with LOCK, db() as c:
                 row = c.execute("select v from kv where k='code'").fetchone()
@@ -1618,7 +1670,9 @@ class Page(http.server.BaseHTTPRequestHandler):
         return self.answer(200, page, mimetypes.guess_type(file.name)[0] or "application/octet-stream")
 
     def do_POST(self):
-        if not (self.at_home() and self.known() and self.ours()):
+        if not self.at_home():
+            return self.answer(403, {"error": self.access_error})
+        if not (self.known() and self.ours()):
             return self.answer(403, {"error": "not logged in on this computer"})
         url = urllib.parse.urlsplit(self.path)
         if url.path in ("/api/files", "/api/voice"):
@@ -1736,52 +1790,12 @@ class Page(http.server.BaseHTTPRequestHandler):
         return self.answer(200, m)
 
 
-def canon(email):
-    """Gmail ignores dots, and Access passes on the address as typed."""
-    email = (email or "").strip().lower()
-    local, _, domain = email.partition("@")
-    return (local.replace(".", "") + "@" + domain) if domain in ("gmail.com", "googlemail.com") else email
-
-
-class AccessPage(Page):
-    access_error = "open the protected phone address and sign in with Cloudflare Access"
-
-    def parse_request(self):
-        self.authenticated = False
-        # Authenticate before BaseHTTPRequestHandler dispatches to any HTTP verb.
-        if not super().parse_request():
-            return False
-        from access_login import access_email
-        # The lodge proxy rewrites Host to its loopback upstream. The signed
-        # assertion identifies the owner; ours() checks browser write origins.
-        email = access_email(self.headers.get("Cf-Access-Jwt-Assertion", ""))
-        if email and any(canon(email) == canon(owner) for owner in owners()):
-            self.authenticated = True
-            return True
-        self.answer(403, {"error": self.access_error})
-        return False
-
-    def known(self):
-        return getattr(self, "authenticated", False)
-
-    at_home = known
-
-    def ours(self):
-        return (self.headers.get("Origin") in (None, os.environ["LODGE_PHONE_URL"])
-                and self.headers.get("Sec-Fetch-Site") in (None, "same-origin"))
-
-    def do_GET(self):
-        if "k" in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True):
-            return self.answer(403, {"error": "use the Cloudflare Access app address"})
-        super().do_GET()
-
-
 async def main() -> None:
     global CLIENT, LOOP
     import connector_client
     LOOP = asyncio.get_running_loop()
     db().close()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), AccessPage if "--access" in sys.argv else Page)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Page)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     log.info("the lodge's phone: http://127.0.0.1:%d (page from %s)", PORT, DIST)
@@ -1810,6 +1824,6 @@ async def main() -> None:
 if __name__ == "__main__":
     import sys
     if sys.argv[1:2] == ["link"]:
-        print(f"http://127.0.0.1:{PORT}/?k={login_code()}")
+        print(f"http://{APP}.localhost:{urllib.parse.urlsplit(LODGE_API).port or 80}/?k={login_code()}")
     else:
         asyncio.run(main())

@@ -6,7 +6,7 @@ This is a proof of concept.
 
 ## What is here
 
-- `native/phone/`: the connector (`phone_connector.py`), the small app that fronts it (`app.py`), sign-in checks (`access_login.py`) and the service worker for notifications. See `native/phone/README.md` for how sessions, pages, reactions and Web Push work, and `native/phone/LOOK.md` for where the look lives.
+- `native/phone/`: the connector (`phone_connector.py`), the small app that fronts it (`app.py`), the check of the lodge's sign-in (`access_login.py`) and the service worker for notifications. See `native/phone/README.md` for how sessions, pages, reactions and Web Push work, and `native/phone/LOOK.md` for where the look lives.
 - `native/install-phone`: installs the connector and the built page into a lodge's data folder.
 - `web/`: the page's source (React, Vite, Tailwind).
 - `dist/`: the built page, as the installer ships it.
@@ -16,9 +16,14 @@ This is a proof of concept.
 
 From this checkout, with the lodge's Python launcher and `uv` on PATH:
 
-    native/install-phone --wolts-dir /path/to/wolts --owner you@example.com --phone-url https://native-phone.example.com
+    native/install-phone --wolts-dir /path/to/wolts
 
-Then start the lodge. The installer's options are described in `native/phone/README.md`.
+Then start the lodge. There is nothing to choose and nothing to type about addresses or sign-ins: the Lodge is a lodge app like any other.
+
+- **A lodge with a named tunnel** serves it at `native-phone.<the lodge's domain>`, behind the same Cloudflare Access sign-in as the lodge's other apps. Whoever the owner lets in there is let in here. The Lodge finds out by itself which sign-in protects its address, and lets a request from outside in only when it carries a real one. An address with no sign-in in front of it stays closed to the outside.
+- **A lodge without a tunnel** serves it on its own computer only, at `http://native-phone.localhost:7777`. The installer prints the command that gives a one-time link to open it.
+
+`--owner NAME` sets the name the owner's messages carry (default: the computer's user name). The other options are for tests and unusual setups; see `native/install-phone --help`.
 
 ## Build the page
 
