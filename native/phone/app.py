@@ -1,4 +1,5 @@
-"""Regular lodge app listener. The connector performs authentication on every request."""
+"""Regular lodge app listener. The connector decides who gets in, on every request: it is handed the browser's cookie,
+the sign-in the lodge's edge attached, and every header that says the request was passed on from outside."""
 import http.client
 import http.server
 import os
@@ -23,8 +24,9 @@ class Relay(http.server.BaseHTTPRequestHandler):
         started = False
         try:
             upstream.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
-            for key in ("Host", "Cf-Access-Jwt-Assertion", "Origin", "Sec-Fetch-Site",
-                        "Content-Type", "Content-Length"):
+            for key in ("Host", "Cookie", "Origin", "Sec-Fetch-Site", "Content-Type", "Content-Length",
+                        "Cf-Access-Jwt-Assertion",
+                        "X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Cf-Connecting-Ip", "X-Real-Ip"):
                 if key in self.headers:
                     upstream.putheader(key, self.headers[key])
             upstream.endheaders()

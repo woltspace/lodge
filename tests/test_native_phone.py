@@ -16,6 +16,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -866,29 +867,139 @@ def test_page_filename_is_local_to_writer_and_chat(phone, tmp_path):
     assert "page" not in msg and msg["files"][0]["size"] == phone.PAGE_HTML + 1
 
 
-@pytest.mark.parametrize("configured_owner,verified_email,expected", [
-    ("test.owner@gmail.com", "testowner@gmail.com", 200),
-    ("testowner@gmail.com", "test.owner@gmail.com", 200),
-    ("test.owner@gmail.com", "anotherowner@gmail.com", 403),
-    ("test.owner@example.com", "testowner@example.com", 403),
-])
-def test_access_owner_spelling(phone, monkeypatch, configured_owner, verified_email, expected):
+THROUGH = {"Cf-Connecting-Ip": "203.0.113.9", "Cf-Access-Jwt-Assertion": "a.b.c"}  # as a request arrives through the tunnel
+
+
+@pytest.fixture
+def edge(phone, monkeypatch):
+    """Stands where Cloudflare is: says which sign-ins it would vouch for."""
     monkeypatch.syspath_prepend(str(SOURCE.parent))
     import access_login
-    monkeypatch.setattr(access_login, "access_email", lambda assertion: verified_email)
-    monkeypatch.setenv("WOLTSPACE_CONNECTOR_OWNERS", configured_owner)
+    seen = []
+    monkeypatch.setattr(access_login, "signed_in", lambda token, origin: seen.append((token, origin)) or token == "a.b.c")
     monkeypatch.setenv("LODGE_PHONE_URL", "https://native-phone.example.com")
-    with http.server.HTTPServer(("127.0.0.1", 0), phone.AccessPage) as server:
-        thread = threading.Thread(target=server.handle_request)
-        thread.start()
-        conn = http.client.HTTPConnection(*server.server_address, timeout=5)
-        try:
-            conn.request("GET", "/sw.js", headers={"Host": "native-phone.example.com"})
-            assert conn.getresponse().status == expected
-            assert phone.owners() == [configured_owner]
-        finally:
-            conn.close()
-            thread.join(timeout=5)
+    return seen
+
+
+def test_through_the_tunnel_the_edges_sign_in_is_the_door(door, edge):
+    phone, ask = door
+    assert ask("GET", "/api/state", **THROUGH)[0] == 200
+    assert edge[-1] == ("a.b.c", "https://native-phone.example.com")
+    for bad in ({"Cf-Connecting-Ip": "203.0.113.9"}, {**THROUGH, "Cf-Access-Jwt-Assertion": "x.y.z"}):
+        for path in ("/", "/api/state", "/sw.js"):
+            status, _, body = ask("GET", path, **bad)
+            assert status == 403 and json.loads(body)["error"].startswith("open the phone at the lodge's own address")
+        status, _, body = ask("POST", "/api/messages", {"text": "hi", "who": {"softie": "in"}}, **bad)
+        assert status == 403 and json.loads(body)["error"].startswith("open the phone at the lodge's own address")
+    assert phone.after(0) == []
+
+
+def test_the_one_time_link_and_its_cookie_do_nothing_through_the_tunnel(door, edge):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    assert ask("GET", "/api/state", Cookie=cookie, **{"Cf-Connecting-Ip": "203.0.113.9"})[0] == 403
+    code = phone.login_code()
+    assert ask("GET", "/?k=" + code, **THROUGH)[0] == 403
+    assert ask("GET", "/?k=" + code)[0] == 303  # still good on its own computer
+
+
+def test_through_the_tunnel_only_the_phones_own_page_can_write(door, edge):
+    phone, ask = door
+    body = {"text": "hi", "who": {"softie": "in"}}
+    assert ask("POST", "/api/messages", body, Origin="https://evil.example", **THROUGH)[0] == 403
+    assert ask("POST", "/api/messages", body, Origin="https://native-phone.example.com", **{**THROUGH, "Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert phone.after(0) == []
+    assert ask("POST", "/api/messages", body, Origin="https://native-phone.example.com", **{**THROUGH, "Sec-Fetch-Site": "same-origin"})[0] == 200
+
+
+def test_on_its_own_computer_the_lodges_app_address_can_write(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    body = {"text": "hi", "who": {"softie": "in"}}
+    port = phone.urllib.parse.urlsplit(phone.LODGE_API).port
+    assert ask("POST", "/api/messages", body, Cookie=cookie, Origin=f"http://other-app.localhost:{port}")[0] == 403
+    assert ask("POST", "/api/messages", body, Cookie=cookie, Origin=f"http://native-phone.localhost:{port}")[0] == 200
+
+
+def test_the_phones_address_is_the_apps_name_on_the_lodges_own_tunnel(phone, monkeypatch):
+    replies = iter([{"mode": "named", "url": "https://home.example.org"}, {"mode": "quick", "url": "https://x.trycloudflare.com"}, {"mode": "none", "url": None}])
+
+    class Answer:
+        def __init__(self, d): self.d = d
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, *a): return json.dumps(self.d).encode()
+
+    monkeypatch.setattr(phone.urllib.request, "urlopen", lambda url, timeout=None: Answer(next(replies)))
+    monkeypatch.delenv("LODGE_PHONE_URL", raising=False)
+    assert phone.phone_origin() == "https://native-phone.example.org"
+    assert phone.phone_origin() == "https://native-phone.example.org"  # kept for a minute, not asked again
+    for _ in range(2):  # a passing address or no tunnel: the phone has no public address
+        phone._ORIGIN["at"] = 0
+        assert phone.phone_origin() == ""
+
+
+def test_the_sign_in_to_trust_is_read_from_where_cloudflare_sends_a_stranger(monkeypatch):
+    monkeypatch.syspath_prepend(str(SOURCE.parent))
+    import access_login
+    kid = "ab" * 32
+    good = f"https://team-one.cloudflareaccess.com/cdn-cgi/access/login/native-phone.example.org?kid={kid}&redirect_url=%2F&meta=x"
+    asked = []
+
+    def edge(status, location):
+        class Reply:
+            def getheader(self, name): return location
+        Reply.status = status
+
+        class Conn:
+            def __init__(self, host, port, timeout=None): asked.append((host, port))
+            def request(self, *a): pass
+            def getresponse(self): return Reply()
+            def close(self): pass
+        monkeypatch.setattr(access_login.http.client, "HTTPSConnection", Conn)
+        access_login.FOUND.clear()
+        return access_login.discover("https://native-phone.example.org")
+
+    for name in ("LODGE_PHONE_ACCESS_TEAM", "LODGE_PHONE_ACCESS_AUD"):
+        monkeypatch.delenv(name, raising=False)
+    assert edge(302, good) == ("team-one.cloudflareaccess.com", kid)
+    assert asked == [("native-phone.example.org", 443)]
+    assert access_login.discover("https://native-phone.example.org") == ("team-one.cloudflareaccess.com", kid) and len(asked) == 1
+    for status, location in [(200, None), (302, "https://example.org/login"), (302, good.replace("team-one.cloudflareaccess.com", "evil.example")),
+                             (302, good.replace("native-phone.example.org", "other.example.org")), (302, good.replace(kid, "short")),
+                             (302, good.replace("https://", "http://")), (301, good)]:
+        assert edge(status, location) == ("", ""), (status, location)
+    assert not access_login.signed_in("a.b.c", "https://native-phone.example.org")  # no sign-in in front: nobody from outside
+    assert not access_login.signed_in("", "https://native-phone.example.org") and not access_login.signed_in("a.b.c", "")
+
+
+def test_with_no_sign_in_in_front_the_look_that_comes_back_here_asks_nothing_more(monkeypatch):
+    """With no Access in front, discover's own request reaches this phone through the tunnel and asks again."""
+    monkeypatch.syspath_prepend(str(SOURCE.parent))
+    import access_login
+    for name in ("LODGE_PHONE_ACCESS_TEAM", "LODGE_PHONE_ACCESS_AUD"):
+        monkeypatch.delenv(name, raising=False)
+    origin, asked, inner = "https://native-phone.example.org", [], {}
+
+    class Reply:
+        status = 403
+        def getheader(self, name): return None
+
+    class Conn:
+        def __init__(self, host, port, timeout=None): asked.append(host)
+        def request(self, *a):
+            if len(asked) == 1:  # the look arrives back here while the first one waits for its answer
+                inner["thread"] = threading.Thread(target=lambda: inner.update(found=access_login.discover(origin)))
+                inner["thread"].start()
+                time.sleep(0.2)
+        def getresponse(self): return Reply()
+        def close(self): pass
+    monkeypatch.setattr(access_login.http.client, "HTTPSConnection", Conn)
+    access_login.FOUND.clear()
+    assert access_login.discover(origin) == ("", "")
+    inner["thread"].join(5)
+    assert inner["found"] == ("", "") and asked == ["native-phone.example.org"]
+    access_login.FOUND.clear()
 
 
 def test_an_open_page_learns_that_the_page_changed(phone, tmp_path, monkeypatch):
