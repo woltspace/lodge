@@ -20,6 +20,16 @@ From this checkout, with the lodge's Python launcher and `uv` on PATH:
 
 Then start the lodge. The installer's options are described in `native/phone/README.md`.
 
+That is the install for a phone: the page lives at its own HTTPS address, `native-phone.<your domain>`, behind a Cloudflare Access sign-in.
+
+### On this computer only
+
+No public address and no sign-in service:
+
+    native/install-phone --wolts-dir /path/to/wolts --owner you@example.com --local
+
+Start the lodge, then run the command the installer printed: it gives a one-time link to `http://127.0.0.1:<port>`. The page answers only a browser on the same computer, under that address. Nothing passed on by a proxy or a tunnel gets in, so it is not reachable from a phone.
+
 ## Build the page
 
     cd web
