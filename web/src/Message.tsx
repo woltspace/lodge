@@ -12,6 +12,7 @@ import type { Got } from "./pages.js";
 import { personAvatar, woltAvatar } from "./sprites";
 import { worn } from "./hats";
 import { mentionNames } from "./mentions.js";
+import { Markdown } from "./Markdown";
 import { Reactable, Reactions, type Reaction } from "./React";
 
 // How a page reaches its room. Components never call a server themselves: the app hands them this door.
@@ -22,15 +23,9 @@ const IMAGE = /^(png|jpe?g|gif|webp|avif|heic|bmp)$/i, VIDEO = /^(mp4|mov|m4v|we
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 function Words({ text, ctx }: { text: string; ctx: Ctx }) {
-  const names = mentionNames(ctx.wolts, ctx.people);  // same rule as the @ picker (mentions.js)
-  // a little markdown, like the classic page: links (a tap opens them in a new tab; holding one offers Open and Copy link), **bold**, `code`, and @tags
-  return <>{text.split(/(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]|\*\*[^*\n]+\*\*|`[^`\n]+`|(?:^|\s)@[\w-]+)/g).map((part, i) => {
-    if (/^https?:\/\//.test(part)) return <a key={i} href={part} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-acc underline break-all">{part}</a>;
-    if (/^\*\*.+\*\*$/.test(part)) return <b key={i}>{part.slice(2, -2)}</b>;
-    if (/^`.+`$/.test(part)) return <code key={i} className="font-mono text-[13px] bg-paper border border-line rounded px-1">{part.slice(1, -1)}</code>;
-    const m = part.match(/^(\s?)@([\w-]+)$/);
-    return m && names.has(m[2].toLowerCase()) ? <span key={i}>{m[1]}<b className="text-acc font-semibold">@{m[2]}</b></span> : part;
-  })}</>;
+  const names = useMemo(() => mentionNames(ctx.wolts, ctx.people), [ctx.wolts, ctx.people]);  // same rule as the @ picker (mentions.js)
+  // markdown, like the classic page and then some (Markdown.tsx): links, lists, tables, code, quotes, headings, and @tags
+  return <Markdown text={text} names={names} />;
 }
 
 // A round play button, a waveform that fills as it plays, and the length. The bars aren't the real sound: they're
