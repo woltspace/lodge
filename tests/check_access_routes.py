@@ -11,7 +11,7 @@ routes = {
             "/api/page", "/api/push", "/api/status/history", "/api/apps", "/api/sessions",
             "/api/board", "/api/site", "/api/state", "/api/unknown", "/some/chat"},
     "POST": {"/api/files", "/api/voice", "/api/push", "/api/page", "/api/react",
-             "/api/messages", "/api/sessions/stop", "/api/unknown"},
+             "/api/messages", "/api/sessions/stop", "/api/sessions/talk", "/api/sessions/new", "/api/unknown"},
 }
 routes["GET"].update("/" + str(p.relative_to(active / "dist"))
                      for p in (active / "dist").rglob("*") if p.is_file())

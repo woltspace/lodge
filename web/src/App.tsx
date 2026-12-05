@@ -648,7 +648,8 @@ export function App() {
     send("/api/react", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, emoji }) })
       .then((r) => { if (!r || !r.ok) { setMyReacts((o) => { const n = { ...o }; delete n[id]; return n; }); setError("Couldn't react: try again"); } });
   };
-  const ctx: Ctx = { openWho: (w: string) => setWho(w), me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: setPaging, showTerminal: desk ? (wolt: string) => setFocus({ wolt, at: Date.now() }) : undefined, terminals: state.terminals, pages: roomPages,
+  const ctx: Ctx = { openWho: (w: string) => setWho(w),
+    openSessions: state.lodge ? () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); } : undefined, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: setPaging, showTerminal: desk ? (wolt: string) => setFocus({ wolt, at: Date.now() }) : undefined, terminals: state.terminals, pages: roomPages,
     // who's working where ("" the main chat, else a thread); a room that doesn't say where: everywhere, as before
     busy: (place: string) => state.members.wolts.filter((w) => state.working_in ? (state.working_in[w.wolt] || []).includes(place) : !!state.working?.[w.wolt]),
     reactions, myReaction: (id: string) => reactions(id).find((r) => r.who === "p:" + state.me)?.emoji, react };
@@ -979,7 +980,13 @@ export function App() {
   function talkTo(wolt: string, name: string) {
     const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === wolt), text = `/talk ${name}`;
     if (!dm) { startChat(text, { [wolt]: true }, {}, ""); return; }
-    setWho(""); setThread(dm.id); sayIn(dm.id, text);
+    setWho(""); setThread(dm.id); sessionAct("talk", dm.id, name);
+  }
+  // a lodge phone: a tap in the sessions sheet is an action for the lodge, not words in the chat. Its answer comes
+  // back as a notice
+  function sessionAct(what: "talk" | "new", t: string, name?: string) {
+    fetch(`/api/sessions/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread: t, ...(name ? { name } : {}) }) })
+      .catch(() => {});  // a refusal is said in the chat by the phone itself, as a notice
   }
   // your words, sent in a chat (a tapped answer, a /talk)
   function sayIn(t: string, text: string) {
@@ -1214,11 +1221,11 @@ export function App() {
           <span className="text-2xl leading-none">＋</span>New chat</button>
         : composer)}
       {sessions && solo && <SessionSheet wolt={sessions.wolt} current={sessions.current} terminal={sessions.terminal} onClose={() => setSessions(null)}
-        onNew={() => { const t = thread; setSessions(null); if (t) sayIn(t, "/new"); }}
-        onPick={(name) => { const t = thread; setSessions(null); if (name !== sessions.current && t) sayIn(t, `/talk ${name}`); }} />}
+        onNew={() => { const t = thread; setSessions(null); if (t) sessionAct("new", t); }}
+        onPick={(name) => { const t = thread; setSessions(null); if (name !== sessions.current && t) sessionAct("talk", t, name); }} />}
       {tray && solo && thread && (() => { const { w, ses, term } = chatNow(), t = thread, go = (f: () => void) => () => { setTray(false); f(); };
         return <Tray wolt={w} current={ses} onClose={() => setTray(false)} acts={{
-          onNew: go(() => sayIn(t, "/new")),
+          onNew: go(() => sessionAct("new", t)),
           onSessions: go(() => setSessions({ wolt: w, current: ses, terminal: term })),
           onApps: go(() => setAppsOpen(true)),
           // the lodge's own pages open in the browser for now: inside the phone they'd need the lodge's login too (AppPanel waits for that)

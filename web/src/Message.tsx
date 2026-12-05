@@ -1,7 +1,7 @@
 // One bubble: who said it, the words (with @tags), a voice note with its words, a file or picture, a card.
 import { relayRoom } from "./relay";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { RotateCw } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, CircleOff, Info, Mail, MessagesSquare, PawPrint, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { Card } from "./Card";
 import { PageInline } from "./Page";
 import { ShareButton } from "./Share";
@@ -16,7 +16,7 @@ import { Reactable, Reactions, type Reaction } from "./React";
 
 // How a page reaches its room. Components never call a server themselves: the app hands them this door.
 export type PageDoor = { get: (id: string, after: number, v: number) => Promise<Got>; change: (body: string) => Promise<unknown> };
-export type Ctx = { me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
+export type Ctx = { me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; openSessions?: () => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
 
 const IMAGE = /^(png|jpe?g|gif|webp|avif|heic|bmp)$/i, VIDEO = /^(mp4|mov|m4v|webm)$/i;
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -147,10 +147,25 @@ function Activity({ m, ctx }: { m: Msg; ctx: Ctx }) {
 
 // a lodge phone: the lodge's own word that this chat now talks to another session. Not the wolt speaking: a divider,
 // so everything under it reads as that session's
-function SessionNote({ m }: { m: Msg }) {
+const NOTE_ICON: Record<string, typeof Info> = { switch: ArrowLeftRight, new: PawPrint, pick: Sparkles, mail: Mail, gone: CircleOff, warn: TriangleAlert, stop: Square, info: Info };
+function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const ses = m.meta?.session || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
-  return <div className="flex items-center gap-2 px-4 mt-3 mb-1 font-mono text-[11px] text-dim" id={m.id} title={m.text}>
-    <span className="flex-1 border-t border-line" /><span className="flex-none truncate max-w-[75%]">{m.meta?.note === "new" ? "new session · " : ""}{m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick"} · {time(m.at)}</span><span className="flex-1 border-t border-line" />
+  // one line for everything the lodge announces: a picture, a word or two, the time. A tap opens it up: the lodge's
+  // whole sentence, and the way to the chat's sessions (who it talks to, the others, a fresh one)
+  const [open, setOpen] = useState(false);
+  const plain = m.meta?.note === "lodge", Icon = NOTE_ICON[plain ? m.meta?.icon || "info" : m.meta?.note || "switch"] || Info;
+  const words = plain ? m.meta?.label || m.text || "" : m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick";
+  const said = (m.text || "").replace(/^./, (c) => c.toUpperCase());
+  return <div id={m.id} className="mt-3 mb-1">
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 px-4 py-0.5 border-0 bg-transparent font-mono text-[11px] text-dim cursor-pointer active:opacity-60">
+      <span className="flex-1 border-t border-line" />
+      <span className="flex-none flex items-center gap-1.5 max-w-[75%]"><Icon size={13} className="flex-none text-acc" /><span className="truncate">{words}</span><span className="flex-none">· {time(m.at)}</span><ChevronDown size={12} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} /></span>
+      <span className="flex-1 border-t border-line" />
+    </button>
+    {open && <div className="mx-auto mt-1.5 max-w-[min(340px,82%)] rounded-xl border border-line bg-white px-3 py-2 text-center">
+      <p className="m-0 text-[12.5px] leading-snug text-ink">{said}</p>
+      {ctx.openSessions && <button type="button" onClick={ctx.openSessions} className="mt-1.5 inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line bg-paper font-mono text-[11.5px] font-semibold text-acc cursor-pointer active:opacity-60"><MessagesSquare size={13} />Sessions</button>}
+    </div>}
   </div>;
 }
 
@@ -165,7 +180,7 @@ function OtherSession({ m }: { m: Msg }) {
 
 export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx: Ctx; firstOfRun: boolean; footer?: ReactNode; wallpaper?: CSSProperties }) {
   if (m.kind === "activity" && m.activity) return <Activity m={m} ctx={ctx} />;
-  if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} />;
+  if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} ctx={ctx} />;
   const human = m.kind === "human", mine = human && m.email === ctx.me;
   // a lodge phone: which session of the wolt wrote this, small, beside the time (its full name on hover or in Info)
   const wrote = !human ? m.meta?.from || m.meta?.session || "" : "", wroteShort = m.wolt ? wrote.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : wrote;
