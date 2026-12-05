@@ -1063,6 +1063,9 @@ async def _hand_in(c: dict, m: dict) -> None:
         keep(c["thread"], c["wolt"], seen_n=max(c.get("seen_n", 0), m["n"]))
     elif text.isdigit() and 1 <= int(text) <= len(picked):
         await send_event("selection", route, sender, {"action": picked[int(text) - 1]}, eid)
+    elif (words := text.split())[:1] == ["/talk"] and len(words) == 2 and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", words[1]):
+        # the page's "talk to this session instead": the lodge has no such command, it is a choice of session
+        await send_event("selection", route, sender, {"action": f"stalk:{words[1]}"}, eid)
     elif text.startswith("/") and len(text) > 1:
         name, *args = text[1:].split()
         await send_event("command", route, sender, {"name": name.lower()[:32], "args": [] if name.lower() == "new" else args[:8]}, eid)

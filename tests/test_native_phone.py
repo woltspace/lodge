@@ -117,6 +117,19 @@ def test_a_slash_line_is_a_command_and_a_number_picks_from_the_last_list(phone):
     ]
 
 
+def test_picking_another_session_is_a_choice_not_a_command(phone):
+    c, _ = new_chat(phone)
+    c = phone.keep(c["thread"], "softie", chosen=True)
+    phone.CLIENT.events.clear()
+    for text in ("/talk softie-c-d-5678", "/talk", "/talk a b"):
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), phone.append("human", None, email=ME, text=text, thread=c["thread"])))
+    assert [(k, b) for k, _, _, b in phone.CLIENT.events] == [
+        ("selection", {"action": "stalk:softie-c-d-5678"}),
+        ("command", {"name": "talk", "args": []}),  # not a session to talk to: left to the lodge
+        ("command", {"name": "talk", "args": ["a", "b"]}),
+    ]
+
+
 # --- the lodge's lines ---------------------------------------------------------------------------
 
 def test_the_lodge_naming_a_new_session_is_one_short_line_and_is_remembered(phone):
