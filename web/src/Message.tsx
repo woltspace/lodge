@@ -1,7 +1,7 @@
 // One bubble: who said it, the words (with @tags), a voice note with its words, a file or picture, a card.
 import { relayRoom } from "./relay";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeftRight, ChevronDown, CircleOff, Info, Mail, MessagesSquare, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, CircleOff, Info, Mail, MessagesSquare, PawPrint, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { Card } from "./Card";
 import { PageInline } from "./Page";
 import { ShareButton } from "./Share";
@@ -147,7 +147,7 @@ function Activity({ m, ctx }: { m: Msg; ctx: Ctx }) {
 
 // a lodge phone: the lodge's own word that this chat now talks to another session. Not the wolt speaking: a divider,
 // so everything under it reads as that session's
-const NOTE_ICON: Record<string, typeof Info> = { switch: ArrowLeftRight, new: Sparkles, pick: Sparkles, mail: Mail, gone: CircleOff, warn: TriangleAlert, stop: Square, info: Info };
+const NOTE_ICON: Record<string, typeof Info> = { switch: ArrowLeftRight, new: PawPrint, pick: Sparkles, mail: Mail, gone: CircleOff, warn: TriangleAlert, stop: Square, info: Info };
 function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const ses = m.meta?.session || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
   // one line for everything the lodge announces: a picture, a word or two, the time. A tap opens it up: the lodge's
