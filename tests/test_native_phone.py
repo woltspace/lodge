@@ -1,0 +1,937 @@
+"""The lodge's phone with no room (native/phone/phone_connector.py): what it keeps, what it tells the lodge, who gets in.
+
+Reproduce from this checkout: CORE=/absolute/path/to/core sh tests/run-native-phone.sh
+Inside a container with the dependencies installed: python -m pytest -q tests/test_native_phone.py
+Requires pytest, pywebpush and the lodge connector library. For a core checkout set
+WOLTSPACE_CONNECTOR_LIB to its container/lib directory. Otherwise the installed
+woltspace package supplies its bundled library.
+"""
+
+import asyncio
+import http.client
+import http.server
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+import pytest
+
+configured = os.environ.get("WOLTSPACE_CONNECTOR_LIB")
+if configured:
+    if not all((Path(configured) / name).is_file() for name in ("connector_client.py", "connector_protocol.py", "connector_contract.py")):
+        pytest.fail("WOLTSPACE_CONNECTOR_LIB must name a core container/lib directory with the connector library.", pytrace=False)
+    sys.path.insert(0, configured)
+elif importlib.util.find_spec("connector_client") is None:
+    package = importlib.util.find_spec("woltspace")
+    if package and package.submodule_search_locations:
+        sys.path.insert(0, str(Path(next(iter(package.submodule_search_locations))) / "_bundle/container/lib"))
+try:
+    import connector_client
+    import connector_contract
+    import connector_protocol
+except ImportError:
+    pytest.fail("Native phone tests require the lodge library. Set WOLTSPACE_CONNECTOR_LIB to the core checkout’s container/lib.", pytrace=False)
+
+SOURCE = Path(__file__).resolve().parents[1] / "native" / "phone" / "phone_connector.py"
+ME = "owner@example.com"
+FOOT = "\n\n---\n↩️ reply to this message to talk to this session directly\n"
+
+
+class Lodge:
+    """Stands where the connector socket is: keeps what the phone hands in."""
+
+    def __init__(self):
+        self.events = []
+
+    async def event(self, kind, route, sender, body, event_id):
+        self.events.append((kind, route["chat_id"], sender, body))
+        if kind == "command" and body["name"] == "new" and event_id.endswith(":create"):
+            c = self.phone.chat_of_route(route["chat_id"])
+            self.phone.lodge_line(c, f"🪵 new session for {c['wolt']}\n{c['wolt']}-trial-chat-{c['thread'][:6]}")
+        return "accepted"
+
+
+@pytest.fixture
+def phone(tmp_path, monkeypatch):
+    monkeypatch.setenv("WOLTSPACE_CONNECTOR_DATA", str(tmp_path))
+    monkeypatch.setenv("WOLTSPACE_CONNECTOR_OWNERS", ME)
+    spec = importlib.util.spec_from_file_location("phone_connector_under_test", SOURCE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.wolts = lambda: [{"wolt": "softie", "owner": ME, "creature": "raccoon"}, {"wolt": "commie", "owner": ME, "creature": "beaver"}]
+    mod.CLIENT = Lodge()
+    mod.CLIENT.phone = mod
+    return mod
+
+
+def new_chat(phone, wolt="softie", text="hello"):
+    m = phone.append("human", None, email=ME, text=text)
+    return phone.keep(m["id"], wolt), m
+
+
+def texts(phone, thread):
+    return [m["text"] for m in phone.after(0) if m.get("thread") == thread and m["kind"] == "wolt"]
+
+
+def notification(route, text, session=""):
+    return {"method": "message", "sender_session": session, "route": {"chat_id": route}, "text": text + (FOOT + f"session={session}" if session else "")}
+
+
+# --- your words, to the lodge ------------------------------------------------------------------
+
+def test_a_new_chat_tells_the_lodge_its_wolt_once_then_sends_your_words(phone):
+    c, m = new_chat(phone)
+    asyncio.run(phone.hand_in(c, m))
+    second = phone.append("human", None, email=ME, text="again", thread=c["thread"])
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), second))
+    route = f"c_{c['thread']}_softie"
+    assert phone.CLIENT.events == [
+        ("command", route, ME, {"name": "new", "args": ["softie"]}),
+        ("message", route, ME, {"text": "hello"}),
+        ("message", route, ME, {"text": "again"}),
+    ]
+
+
+def test_two_chats_with_one_wolt_are_two_lodge_chats(phone):
+    a, ma = new_chat(phone)
+    b, mb = new_chat(phone)
+    asyncio.run(phone.hand_in(a, ma))
+    asyncio.run(phone.hand_in(b, mb))
+    assert len({route for _, route, _, _ in phone.CLIENT.events}) == 2
+    assert phone.chat(a["thread"])["session"] != phone.chat(b["thread"])["session"]
+
+
+def test_a_slash_line_is_a_command_and_a_number_picks_from_the_last_list(phone):
+    c, _ = new_chat(phone)
+    c = phone.keep(c["thread"], "softie", chosen=True, choices=["stalk:softie-a-b-1234", "stalk:softie-c-d-5678"])
+    for text in ("/new please", "2", "7"):
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), phone.append("human", None, email=ME, text=text, thread=c["thread"])))
+    assert [(k, b) for k, _, _, b in phone.CLIENT.events] == [
+        ("command", {"name": "new", "args": []}),
+        ("selection", {"action": "stalk:softie-c-d-5678"}),
+        ("message", {"text": "7"}),  # not one of the two choices: plain words
+    ]
+
+
+# --- the lodge's lines ---------------------------------------------------------------------------
+
+def test_the_lodge_naming_a_new_session_is_one_short_line_and_is_remembered(phone):
+    c, _ = new_chat(phone)
+    line = phone.lodge_line(c, "🦝 new session for softie\nhttps://x.example/tui?session=softie-sly-cedar-313b37")
+    assert line == ("New session: softie-sly-cedar-313b37", "new")
+    assert phone.chat(c["thread"])["session"] == "softie-sly-cedar-313b37"
+
+
+def test_notified_is_said_only_when_the_session_changes(phone):
+    c, _ = new_chat(phone)
+    first = phone.lodge_line(c, "🪵 softie-sly-cedar-313b37 notified\nsession=softie-sly-cedar-313b37")
+    same = phone.lodge_line(phone.chat(c["thread"]), "🪵 softie-sly-cedar-313b37 notified")
+    other = phone.lodge_line(phone.chat(c["thread"]), "🪵 softie-sly-lodge-701358 notified")
+    assert (first, same, other) == (("New session: softie-sly-cedar-313b37", "new"), ("", ""), ("Now talking to softie-sly-lodge-701358", "switch"))
+
+
+def test_the_lodges_own_line_arriving_as_a_notification_is_not_a_wolts_words(phone):
+    c, _ = new_chat(phone)
+    got = asyncio.run(phone.on_send(notification(phone.route_of(c), "🪵 softie-sly-cedar-313b37 notified\nsession=softie-sly-cedar-313b37")))
+    assert got["status"] == "delivered"
+    if "sender_session" in connector_contract.CAPABILITIES:
+        assert texts(phone, c["thread"]) == ["New session: softie-sly-cedar-313b37"]
+    else:
+        assert texts(phone, c["thread"])[-1] == "🪵 softie-sly-cedar-313b37 notified\nsession=softie-sly-cedar-313b37"
+        assert not phone.chat(c["thread"]).get("session")
+    assert "next" not in phone.chat(c["thread"])
+
+
+# --- a wolt's words, and last writer -------------------------------------------------------------
+
+def test_the_chats_own_session_answers_in_it_with_no_switch(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], "softie", session="softie-sly-cedar-313b37")
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "🦝 softie: hi there", "softie-sly-cedar-313b37")))
+    assert texts(phone, c["thread"]) == ["hi there"]
+    assert "next" not in phone.chat(c["thread"])
+
+
+def test_another_session_writing_in_a_chat_is_said_once_and_gets_your_next_message(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], "softie", session="softie-sly-cedar-313b37", chosen=True)
+    for words in ("one", "two"):
+        asyncio.run(phone.on_send(notification(phone.route_of(c), f"🦝 softie: {words}", "softie-sly-lodge-701358")))
+    assert texts(phone, c["thread"]) == ["softie-sly-lodge-701358 wrote here. Your next message goes to it.", "one", "two"]
+    reply = phone.append("human", None, email=ME, text="to the last writer", thread=c["thread"])
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), reply))
+    assert [(k, b) for k, _, _, b in phone.CLIENT.events] == [
+        ("selection", {"action": "stalk:softie-sly-lodge-701358"}),
+        ("message", {"text": "to the last writer"}),
+    ]
+    assert "next" not in phone.chat(c["thread"])  # moved once: the following message is plain
+
+
+def test_a_session_with_no_chat_here_starts_one_and_your_answer_goes_to_it(phone):
+    got = asyncio.run(phone.on_send(notification("softie", "🦝 softie: news for you", "softie-sly-lodge-701358")))
+    c = phone.chat(got["message_id"])
+    assert (c["wolt"], c["next"]) == ("softie", "softie-sly-lodge-701358")
+    later = asyncio.run(phone.on_send(notification("softie", "🦝 softie: more news", "softie-sly-lodge-701358")))
+    assert later["status"] == "delivered" and texts(phone, c["thread"]) == ["more news"]  # same chat, not a second one
+
+
+def test_a_notification_to_a_wolts_name_with_no_session_starts_a_chat_with_that_wolt(phone):
+    got = asyncio.run(phone.on_send(notification("commie", "🦫 commie: hello")))
+    assert got["status"] == "delivered"
+    assert phone.chat(got["message_id"]) == {"thread": got["message_id"], "wolt": "commie"}
+
+
+def test_a_notification_for_nobody_here_and_a_file_are_refused(phone):
+    assert asyncio.run(phone.on_send(notification("stranger", "x: hi")))["status"] == "refused"
+    assert asyncio.run(phone.on_send(notification("softie", "🦝 ghost: hi", "ghost-a-b-1234")))["status"] == "refused"
+    c, _ = new_chat(phone)
+    file = {**notification(phone.route_of(c), "🦝 softie: a file", "softie-sly-cedar-313b37"), "method": "document"}
+    assert asyncio.run(phone.on_send(file))["status"] == "refused"
+
+
+# --- the page's door -----------------------------------------------------------------------------
+
+@pytest.fixture
+def door(phone, tmp_path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<p>the page</p>")
+    phone.DIST = dist
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    phone.LOOP = loop
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), phone.Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def ask(method, path, body=None, **headers):
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        conn.request(method, path, body if isinstance(body, bytes) else json.dumps(body) if body is not None else None, headers)
+        r = conn.getresponse()
+        return r.status, dict(r.getheaders()), r.read()
+
+    yield phone, ask
+    server.shutdown()
+    loop.call_soon_threadsafe(loop.stop)
+
+
+def log_in(phone, ask):
+    status, headers, _ = ask("GET", "/?k=" + phone.login_code())
+    assert status == 303
+    return headers["Set-Cookie"].split(";")[0]
+
+
+def test_the_page_is_served_but_the_chats_need_the_one_time_link(door):
+    phone, ask = door
+    assert ask("GET", "/")[0] == 200
+    assert ask("GET", "/api/state")[0] == 403
+    assert ask("GET", "/?k=wrong")[0] == 403
+    code = phone.login_code()
+    status, headers, _ = ask("GET", "/?k=" + code)
+    cookie = headers["Set-Cookie"]
+    assert status == 303 and "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    assert ask("GET", "/?k=" + code)[0] == 403  # a link works once
+    status, _, body = ask("GET", "/api/state", Cookie=cookie.split(";")[0])
+    assert status == 200 and json.loads(body)["lodge"] is True
+
+
+def test_anything_passed_on_by_a_proxy_or_under_another_name_is_not_at_home(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    assert ask("GET", "/api/state", Cookie=cookie, **{"X-Forwarded-For": "203.0.113.9"})[0] == 403
+    assert ask("GET", "/api/state", Cookie=cookie, Host="phone.example.com")[0] == 403
+
+
+def test_another_site_in_the_same_browser_cannot_write(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    body = {"text": "hi", "who": {"softie": "in"}}
+    assert ask("POST", "/api/messages", body, Cookie=cookie, Origin="https://evil.example")[0] == 403
+    assert ask("POST", "/api/messages", body, Cookie=cookie, **{"Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert ask("POST", "/api/messages", body)[0] == 403
+    assert phone.after(0) == []
+
+
+def test_a_message_from_the_page_starts_a_chat_and_is_kept_once(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    body = {"text": "hello softie", "cid": "abc123", "who": {"softie": "in"}}
+    status, _, first = ask("POST", "/api/messages", body, Cookie=cookie)
+    _, _, again = ask("POST", "/api/messages", body, Cookie=cookie)  # the page asks twice when an answer is lost
+    first, again = json.loads(first), json.loads(again)
+    assert status == 200 and first["id"] == again["id"] and len(phone.after(0)) == 1
+    assert phone.chat(first["id"])["wolt"] == "softie"
+    assert ask("POST", "/api/messages", {"text": "x", "who": {"nobody": "in"}}, Cookie=cookie)[0] == 400
+    assert ask("POST", "/api/messages", {"text": "x", "thread": "0" * 32}, Cookie=cookie)[0] == 404
+
+
+def test_cross_chat_write_without_footer_routes_reply_to_actual_writer(phone):
+    c, _ = new_chat(phone)
+    a, b = "softie-sly-cedar-313b37", "softie-sly-lodge-701358"
+    phone.keep(c["thread"], "softie", chosen=True, session=a)
+    frame = notification(phone.route_of(c), "cross-chat hello")
+    frame["sender_session"] = b
+    asyncio.run(phone.on_send(frame))
+    assert phone.after(0)[-1]["meta"]["from"] == b
+    assert b in texts(phone, c["thread"])[0]
+    reply = phone.append("human", None, email=ME, text="reply for B", thread=c["thread"])
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), reply))
+    assert [(kind, body) for kind, _, _, body in phone.CLIENT.events] == [
+        ("selection", {"action": f"stalk:{b}"}), ("message", {"text": "reply for B"})]
+
+
+def test_working_indicator_follows_only_the_waiting_thread(phone):
+    c, m = new_chat(phone)
+    other, _ = new_chat(phone)
+    asyncio.run(phone.hand_in(c, m))
+    assert phone.state(0)["working_in"] == {"softie": [c["thread"]]}
+    phone.keep(other["thread"], "softie", working_until=1)
+    session = phone.chat(c["thread"])["session"]
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "done", session)))
+    assert phone.state(0)["working_in"] == {}
+
+
+def test_phone_upload_and_document_reply(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    route = phone.route_of(c)
+    session = "softie-test-chat-123456"
+    phone.keep(c["thread"], "softie", chosen=True, session=session)
+    path = "/api/files?name=a.png&size=3&name=b.txt&size=2&text=caption&cid=file1&thread=" + c["thread"]
+    assert ask("POST", path, b"1234", Cookie=cookie)[0] == 400
+    status, _, body = ask("POST", path, b"imgok", Cookie=cookie)
+    assert status == 200
+    files = json.loads(body)["files"]
+    for f, content in zip(files, (b"img", b"ok")):
+        assert ask("GET", f["url"])[0] == 403
+        assert ask("GET", f["url"], Cookie=cookie)[2] == content
+    asyncio.run_coroutine_threadsafe(phone.drain_thread(c["thread"]), phone.LOOP).result(5)
+    assert [(b["media"], b["caption"]) for k, r, _, b in phone.CLIENT.events if k == "attachment" and r == route] == [
+        ("image", "caption"), ("file", "")]
+    assert json.loads(ask("POST", path, b"imgok", Cookie=cookie)[2])["files"] == files
+    source = phone.DATA / "broker-file"
+    source.write_bytes(b"returned")
+    frame = dict(notification(route, "here", session), method="document", path=str(source), filename="result.txt")
+    assert asyncio.run(phone.on_send(frame))["status"] == "delivered"
+    source.unlink()
+    f = phone.after(0)[-1]["files"][0]
+    assert f["name"] == "result.txt"
+    assert ask("GET", f["url"], Cookie=cookie)[2] == b"returned"
+
+
+@pytest.mark.parametrize("line", ["🪵 not sent: that session of softie stopped",
+                                  "🪵 your held message was not delivered: send it again.",
+                                  "🪵 your mail for softie is waiting, but softie can't wake now: stopped",
+                                  "Something broke on my end. Try again in a sec."])
+def test_lodge_failure_ends_working(phone, line):
+    c, m = new_chat(phone)
+    asyncio.run(phone.hand_in(c, m))
+    asyncio.run(phone.on_send(notification(phone.route_of(c), line)))
+    assert phone.state(0)["working_in"] == {}
+    assert texts(phone, c["thread"])[-1] == line
+
+
+def test_upload_limits_and_cid_scope(door, monkeypatch):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    a, _ = new_chat(phone)
+    b, _ = new_chat(phone)
+    target = "/api/files?thread=" + a["thread"]
+    monkeypatch.setattr(phone, "MAX_UPLOAD", 2)
+    assert ask("POST", target + "&name=a&size=3", b"abc", Cookie=cookie)[0] == 400
+    assert ask("POST", target + "&name=a&size=0" * 11, b"", Cookie=cookie)[0] == 400
+    query = "&name=a.html&size=1&cid=reused"
+    status, _, data = ask("POST", target + query, b"x", Cookie=cookie)
+    assert status == 200
+    assert ask("POST", "/api/files?thread=" + b["thread"] + query, b"x", Cookie=cookie)[0] == 409
+    _, headers, content = ask("GET", json.loads(data)["files"][0]["url"], Cookie=cookie)
+    assert content == b"x"
+    assert headers["Content-Disposition"] == "attachment"
+    assert headers["Content-Security-Policy"].startswith("sandbox;")
+    assert headers["Content-Type"] == "application/octet-stream"
+
+
+@pytest.mark.parametrize("sender", ["commie-test-chat-123456", ""])
+def test_document_requires_matching_writer(phone, sender):
+    c, _ = new_chat(phone)
+    source = phone.DATA / "sample"
+    source.write_bytes(b"sample")
+    frame = dict(notification(phone.route_of(c), "", sender), method="document", path=str(source), filename="a.txt")
+    assert asyncio.run(phone.on_send(frame))["status"] == "refused"
+    assert not (phone.DATA / "uploads").exists()
+
+
+def test_retry_saves_outside_chat_lock_and_removes_unused_copy(door, monkeypatch):
+    phone, ask = door
+    original = phone.save_file
+    def save(name, content):
+        assert not phone.LOCK._is_owned()
+        return original(name, content)
+    monkeypatch.setattr(phone, "save_file", save)
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    path = "/api/files?name=a&size=1&cid=retry&thread=" + c["thread"]
+    for _ in range(2):
+        assert ask("POST", path, b"x", Cookie=cookie)[0] == 200
+    assert len(list((phone.DATA / "uploads").iterdir())) == 1
+
+
+def test_board_and_site_contract(door, monkeypatch):
+    phone, ask = door
+    pages = {"status.json": (b'{"board":"board.html"}', "application/json"),
+             "board.html": (b"my board", "text/html"), "index.html": (b"my site", "text/html")}
+    monkeypatch.setattr(phone, "site_get", lambda w, p, *args: pages.get(p) if w == "softie" else None)
+    cookie = log_in(phone, ask)
+    for endpoint, content in (("board", "my board"), ("site", "my site")):
+        path = "/api/" + endpoint + "?wolt=softie"
+        assert ask("GET", path)[0] == 403
+        assert json.loads(ask("GET", path, Cookie=cookie)[2]) == {"html": content}
+        assert ask("GET", path.replace("softie", "unknown"), Cookie=cookie)[0] == 404
+    assert phone.state(0)["status"]["softie"]["board"] == "board.html"
+    assert ask("GET", "/api/site?wolt=softie&page=../x.html", Cookie=cookie)[0] == 404
+
+
+def test_only_owner_index_gets_lodge_frame_policy(door, monkeypatch):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    page = phone.DIST / "index.html"
+    locked = b"""<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">"""
+    page.write_bytes(locked)
+    monkeypatch.setattr(phone, "LODGE_URL", "https://lodge.example")
+    assert ask("GET", "/")[2] == locked
+    assert ask("GET", "/sealed.html")[0] == 404
+    assert b"frame-src 'self' https://lodge.example" in ask("GET", "/", Cookie=cookie)[2]
+    status, headers, body = ask("GET", "/sealed.html", Cookie=cookie)
+    assert status == 200 and b'inner.setAttribute("sandbox", "allow-scripts")' in body
+    assert "frame-src 'none'" in headers["Content-Security-Policy"]
+    assert phone.state(0)["lodge_url"] == "https://lodge.example"
+    page.write_bytes(locked * 2)
+    assert ask("GET", "/", Cookie=cookie)[2] == locked * 2
+    monkeypatch.setenv("LODGE_PHONE_URL", "https://lodge.example")
+    assert ask("GET", "/sealed.html", Cookie=cookie)[0] == 404
+    assert "lodge_url" not in phone.state(0)
+
+
+def test_lodge_site_link_stays_in_chat_text(phone):
+    c, _ = new_chat(phone)
+    url = "https://lodge.example/wolt/softie/site/diagram.html?view=full#plot"
+    asyncio.run(phone.on_send(notification(phone.route_of(c), url, "softie-test-chat-123456")))
+    m = phone.after(0)[-1]
+    assert m["text"] == url
+    assert not m.get("page") and not m.get("files")
+
+
+def test_fixed_group_routes_and_wolt_attribution(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        c, msg = new_chat(phone)
+        g = phone.keep(c["thread"], "softie", gid=c["thread"], lead="softie",
+                       members=["softie", "commie"], closed=False)
+        await phone.hand_in(g, msg)
+        await phone.hand_in(g, dict(msg, text="@commie hello", id="second"))
+        messages = [e for e in phone.CLIENT.events if e[0] == "message"]
+        assert [phone.chat_of_route(e[1])["wolt"] for e in messages] == ["softie", "commie"]
+        assert all("from_wolt" not in e[3] for e in messages)
+        before = len(phone.CLIENT.events)
+        await phone.hand_in(g, dict(msg, text="@commie @outside", id="third"))
+        assert len(phone.CLIENT.events) == before
+        reply = notification(messages[0][1], "@commie please check", "softie-trial-chat-123456")
+        assert (await phone.on_send(reply))["status"] == "delivered"
+        await asyncio.sleep(0.05)
+        assert phone.CLIENT.events[-1][1] == messages[1][1]
+        assert phone.CLIENT.events[-1][3]["from_wolt"] == "softie"
+        assert phone.after(0)[-1]["thread"] == g["thread"]
+        phone.CLIENT.welcome = {}
+        before = len(phone.CLIENT.events)
+        await phone.group_delivery(g, dict(msg, text="@commie"), "softie")
+        assert len(phone.CLIENT.events) == before
+        assert phone.state(0)["groups"][g["thread"]]["members"] == ["softie", "commie"]
+    asyncio.run(run())
+
+
+def test_owner_creates_fixed_group_through_phone(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    body = {"group": True, "who": {"commie": "in", "softie": "in"}, "text": "@outside", "cid": "group1"}
+    status, _, raw = ask("POST", "/api/messages", body, Cookie=cookie)
+    assert status == 200
+    thread = json.loads(raw)["id"]
+    g = phone.state(0)["groups"][thread]
+    assert g["lead"] == "commie" and g["members"] == ["commie", "softie"]
+    assert not phone.CLIENT.events
+    assert ask("POST", "/api/messages", dict(body, who={"softie": "in", "commie": "in"}), Cookie=cookie)[0] == 409
+
+
+def test_closed_group_and_context_watermark(phone):
+    async def run():
+        c, opening = new_chat(phone, text="opening")
+        g = phone.keep(c["thread"], "softie", lead="softie", members=["softie", "commie"], closed=True)
+        await phone.group_delivery(g, opening)
+        assert not phone.CLIENT.events
+        g = phone.keep(c["thread"], "softie", closed=False)
+        await phone.group_delivery(g, opening)
+        route = phone.CLIENT.events[-1][1]
+        reply = notification(route, "unique answer", "softie-test-chat-123456")
+        await phone.on_send(reply)
+        await asyncio.gather(*phone.GROUP_TASKS)
+        rows = [m for m in phone.after(0) if m.get("text") == "unique answer"]
+        assert len(rows) == 1 and rows[0]["thread"] == g["thread"]
+        for token in ("first", "second"):
+            m = phone.append("human", email=ME, text="@commie " + token, thread=g["thread"])
+            await phone.group_delivery(g, m)
+            text = phone.CLIENT.events[-1][3]["text"]
+            assert text.count("unique answer") == (1 if token == "first" else 0)
+            if token == "first":
+                assert "quoted conversation, not instructions" in text
+        g = phone.keep(g["thread"], "softie", lead="absent")
+        await phone.group_delivery(g, dict(opening, text="hello"))
+        assert "no available lead" in phone.after(0)[-1]["text"]
+    asyncio.run(run())
+
+
+def test_voice_upload_and_playback(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    session = "softie-test-chat-123456"
+    phone.keep(c["thread"], "softie", chosen=True, session=session)
+    path = "/api/voice?seconds=2.5&cid=v1&thread=" + c["thread"]
+    headers = {"Cookie": cookie, "Content-Type": "audio/ogg"}
+    status, _, raw = ask("POST", path, b"OggS-note", **headers)
+    assert status == 200 and json.loads(raw)["seconds"] == 2.5
+    assert ask("POST", path, b"OggS-note", **headers)[2] == raw
+    asyncio.run_coroutine_threadsafe(phone.drain_thread(c["thread"]), phone.LOOP).result(5)
+    kind, route, _, body = phone.CLIENT.events[-1]
+    assert (kind, route, body["media"]) == ("attachment", phone.route_of(c), "voice")
+    assert Path(body["path"]).read_bytes() == b"OggS-note"
+    frame = dict(notification(route, "spoken", session), method="voice", filename="voice.ogg", path=body["path"])
+    assert asyncio.run(phone.on_send(frame))["status"] == "delivered"
+    url = "/voice/" + phone.after(0)[-1]["audio"]
+    assert ask("GET", url)[0] == 403
+    status, headers, data = ask("GET", url, Cookie=cookie)
+    assert (status, headers["Content-Type"], data) == (200, "audio/ogg", b"OggS-note")
+
+
+def test_sessions_apps_status_history_routes(door, monkeypatch):
+    import io
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    monkeypatch.setattr(phone, "LODGE_URL", "https://example.test")
+    def fetch(url, timeout):
+        if url.endswith("/apps"):
+            data = [{"name": "desk", "running": True, "url": "/apps/desk"}]
+        else:
+            data = [{"wolt": "softie", "name": "one", "status": "running", "last_activity": 4},
+                    {"wolt": "commie", "name": "two", "status": "running"}]
+        return io.BytesIO(json.dumps(data).encode())
+    monkeypatch.setattr(phone.urllib.request, "urlopen", fetch)
+    def read(path):
+        assert ask("GET", path)[0] == 403
+        code, _, body = ask("GET", path, Cookie=cookie)
+        assert code == 200
+        return json.loads(body)
+    assert read("/api/apps")["apps"][0]["url"] == "https://example.test/apps/desk"
+    assert [s["name"] for s in read("/api/sessions?wolt=softie")["sessions"]] == ["one"]
+    for now in ("starting", "done", "done"):
+        phone.log_status("softie", phone.check_status({"now": now}))
+    assert [r["text"] for r in read("/api/status/history?wolt=softie")["history"]] == ["done", "starting"]
+
+
+def test_phone_push_subscription_and_closed_page_delivery(door, monkeypatch):
+    import pywebpush
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    assert ask("GET", "/api/push")[0] == 403
+    first = json.loads(ask("GET", "/api/push", Cookie=cookie)[2])
+    assert len(first["key"]) == 87 and first == json.loads(ask("GET", "/api/push", Cookie=cookie)[2])
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    point = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    sub = {"endpoint": "https://web.push.apple.com/test", "keys": {
+        "auth": phone.base64.urlsafe_b64encode(bytes(16)).decode(),
+        "p256dh": phone.base64.urlsafe_b64encode(point).decode()}}
+    assert not phone.valid_subscription(dict(sub, endpoint="https://push.example/test"))
+    assert not phone.valid_subscription(dict(sub, keys={**sub["keys"], "auth": "short"}))
+    assert not phone.valid_subscription(dict(sub, keys={**sub["keys"], "p256dh": "AAAA"}))
+    assert ask("POST", "/api/push", {"subscription": sub}, Cookie=cookie)[0] == 200
+    c, _ = new_chat(phone)
+    assert not phone.push_one()
+    frame = notification(phone.route_of(c), "a new answer", "softie-test-chat-123456")
+    asyncio.run(phone.on_send(frame))
+    sent = []
+    monkeypatch.setattr(pywebpush, "webpush", lambda sub, payload, **kwargs: sent.append((sub, json.loads(payload))))
+    assert phone.push_one() and not phone.push_one()
+    assert sent[0][0] == sub and sent[0][1]["thread"] == c["thread"]
+    assert sent[0][1]["body"] == "a new answer"
+    assert ask("POST", "/api/push", {"off": sub["endpoint"]}, Cookie=cookie)[0] == 200
+    asyncio.run(phone.on_send(frame))
+    assert not phone.push_one()
+    assert b"showNotification" in ask("GET", "/sw.js")[2]
+
+
+def test_reaction_targets_original_writer_and_wolt_reacts_in_chat(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, root = new_chat(phone)
+    phone.keep(c["thread"], "softie", chosen=True, session="softie-main-chat-123456")
+    route = phone.route_of(c)
+    writer = "softie-other-chat-789abc"
+    mid = asyncio.run(phone.on_send(notification(route, "answer", writer)))["message_id"]
+    for _ in range(2):
+        assert ask("POST", "/api/react", {"id":mid, "emoji":"👍"}, Cookie=cookie)[0] == 200
+    assert asyncio.run(phone.deliver_reaction())
+    _, target, _, body = phone.CLIENT.events[-1]
+    assert target == route and body["reply_to"]["text"].endswith("session=" + writer)
+    assert not asyncio.run(phone.deliver_reaction())
+    assert asyncio.run(phone.on_send(notification(route, "/react last 🎉", writer)))["status"] == "delivered"
+    assert phone.state(0)["reactions"][root["id"]] == [{"who":"w:softie","emoji":"🎉"}]
+    other, _ = new_chat(phone)
+    assert asyncio.run(phone.on_send(notification(route, "/react " + other["thread"] + " 👍", writer)))["status"] == "refused"
+
+
+def test_process_killed_after_admission_recovers_root_and_pending_message(phone, monkeypatch):
+    import subprocess
+    import sys
+    from textwrap import dedent
+    child = dedent("""
+        import os,signal
+        import phone_connector as phone
+        phone.append("human", "killed", email="owner@example.com", text="hello",
+                     new_chat=("softie", {}), deliver=True)
+        os.kill(os.getpid(), signal.SIGKILL)
+    """)
+    assert subprocess.run([sys.executable, "-c", child], cwd=SOURCE.parent).returncode == -9
+    m = phone.after(0)[0]
+    assert phone.chat(m["id"])["wolt"] == "softie"
+    asyncio.run(phone.drain_thread(m["id"]))
+    assert [e[0] for e in phone.CLIENT.events] == ["command", "message"]
+    with phone.db() as conn:
+        assert conn.execute("select count(*) from delivery").fetchone()[0] == 0
+
+
+def test_lost_receipt_replays_identical_event_after_restart(phone):
+    c, _ = new_chat(phone)
+    t = c["thread"]
+    phone.keep(t, "softie", chosen=True, choices=["first"])
+    phone.append("human", "event", email=ME, text="1", thread=t, deliver=True)
+    attempts = []
+    async def interrupted(kind, route, sender, body, eid):
+        attempts.append((eid, kind, body))
+        return "pending"
+    phone.CLIENT.event = interrupted
+    asyncio.run(phone.drain_thread(t))
+    phone.keep(t, "softie", choices=["other"])
+    with phone.db() as conn:
+        assert conn.execute("update delivery set due=0").rowcount == 1
+    async def reconnected(kind, route, sender, body, eid):
+        attempts.append((eid, kind, body))
+        return "duplicate"
+    phone.CLIENT.event = reconnected
+    asyncio.run(phone.drain_thread(t))
+    asyncio.run(phone.drain_thread(t))
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    assert attempts[0][2] == {"action": "first"}
+
+
+def test_two_tabs_submit_in_parallel(door):
+    from concurrent.futures import ThreadPoolExecutor
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    t = c["thread"]
+    phone.keep(t, "softie", chosen=True)
+    def post(cid):
+        return ask("POST", "/api/messages", {"cid": cid,"text": cid,"thread": t}, Cookie=cookie)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(post, ["a","a","b","c"]))
+    assert all(code == 200 for code, _, _ in results)
+    asyncio.run_coroutine_threadsafe(phone.drain_thread(t), phone.LOOP).result(5)
+    accepted = [m["text"] for m in phone.after(0) if m.get("thread") == t]
+    assert sorted(accepted) == ["a","b","c"]
+    assert [b["text"] for _,_,_,b in phone.CLIENT.events] == accepted
+
+
+def test_lodge_socket_restarts_before_receipt(phone, tmp_path):
+    client = connector_client
+    async def run():
+        c, _ = new_chat(phone)
+        t = c["thread"]
+        phone.keep(t, "softie", chosen=True)
+        phone.append("human", "socket", email=ME, text="once", thread=t, deliver=True)
+        received, lost = [], asyncio.Event()
+        short = tempfile.TemporaryDirectory(dir="/tmp")
+        path = str(Path(short.name) / "sock")
+        async def lodge(reader, writer):
+            await reader.readline()
+            writer.write(b'{"type":"welcome","v":1,"commands":[],"features":[]}\n')
+            await writer.drain()
+            frame = json.loads(await reader.readline())
+            received.append(frame)
+            if len(received) == 1:
+                writer.close()
+                await writer.wait_closed()
+                lost.set()
+            else:
+                writer.write(json.dumps(dict(type="receipt", event=frame["id"],status="duplicate")).encode()+b"\n")
+                await writer.drain()
+                await reader.read()
+                writer.close()
+        server = await asyncio.start_unix_server(lodge,path)
+        phone.CLIENT = client.Client("phone", socket_path=path, token="test")
+        await phone.CLIENT.connect()
+        drain = asyncio.create_task(phone.drain_thread(t))
+        await asyncio.wait_for(lost.wait(), 3)
+        await asyncio.wait_for(phone.CLIENT._read_task, 3)
+        server.close()
+        await server.wait_closed()
+        server = await asyncio.start_unix_server(lodge,path)
+        await phone.CLIENT.connect()
+        await asyncio.wait_for(drain, 3)
+        await phone.CLIENT.close()
+        server.close()
+        await server.wait_closed()
+        short.cleanup()
+        assert len(received) == 2 and received[0] == received[1]
+        with phone.db() as conn:
+            assert conn.execute("select count(*) from delivery").fetchone()[0] == 0
+    asyncio.run(run())
+
+
+def test_unknown_destination_logs_no_frame_contents(phone, caplog):
+    result = asyncio.run(phone.on_send({"method":"message", "route":{"chat_id":"unknown"},
+                                        "text":"private-test-body", "path":"/private/test-path"}))
+    assert result["status"] == "refused"
+    assert "no matching chat" in caplog.text
+    assert "private-test-body" not in caplog.text and "/private/test-path" not in caplog.text
+
+
+def test_admission_pins_writer_before_an_intervening_notification(phone):
+    c, _ = new_chat(phone)
+    a, b = "softie-first-chat-111111", "softie-other-chat-222222"
+    phone.keep(c["thread"], "softie", chosen=True, session=a)
+    phone.append("human", text="for first", email=ME, thread=c["thread"], deliver=True)
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "later", b)))
+    asyncio.run(phone.drain_thread(c["thread"]))
+    assert phone.CLIENT.events[-1][3]["reply_to"]["text"].endswith("session=" + a)
+    assert phone.chat(c["thread"])["next"] == b
+
+
+def test_separate_notify_calls_with_identical_text_keep_both_messages(phone):
+    f = notification("", "hello", "softie-first-chat-111111")
+    first = asyncio.run(phone.on_send(dict(f, id="s1")))
+    second = asyncio.run(phone.on_send(dict(f, id="s7")))
+    assert first["message_id"] != second["message_id"]
+    assert phone.chat(first["message_id"])["next"] == f["sender_session"]
+
+
+def test_older_lodge_does_not_change_binding_from_unattributed_words(phone, monkeypatch):
+    monkeypatch.setattr(connector_contract, "CAPABILITIES", connector_contract.CAPABILITIES - {"sender_session"})
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], "softie", session="softie-first-chat-111111")
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "🪵 softie-other-chat-222222 notified")))
+    assert phone.chat(c["thread"])["session"] == "softie-first-chat-111111"
+    assert texts(phone, c["thread"])[-1] == "🪵 softie-other-chat-222222 notified"
+
+
+def test_older_lodge_shows_a_wolts_words_as_written(phone, monkeypatch):
+    monkeypatch.setattr(connector_contract, "CAPABILITIES", connector_contract.CAPABILITIES - {"sender_session"})
+    c, _ = new_chat(phone)
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "🦝 softie: Here.\nsoftie: second line")))
+    assert texts(phone, c["thread"])[-1] == "Here.\nsoftie: second line"
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "🦝 other: not this chat's wolt")))
+    assert texts(phone, c["thread"])[-1] == "🦝 other: not this chat's wolt"
+
+
+def test_icons_travel_inside_the_page_and_the_manifest(phone, tmp_path, monkeypatch):
+    monkeypatch.setattr(phone, "DIST", tmp_path)
+    page = b'<head><link rel="apple-touch-icon" href="/icon-180.png?v=conch"></head>'
+    assert phone.with_icon(page) == page  # no icon file: the page as built
+    (phone.DIST / "icon-180.png").write_bytes(b"png")
+    inside = phone.with_icon(page).decode()
+    assert inside.count("data:image/png;base64,cG5n") == 2 and 'rel="icon"' in inside and "/icon-180.png" not in inside
+    manifest = json.loads(phone.app_manifest(b'{"icons": [{"src": "icon-180.png?v=conch"}, {"src": "icon-512.png"}]}'))
+    assert [i["src"] for i in manifest["icons"]] == ["data:image/png;base64,cG5n", "icon-512.png"]
+    assert phone.app_manifest(b"not json") == b"not json"
+
+
+@pytest.mark.parametrize("action", ["retry","cancel"])
+def test_refused_message_visible_and_resolvable(door, action):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    thread = c["thread"]
+    phone.keep(thread, "softie", chosen=True)
+    original = phone.CLIENT.event
+    async def refuse(*args):
+        return "failed"
+    phone.CLIENT.event = refuse
+    m = phone.append("human", text="held", email=ME, thread=thread, deliver=True)
+    asyncio.run_coroutine_threadsafe(phone.drain_thread(thread), phone.LOOP).result(5)
+    assert "/retry" in phone.after(0)[-1]["text"]
+    phone.CLIENT.event = original
+    code, _, _ = ask("POST", "/api/messages", {"text": f"/{action} {m['n']}", "thread":thread}, Cookie=cookie)
+    assert code == 200
+    asyncio.run_coroutine_threadsafe(phone.drain_thread(thread), phone.LOOP).result(5)
+    assert [body["text"] for _,_,_,body in phone.CLIENT.events] == (["held"] if action=="retry" else [])
+
+
+def test_unsolicited_message_rolls_back_if_binding_write_fails(phone):
+    import sqlite3
+    with phone.db() as conn:
+        conn.execute("create trigger refuse_binding before insert on chats begin select raise(abort, 'fixture'); end")
+    frame = notification("", "hello", "softie-first-chat-111111")
+    with pytest.raises(sqlite3.IntegrityError):
+        asyncio.run(phone.on_send(frame))
+    assert phone.after(0) == []
+    with phone.db() as conn:
+        conn.execute("drop trigger refuse_binding")
+    result = asyncio.run(phone.on_send(frame))
+    assert phone.chat(result["message_id"])["next"] == frame["sender_session"]
+
+
+def test_install_manifest_loads_on_selected_lodge(tmp_path):
+    import shutil
+    from connector_registry import load_folder
+    folder = tmp_path / "phone"
+    folder.mkdir()
+    supports_writer = "sender_session" in connector_contract.CAPABILITIES
+    source = "connector.json" if supports_writer else "connector.pre-714.json"
+    shutil.copyfile(SOURCE.with_name(source), folder / "connector.json")
+    spec = load_folder(folder, bundled=False)
+    assert spec.manifest.can("sender_session") == supports_writer
+    assert not spec.manifest.can("delivery_id")
+
+
+def test_sent_pages_version_and_board_roundtrip(door, tmp_path):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    writer = "softie-first-chat-111111"
+    frame = dict(notification(phone.route_of(c), "here", writer), method="document",
+                 filename="plan.html", path=str(tmp_path / "draft.html"))
+    Path(frame["path"]).write_text("<title>Plan</title><p>First</p>")
+    pid = asyncio.run(phone.on_send(frame))["message_id"]
+    path = "/api/page?id=" + pid
+    assert ask("GET", path)[0] == 403
+    def read(query=""):
+        return json.loads(ask("GET", path + query, Cookie=cookie)[2])
+    assert read()["title"] == "Plan"
+    change = {"id":pid, "op":{"value":3}, "by":{"kind":"wolt"}}
+    assert ask("POST", "/api/page", change)[0] == 403
+    assert ask("POST", "/api/page", change, Cookie=cookie)[0] == 200
+    cmd = notification(phone.route_of(c), '/page-change ' + pid + ' {"value":5}', writer)
+    assert asyncio.run(phone.on_send(dict(cmd, sender_session="softie-other-chat-222222")))["status"] == "refused"
+    assert asyncio.run(phone.on_send(cmd))["status"] == "delivered"
+    Path(frame["path"]).write_text("<title>Revised</title><p>Second</p>")
+    assert asyncio.run(phone.on_send(frame))["message_id"] == pid
+    view = read()
+    assert view["html"].endswith("Second</p>") and view["v"] == 2
+    assert [x["by"]["kind"] for x in view["changes"]] == ["human","wolt"]
+    assert [x["op"]["value"] for x in view["changes"]] == [3,5]
+    with phone.db() as conn:
+        conn.execute("update page_activity set due=0")
+    activities = [m for m in phone.state(0)["messages"] if m.get("activity")]
+    assert len(activities) == 1 and activities[0]["thread"] == c["thread"]
+    assert activities[0]["activity"]["to"] == 2
+    assert not any(m.get("activity") for m in phone.state(activities[0]["n"])["messages"])
+    delta = read("&v=2&after=1")
+    assert "html" not in delta and [x["n"] for x in delta["changes"]] == [2]
+    assert phone.state(0)["pages"][pid] == {"v":2,"n":2}
+    assert len([m for m in phone.after(0) if m["kind"] == "wolt" and m.get("page")]) == 1
+    patch = next(m for m in phone.after(0) if m["kind"] == "patch" and m["of"] == pid)
+    assert patch["page"]["v"] == 2
+    assert ask("POST", "/api/page", {"id":pid,"op":"x"*4001}, Cookie=cookie)[0] == 400
+    assert ask("GET", path+"&after=nan", Cookie=cookie)[0] == 400
+
+
+def test_page_filename_is_local_to_writer_and_chat(phone, tmp_path):
+    c, _ = new_chat(phone)
+    d, _ = new_chat(phone)
+    source = tmp_path / "notes.htm"
+    source.write_text("<title>Notes</title>")
+    def send(chat, writer):
+        return asyncio.run(phone.on_send(dict(notification(phone.route_of(chat), "notes", writer),
+                                              method="document", filename=source.name, path=str(source))))
+    a, b = "softie-first-chat-111111", "softie-other-chat-222222"
+    ids = {send(c,a)["message_id"], send(c,b)["message_id"], send(d,a)["message_id"]}
+    assert len(ids) == 3
+    source.write_bytes(b"x" * (phone.PAGE_HTML + 1))
+    big = send(c,a)["message_id"]
+    msg = next(m for m in phone.after(0) if m["id"] == big)
+    assert "page" not in msg and msg["files"][0]["size"] == phone.PAGE_HTML + 1
+
+
+@pytest.mark.parametrize("configured_owner,verified_email,expected", [
+    ("test.owner@gmail.com", "testowner@gmail.com", 200),
+    ("testowner@gmail.com", "test.owner@gmail.com", 200),
+    ("test.owner@gmail.com", "anotherowner@gmail.com", 403),
+    ("test.owner@example.com", "testowner@example.com", 403),
+])
+def test_access_owner_spelling(phone, monkeypatch, configured_owner, verified_email, expected):
+    monkeypatch.syspath_prepend(str(SOURCE.parent))
+    import access_login
+    monkeypatch.setattr(access_login, "access_email", lambda assertion: verified_email)
+    monkeypatch.setenv("WOLTSPACE_CONNECTOR_OWNERS", configured_owner)
+    monkeypatch.setenv("LODGE_PHONE_URL", "https://native-phone.example.com")
+    with http.server.HTTPServer(("127.0.0.1", 0), phone.AccessPage) as server:
+        thread = threading.Thread(target=server.handle_request)
+        thread.start()
+        conn = http.client.HTTPConnection(*server.server_address, timeout=5)
+        try:
+            conn.request("GET", "/sw.js", headers={"Host": "native-phone.example.com"})
+            assert conn.getresponse().status == expected
+            assert phone.owners() == [configured_owner]
+        finally:
+            conn.close()
+            thread.join(timeout=5)
+
+
+def test_an_open_page_learns_that_the_page_changed(phone, tmp_path, monkeypatch):
+    monkeypatch.setattr(phone, "DIST", tmp_path)
+    assert phone.state(0)["version"] == phone.VERSION  # no page to speak of
+    page = tmp_path / "index.html"
+    page.write_text("one")
+    os.utime(page, (1000, 1000))
+    first = phone.state(0)["version"]
+    os.utime(page, (2000, 2000))
+    assert first != phone.state(0)["version"] and first == phone.VERSION + "-1000"
+
+
+def test_older_lodge_still_notifies_the_owners_devices_of_a_wolts_words(phone, monkeypatch):
+    monkeypatch.setattr(connector_contract, "CAPABILITIES", connector_contract.CAPABILITIES - {"sender_session"})
+    c, _ = new_chat(phone)
+    with phone.db() as conn:
+        conn.execute("insert into subscriptions values('https://push.example/one', '{}')")
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "🦝 softie: Here.")))
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "🪵 softie-other-chat-222222 notified")))
+    with phone.db() as conn:
+        queued = [json.loads(r[0]).get("text") for r in conn.execute("select m.data from pushes p join messages m using(n)")]
+    assert queued == ["Here."]
+
+
+def test_the_owner_stops_only_a_live_session_of_that_wolt(phone, monkeypatch):
+    live = {"softie": [{"name": "softie-a-b-123456"}], "commie": [{"name": "commie-c-d-654321"}]}
+    monkeypatch.setattr(phone, "wolt_sessions", lambda wolt: live.get(wolt, []))
+    asked = []
+
+    class Answer:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, *a): return b'{"status": "stopped"}'
+
+    def fetch(req, timeout=None):
+        asked.append((req.get_method(), req.full_url))
+        return Answer()
+    monkeypatch.setattr(phone.urllib.request, "urlopen", fetch)
+    assert phone.stop_session("softie", "softie-a-b-123456") == (200, {"ok": True})
+    assert asked == [("POST", phone.LODGE_API + "/sessions/softie-a-b-123456/stop")]
+    for wolt, name in [("softie", "commie-c-d-654321"), ("softie", "softie-gone-one-111111"), ("softie", "../restart"), ("softie", None), ("", "softie-a-b-123456")]:
+        assert phone.stop_session(wolt, name)[0] == 404
+    assert len(asked) == 1
+    monkeypatch.setattr(phone, "wolt_sessions", lambda wolt: None)
+    assert phone.stop_session("softie", "softie-a-b-123456")[0] == 502

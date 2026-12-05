@@ -1,0 +1,151 @@
+#!/usr/bin/env woltspace-python
+"""Install the phone into one lodge data root, using its installed connector contract."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import sysconfig
+import shlex
+from urllib.parse import urlsplit
+import tempfile
+
+SOURCE = Path(__file__).resolve().parent
+ROOT = SOURCE.parent
+
+
+def runtime_lib():
+    try:
+        from woltspace.layout import RuntimeLayout
+    except ImportError:
+        root = Path(os.environ.get("WOLTSPACE_DIR") or "/workspace/woltspace")
+        return root / "container/lib"
+    return RuntimeLayout.from_env().runtime_lib
+
+
+def install(args):
+    sys.path.insert(0, str(runtime_lib()))
+    from connector_contract import CAPABILITIES
+    from settings_files import settings_lock, write_json_atomic
+
+    area = args.wolts_dir.expanduser().resolve() / ".space"
+    config = Path(os.environ.get("WOLTSPACE_CONFIG") or area / "platform/config.json").expanduser().resolve()
+    active = area / "connectors/phone"
+    releases = area / "phone-releases"
+    if not area.parent.is_dir():
+        raise ValueError(f"lodge data directory does not exist: {area.parent}")
+    if not args.owner.strip() or "," in args.owner:
+        raise ValueError("--owner must identify one owner")
+    if args.port is not None and not 1 <= args.port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+    with settings_lock(config):
+        cfg = json.loads(config.read_text()) if config.exists() else {}
+        channels = cfg.setdefault("channels", {})
+        old = channels.get("phone", {})
+        if not isinstance(old, dict):
+            raise ValueError("channels.phone must be an object")
+        if active.exists() or active.is_symlink():
+            if not active.is_symlink() or active.resolve().parent.parent != releases:
+                raise ValueError(f"an independently installed connector already occupies {active}")
+        settings = dict(old, enabled=True, owners=[args.owner.strip()], port=str(args.port or old.get("port") or 4493),
+                        dist=str(active / "dist"))
+        for key in ("lodge_url", "phone_url"):
+            if getattr(args, key) is not None:
+                settings[key] = getattr(args, key)
+        for key in ("app_port",):
+            if getattr(args, key) is not None:
+                settings[key] = getattr(args, key)
+        settings.setdefault("app_port", 4392)
+        url = urlsplit(settings.get("phone_url", ""))
+        if not (url.scheme == "https" and url.hostname and url.netloc == url.hostname and not
+                (url.path or url.query or url.fragment) and url.hostname.split(".")[0] == "native-phone"):
+            raise ValueError("--phone-url must be the dedicated HTTPS origin native-phone.<domain>")
+        settings.pop("access_team", None)
+        settings.pop("access_aud", None)
+        settings["access_file"] = str(area.parent / "apps/native-phone/.access.env")
+        if bool(args.access_team) != bool(args.access_aud):
+            raise ValueError("test overrides need both team and audience")
+        if args.access_team:
+            settings.update(access_team=args.access_team, access_aud=args.access_aud)
+        if not 1 <= settings["app_port"] <= 65535 or settings["app_port"] == int(settings["port"]):
+            raise ValueError("the app and connector need distinct ports")
+        app = area.parent / "apps/native-phone"
+        app_manifest = app / "woltspace.json"
+        start = f"{shlex.quote(sys.executable)} {shlex.quote(str(active / 'app.py'))} {settings['port']}"
+        registration = {"name":"native-phone", "port":settings["app_port"], "public":False,
+                        "start":start, "keeper":args.keeper, "description":"Native Phone"}
+        if app.is_symlink() or app_manifest.is_symlink():
+            raise ValueError("another app occupies apps/native-phone")
+        if app_manifest.exists():
+            prior_start = json.loads(app_manifest.read_text()).get("start", "")
+            if prior_start.split()[:-1] != start.split()[:-1]:
+                raise ValueError("another app occupies apps/native-phone")
+        elif app.exists() and any(path.name != ".access.env" for path in app.iterdir()):
+            raise ValueError("another app occupies apps/native-phone")
+        manifest_file = "connector.json" if "sender_session" in CAPABILITIES else "connector.pre-714.json"
+        manifest = json.loads((SOURCE / "phone" / manifest_file).read_text())
+        manifest["command"].append("--access")
+        manifest["secrets"].extend([["LODGE_PHONE_ACCESS_FILE","access_file"], ["LODGE_PHONE_ACCESS_TEAM","access_team"], ["LODGE_PHONE_ACCESS_AUD","access_aud"]])
+        # The supervisor treats every declared config key as required.
+        manifest["secrets"] = [pair for pair in manifest["secrets"] if settings.get(pair[1])]
+        files = {name: SOURCE / "phone" / name for name in ("phone_connector.py", "app.py", "access_login.py", "sw.js", "requirements.txt")}
+        files.update({str(path.relative_to(ROOT)):path for path in (ROOT / "dist").rglob("*") if path.is_file()})
+        for name in ("icon-180.png", "icon-512.png", "room-icon.png", "manifest.webmanifest"):
+            files["dist/" + name] = ROOT / name
+        if "dist/index.html" not in files:
+            raise ValueError("the checkout has no built phone page")
+        digest = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode())
+        digest.update(str((sys.implementation.cache_tag, sysconfig.get_platform())).encode())
+        for name, path in sorted(files.items()):
+            digest.update(name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+        release = releases / digest.hexdigest() / "phone"
+        current = active.is_symlink() and active.resolve() == release and release.is_dir()
+        if not current:
+            releases.mkdir(parents=True, exist_ok=True)
+            active.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=releases) as tmp:
+                stage = Path(tmp) / "phone"
+                if not release.is_dir():
+                    stage.mkdir()
+                    for name, path in files.items():
+                        (stage / name).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(path, stage / name)
+                    (stage / "connector.json").write_text(json.dumps(manifest, indent=2) + "\n")
+                    subprocess.run(["uv", "pip", "install", "--python", sys.executable, "--target", str(stage),
+                                    "-r", str(stage / "requirements.txt")], check=True)
+                    release.parent.mkdir(exist_ok=True)
+                    stage.rename(release)
+                link = Path(tmp) / "active"
+                link.symlink_to(release, target_is_directory=True)
+                os.replace(link, active)
+        if settings != old:
+            channels["phone"] = settings
+            config.parent.mkdir(parents=True, exist_ok=True)
+            write_json_atomic(config, cfg)
+        app.mkdir(parents=True, exist_ok=True)
+        if not app_manifest.exists() or json.loads(app_manifest.read_text()) != registration:
+            write_json_atomic(app_manifest, registration)
+        print(f"App native-phone registered at {settings['phone_url']}, port {settings['app_port']}.")
+        print(f"Connector {'already installed' if current else 'installed'} at {active}.")
+        print(f"Phone settings {'unchanged' if settings == old else 'written'} in {config}. Port {settings['port']}.")
+        print("The lodge loads this configuration on startup.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wolts-dir", type=Path, required=True)
+    parser.add_argument("--owner", required=True, help="owner email for the phone")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--lodge-url", help="trusted HTTPS origin for this lodge's wolt sites")
+    parser.add_argument("--phone-url", help="public origin of the phone")
+    parser.add_argument("--access-team", help="fixture issuer override for tests")
+    parser.add_argument("--access-aud", help="fixture audience override for tests")
+    parser.add_argument("--app-port", type=int)
+    parser.add_argument("--keeper", default="astre")
+    try:
+        install(parser.parse_args())
+    except (OSError, ValueError, ImportError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f"Phone installation failed: {exc}\n")

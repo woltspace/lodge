@@ -1,0 +1,72 @@
+#!/bin/sh
+# From the checkout root. No published ports, lodge data, or provider credentials.
+set -eu
+docker run --rm -i --add-host fixture.cloudflareaccess.com:127.0.0.1 --user node -e HOME=/tmp/test-home -e WOLTSPACE_WOLTS_DIR=/tmp/test-wolts \
+  -e WOLTSPACE_ISOLATION=external -e WOLTSPACE_ENTRYPOINT=1 -e WOLTSPACE_PUBLIC_TUNNEL=false \
+  -v "$PWD:/source:ro" -w /source --entrypoint sh softie-lodge:trial -es <<'INNER'
+mkdir -p "$HOME" "$WOLTSPACE_WOLTS_DIR/.space/platform"
+cfg="$WOLTSPACE_WOLTS_DIR/.space/platform/config.json"
+printf '%s\n' '{"test_setting":17}' > "$cfg"
+legacy="$WOLTSPACE_WOLTS_DIR/apps/lodgephone"
+mkdir -p "$legacy"
+echo '{"name":"lodgephone","port":4391,"start":"python3 -m http.server $PORT --bind 127.0.0.1","keeper":"softie"}' > "$legacy/woltspace.json"
+echo legacy > "$legacy/index.html"
+echo private-history > "$legacy/history.db"
+chmod 000 "$legacy/history.db"
+# Serve the old fixture across first install, without needing a lodge restart.
+python3 -m http.server 4391 --bind 127.0.0.1 --directory "$legacy" >/tmp/old.log 2>&1 &
+oldpid=$!
+uv run --no-project --with cryptography python tests/access_fixture.py >/tmp/issuer.log 2>&1 &
+for i in $(seq 1 20); do test -s /tmp/owner.jwt && break; sleep 1; done
+test -s /tmp/owner.jwt || { cat /tmp/issuer.log; exit 1; }
+
+curl -fsS http://127.0.0.1:4391/ | grep -qx legacy
+native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com --port 4398 --app-port 4399 --phone-url https://native-phone.localhost
+active="$WOLTSPACE_WOLTS_DIR/.space/connectors/phone"
+before=$(stat -c '%i:%Y:%s' "$cfg")
+release=$(readlink "$active")
+SSL_CERT_FILE=/tmp/issuer.pem /opt/woltspace/tools/woltspace/bin/woltspace serve --no-doctor > /tmp/test-lodge.log 2>&1 &
+lodge=$!
+trap 'kill "$lodge" 2>/dev/null || true' EXIT
+for i in $(seq 1 60); do
+    if curl -s -o /dev/null http://127.0.0.1:4398/; then break; fi
+    sleep 1
+done
+for i in $(seq 1 60); do if curl -s -o /dev/null http://127.0.0.1:7777/apps; then break; fi; sleep 1; done
+curl -fsS -X POST http://127.0.0.1:7777/apps/native-phone/start >/tmp/app-start || { cat /tmp/test-lodge.log; exit 1; }
+app=http://127.0.0.1:4399
+for i in $(seq 1 30); do if curl -s -o /dev/null "$app/"; then break; fi; sleep 1; done
+host='Host: native-phone.localhost'
+test "$(curl -s -o /dev/null -w '%{http_code}' "$app/")" = 403
+test "$(curl -s -H "$host" -H 'Cf-Access-Authenticated-User-Email: test.owner@gmail.com' -o /dev/null -w '%{http_code}' "$app/api/state")" = 403
+for who in other wrong-app; do
+    test "$(curl -s -H "$host" -H "Cf-Access-Jwt-Assertion: $(cat /tmp/$who.jwt)" -o /dev/null -w '%{http_code}' "$app/api/state")" = 403
+done
+jwt="Cf-Access-Jwt-Assertion: $(cat /tmp/owner.jwt)"
+# No app policy yet: even the signed fixture owner is refused.
+test "$(curl -s -H "$host" -H "$jwt" -o /dev/null -w '%{http_code}' "$app/api/state")" = 403
+policy="$WOLTSPACE_WOLTS_DIR/apps/native-phone/.access.env"
+(umask 077; printf '%s\n' SHELLPHONE_ACCESS_TEAM=fixture.cloudflareaccess.com SHELLPHONE_ACCESS_AUD=test-aud > "$policy")
+python3 tests/check_access_routes.py "$active" 4399 native-phone.localhost
+app=http://127.0.0.1:7777
+host='Host: native-phone.localhost:7777'
+python3 tests/check_access_routes.py "$active" 7777 native-phone.localhost:7777
+# The public Origin survives the proxy's Host rewrite.
+post_host="Host: native-phone.localhost"
+curl -fsS -H "$post_host" -H "$jwt" -H 'Origin: https://native-phone.localhost' \
+    -H 'Content-Type: application/json' -d '{"off":"fixture"}' "$app/api/push" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"]'
+test "$(curl -s -H "$post_host" -H "$jwt" -H 'Origin: https://other.example.invalid' -d '{}' -o /dev/null -w '%{http_code}' "$app/api/push")" = 403
+curl -fsS -H "$host" -H "$jwt" "$app/" | cmp - "$active/dist/index.html"
+curl -fsS -H "$host" -H "$jwt" "$app/api/state" > /tmp/state
+python3 -c 'import json; s=json.load(open("/tmp/state")); assert s["me"]=="test.owner@gmail.com" and not s.get("messages")'
+test "$(curl -s -H "$host" -H "$jwt" -o /dev/null -w '%{http_code}' "$app/?k=x")" = 403
+native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com
+test "$release" = "$(readlink "$active")"
+test "$before" = "$(stat -c '%i:%Y:%s' "$cfg")"
+kill -0 "$oldpid"
+curl -fsS http://127.0.0.1:4391/ | grep -qx legacy
+test "$(stat -c %a "$legacy/history.db")" = 0
+chmod 600 "$legacy/history.db"
+grep -qx private-history "$legacy/history.db"
+echo "Verified regular app startup, Access owner login, local refusal, empty phone, repeat install and running independent legacy fixture."
+INNER

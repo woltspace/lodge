@@ -1,0 +1,13 @@
+{
+  "name": "phone",
+  "title": "Lodge Phone (native, proof of concept)",
+  "protocol": 1,
+  "command": ["{python}", "phone_connector.py"],
+  "capabilities": ["text", "files", "images", "voice_in", "voice_out"],
+  "command_input": ["text"],
+  "command_prefix": "/",
+  "events": ["message", "command", "selection", "attachment"],
+  "route": [["chat_id", "[A-Za-z0-9][A-Za-z0-9_-]{0,63}"]],
+  "secrets": [["LODGE_PHONE_PORT", "port"], ["LODGE_PHONE_DIST", "dist"], ["LODGE_PHONE_LODGE_URL", "lodge_url"], ["LODGE_PHONE_URL", "phone_url"]],
+  "help": ["• Each chat is its own session", "• /sessions, /new, /kill: as on Telegram", "• Answer a list with its number"]
+}

@@ -1,0 +1,1743 @@
+"""The lodge's phone, with no room in between: a proof of concept.
+
+One program, started by the lodge as its "phone" connector. It does the three jobs that the shellphone room and the
+shellphone connector did together, for one person and their own wolts only:
+
+  1. It keeps the chats (one SQLite file in the connector's own data folder).
+  2. It serves the page, on this computer only, and answers the two calls the page cannot do without:
+     GET /api/state and POST /api/messages.
+  3. It speaks to the lodge over the connector socket: your words go in as events, the lodge's lines and your wolts'
+     notifications come back and are written into the chat.
+
+What is different from the room:
+  - Every chat is its own lodge chat (route chat_id), so every chat has its own session. Two chats with one wolt are
+    two sessions, with no /talk.
+  - Your message goes to the session that last wrote in that chat. When a wolt's other session writes to you, the chat
+    says so, and your answer goes to that session ("last writer").
+  - No guests, invites, relay, sealed pages, voice or reactions yet. The page asks for some of them
+    and is told they are not here.
+
+Environment (set by the lodge):
+  WOLTSPACE_CONNECTOR_SOCKET, WOLTSPACE_CONNECTOR_TOKEN, WOLTSPACE_CONNECTOR_OWNERS, WOLTSPACE_CONNECTOR_DATA
+  LODGE_PHONE_PORT   the page's port on 127.0.0.1 (config key "port")
+  LODGE_PHONE_DIST   the folder of the built page (config key "dist")
+"""
+
+import asyncio
+import contextvars
+import base64
+import html.parser
+import http.client
+import socket
+import http.server
+import json
+import logging
+import mimetypes
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
+log = logging.getLogger("phone_connector")
+
+NAME = "phone"
+DATA = Path(os.environ.get("WOLTSPACE_CONNECTOR_DATA") or ".")
+DIST = Path(os.environ.get("LODGE_PHONE_DIST") or Path(__file__).resolve().parents[2] / "dist")
+PORT = int(os.environ.get("LODGE_PHONE_PORT") or 4391)
+LODGE_API = os.environ.get("WOLTSPACE_API", "http://127.0.0.1:7777").rstrip("/")
+VERSION = "native-poc-1"
+FOOTER = "\n↩️ reply to this message to talk to this session directly"  # the lodge's line under a notification
+SESSION = re.compile(r"session=([A-Za-z0-9_.-]{1,128})")
+TAIL = re.compile(r"-[a-z]+-[a-z]+-[0-9a-f]{4,}$")  # {wolt}-{word}-{word}-{hex}
+PICKED = re.compile(r"active wolt set to \S+\. next message starts a session\.")
+NEW_SESSION = re.compile(r"\S+ (?:new session for|sent to|\S+ couldn't be woken — started a new conversation with) (\S+)\n(\S+)")
+NOTIFIED = re.compile(r"\S+ (\S+) notified(?:\n(\S+))?")  # the lodge with its inbox on: the mail reached this session
+SWITCHED = re.compile(r"\S+ now talking to .*\((\S+)\)(?:\n.*)?", re.S)
+CHAT = re.compile(r"c_([0-9a-f]{32})_([A-Za-z0-9][A-Za-z0-9_-]{0,28})")
+
+LOCK = threading.RLock()
+LOOP: asyncio.AbstractEventLoop | None = None
+CLIENT = None
+
+
+def owners() -> list[str]:
+    return [o.strip().lower() for o in os.environ.get("WOLTSPACE_CONNECTOR_OWNERS", "").split(",") if o.strip()]
+
+
+# --- the chats ------------------------------------------------------------------------------
+
+def db() -> sqlite3.Connection:
+    DATA.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(DATA / "phone.db", timeout=10)
+    c.execute("pragma journal_mode=wal")
+    c.execute("create table if not exists messages(n integer primary key autoincrement, id text unique, cid text, at real, data text)")
+    c.execute("create unique index if not exists messages_cid on messages(cid) where cid is not null")
+    c.execute("create table if not exists chats(thread text primary key, wolt text, data text)")
+    c.execute("create table if not exists kv(k text primary key, v text)")
+    c.execute("create table if not exists status_log(n integer primary key, wolt text, at real, kind text, text text)")
+    c.execute("create table if not exists subscriptions(endpoint text primary key, sub text not null)")
+    c.execute("create table if not exists pushes(n integer, endpoint text, tries integer default 0, due real default 0, primary key(n,endpoint))")
+    c.execute("create table if not exists reactions(msg text, who text, emoji text, primary key(msg,who))")
+    c.execute("create table if not exists reaction_changes(n integer primary key, msg text)")
+    c.execute("create table if not exists reaction_mail(n integer primary key, route text, writer text, emoji text, msg text)")
+    c.execute("create table if not exists delivery(n integer primary key, thread text not null, due real default 0)")
+    c.execute("create table if not exists delivery_held(n integer primary key)")
+    c.execute("create table if not exists delivery_routes(n integer, slot text, plan text, primary key(n,slot))")
+    c.execute("create table if not exists delivery_frames(n integer, eid text, frame text, done integer default 0, primary key(n,eid))")
+    c.execute("""create table if not exists pages(id text primary key, thread text not null, writer text not null,
+              filename text not null, title text not null, author text not null, html text not null, v integer not null,
+              unique(thread,writer,filename))""")
+    c.execute("""create table if not exists page_changes(page text,n integer,at real,by_who text,op text,
+              primary key(page,n))""")
+    c.execute("create table if not exists page_activity(page text primary key, first_n integer, due real)")
+    return c
+
+
+def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, page_source=None, **fields) -> dict:
+    """One line in a chat. A message the page sends twice (its answer was lost) is the same message."""
+    with LOCK, db() as c:
+        if cid and (old := c.execute("select n, data from messages where cid=?", (cid,)).fetchone()):
+            return {"n": old[0], **json.loads(old[1])}
+        m = {"id": uuid.uuid4().hex, "at": time.time(), "kind": kind, **{k: v for k, v in fields.items() if v not in (None, "", {})}}
+        if cid:
+            m["cid"] = cid
+        if page_source:
+            filename, writer, source = page_source
+            thread = m.get("thread", m["id"])
+            title_match = re.search(r"<title[^>]*>(.*?)</title>", source, re.I | re.S)
+            title = (" ".join(html.unescape(title_match[1]).split()) if title_match else "")[:80] or Path(filename).stem[:80]
+            c.execute("begin immediate")
+            old = c.execute("select id,v from pages where thread=? and writer=? and filename=?",
+                            (thread,writer,filename)).fetchone()
+            pid, version = (old[0], old[1]+1) if old else (m["id"], 1)
+            m["page"] = {"id":pid, "title":title, "line":"", "v":version}
+            if old:
+                c.execute("update pages set title=?,html=?,v=? where id=?", (title,source,version,pid))
+                seq, original = c.execute("select n,data from messages where id=?", (pid,)).fetchone()
+                card = json.loads(original)
+                card["page"] = m["page"]
+                c.execute("update messages set data=? where id=?", (json.dumps(card),pid))
+                patch = {"kind":"patch", "id":uuid.uuid4().hex, "at":time.time(), "of":pid, "page":card["page"]}
+                c.execute("insert into messages(id,at,data) values(?,?,?)", (patch["id"],patch["at"],json.dumps(patch)))
+                return {"n":seq, **card}
+            c.execute("insert into pages values(?,?,?,?,?,?,?,?)", (pid,thread,writer,filename,title,m["wolt"],source,version))
+        n = c.execute("insert into messages(id, cid, at, data) values(?,?,?,?)", (m["id"], cid, m["at"], json.dumps(m))).lastrowid
+        thread = m.get("thread", m["id"])
+        if new_chat:
+            wolt, details = new_chat
+            if details.get("members"):
+                details = {**details, "gid": thread}
+            c.execute("insert into chats(thread,wolt,data) values(?,?,?)", (thread, wolt, json.dumps(details)))
+        if deliver:
+            c.execute("insert into delivery(n,thread) values(?,?)", (n,thread))
+            root = c.execute("select data from chats where thread=?", (thread,)).fetchone()
+            group = json.loads(root[0]) if root else {}
+            slots = [thread]
+            if group.get("members"):
+                targets = group_targets(m.get("text", ""), group, lead=kind == "human")
+                slots = [uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + w).hex for w in targets]
+            for slot in slots:
+                row = c.execute("select data from chats where thread=?", (slot,)).fetchone()
+                state = json.loads(row[0]) if row else {}
+                plan = {k: state.get(k) for k in ("next", "session", "choices")}
+                c.execute("insert into delivery_routes values(?,?,?)", (n,slot,json.dumps(plan)))
+        if kind == "wolt" and str(m.get("meta", {}).get("via", "")).startswith("notify"):
+            c.execute("insert into pushes(n,endpoint) select ?,endpoint from subscriptions", (n,))
+        return {"n": n, **m}
+
+
+def after(n: int) -> list[dict]:
+    with LOCK, db() as c:
+        return [{"n": row[0], **json.loads(row[1])} for row in c.execute("select n, data from messages where n>? order by n limit 500", (n,))]
+
+
+def chat(thread: str) -> dict | None:
+    with LOCK, db() as c:
+        row = c.execute("select wolt, data from chats where thread=?", (thread,)).fetchone()
+    return {"thread": thread, "wolt": row[0], **json.loads(row[1] or "{}")} if row else None
+
+
+def chats() -> list[dict]:
+    with LOCK, db() as c:
+        return [{"thread": t, "wolt": w, **json.loads(d or "{}")} for t, w, d in c.execute("select thread, wolt, data from chats")]
+
+
+def keep(thread: str, wolt: str, **changes) -> dict:
+    """What the phone knows of a chat: session (the one the lodge says it talks to), terminal, chosen (the lodge was
+    told which wolt this chat is), next (a session that wrote here last and is not the chat's own: your next message
+    goes to it), choices (the last numbered list shown)."""
+    with LOCK, db() as c:
+        row = c.execute("select data from chats where thread=?", (thread,)).fetchone()
+        data = {**json.loads(row[0] or "{}"), **changes} if row else changes
+        data = {k: v for k, v in data.items() if v is not None and v != ""}
+        c.execute("insert into chats(thread, wolt, data) values(?,?,?) on conflict(thread) do update set data=excluded.data",
+                  (thread, wolt, json.dumps(data)))
+    return {"thread": thread, "wolt": wolt, **data}
+
+
+def route_of(c: dict) -> str:
+    return f"c_{c['thread']}_{c['wolt']}"
+
+
+def chat_of_route(route: str) -> dict | None:
+    found = CHAT.fullmatch(route or "")
+    c = chat(found.group(1)) if found else None
+    return c if c and c["wolt"] == found.group(2) else None
+
+
+def wolts() -> list[dict]:
+    try:
+        with urllib.request.urlopen(LODGE_API + "/wolts", timeout=5) as r:
+            listed = json.loads(r.read() or b"[]")
+    except (OSError, ValueError):
+        listed = []
+    me = (owners() or [""])[0]
+    return [{"wolt": w["name"], "owner": me, "creature": w.get("base_type") or w.get("type") or "raccoon"}
+            for w in listed if isinstance(w, dict) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,28}", str(w.get("name", "")))]
+
+
+LODGE_URL = os.environ.get("LODGE_PHONE_LODGE_URL", "").rstrip("/")
+
+
+def lodge_origin():
+    """The one address a lodge phone's page may frame: the lodge's own, as its owner wrote it down (LODGE_PHONE_LODGE_URL,
+    in the phone's own settings), or "". Never asked of anything while running: what goes into the page's policy is
+    what the owner put there. A plain https origin with a real host name, and not this phone's own address as the
+    room knows it (the page checks again against the address it was really opened at, before it frames anything).
+
+    A real name: dotted, each part plain, the last part letters only (or an xn-- name). That is narrower than what a
+    browser takes, on purpose: it leaves out every host a browser would read as a number, however it is written."""
+    try:
+        u = urllib.parse.urlsplit(LODGE_URL)
+        port, host = u.port, u.hostname or ""
+        plain = u.scheme == "https" and not (u.path or u.query or u.fragment or u.username or u.password)
+        named = (re.fullmatch(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})", host) and len(host) <= 253)
+        if not (plain and named and (port is None or 1 <= port <= 65535)) or LODGE_URL != f"https://{host}" + (f":{port}" if port else ""):
+            return ""
+        mine = urllib.parse.urlsplit(os.environ.get("LODGE_PHONE_URL") or "")
+        mine_host, mine_port = (mine.hostname or "").lower(), mine.port  # read in full, whatever it is: one that can't be read stops here
+        if mine_host == host and (mine_port or 443) == (port or 443):
+            return ""
+    except ValueError:  # an address that can't be read, the lodge's or the phone's own: nothing is framed
+        return ""
+    return LODGE_URL
+
+
+SEALED_POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; "
+                 "frame-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; webrtc 'block'")
+SEALED_WRAPPER = """<!doctype html><meta charset="utf-8"><title>sealed</title>
+<style>html,body{margin:0;height:100%;background:#fff}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
+<body><script>
+(function () {
+  var inner = null;
+  function show(html) {
+    if (inner) inner.remove();
+    inner = document.createElement("iframe");
+    inner.setAttribute("sandbox", "allow-scripts");
+    inner.setAttribute("referrerpolicy", "no-referrer");
+    inner.setAttribute("allow", "");
+    inner.srcdoc = html;
+    document.body.appendChild(inner);
+  }
+  addEventListener("message", function (e) {
+    var d = e.data;
+    if (e.source === parent && e.origin === location.origin) {  // the page outside: the HTML to draw, or a word for the sealed page
+      if (d && d.seal === 1 && typeof d.html === "string") show(d.html);
+      else if (inner && inner.contentWindow && d && d.shellphone === 1) inner.contentWindow.postMessage(d, "*");
+      return;
+    }
+    if (inner && e.source === inner.contentWindow && d && d.shellphone === 1) parent.postMessage(d, location.origin);  // the sealed page's own words, passed out as they are
+  });
+  if (parent !== window) parent.postMessage({ seal: "ready" }, location.origin);
+})();
+</script></body>"""
+
+
+PAGE_HTML = 300_000
+
+
+def check_status(d):
+    """A wolt's status as the phone shows it, or None. Words only (the page draws them as text): now, what it waits on
+    you for (a question and up to 4 answers to tap), next (up to 6)."""
+    if not isinstance(d, dict):
+        return None
+    words = lambda x, n: x.strip()[:n] if isinstance(x, str) and x.strip() else ""
+    some = lambda x: x if isinstance(x, list) else []  # a list, or nothing: a sentence where a list goes isn't spelled out letter by letter
+    out = {"now": words(d.get("now"), 140)}
+    out["waiting"] = [{"ask": words(w.get("ask"), 200), "choices": [words(c, 40) for c in some(w.get("choices"))[:4] if words(c, 40)]}
+                      for w in some(d.get("waiting"))[:3] if isinstance(w, dict) and words(w.get("ask"), 200)]
+    out["next"] = [words(n, 120) for n in some(d.get("next"))[:6] if words(n, 120)]
+    out["live"] = [words(n, 120) for n in some(d.get("live"))[:8] if words(n, 120)]
+    # its board: a page of its own on its site (a file name there, nothing else), which the phone opens sealed
+    board = d.get("board")
+    if isinstance(board, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.html", board):
+        out["board"] = board
+    return out if out["now"] or out["waiting"] or out["next"] or out["live"] or out.get("board") else None
+
+
+SITE_PAGE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}){0,5}")  # plain names, a few folders deep: no "..", no leading dot or slash, nothing a URL treats specially
+
+
+SITE_FILES, SITE_FILE, SITE_COPY, SITE_TIME = 24, 400_000, 2_500_000, 8  # of one page: how many of its own files are folded in, how big each may be, the whole copy in bytes, and the seconds all of it may take
+SITE_KINDS = {"text/css": None, "image/png": "image/png", "image/jpeg": "image/jpeg", "image/gif": "image/gif", "image/webp": "image/webp", "image/svg+xml": "image/svg+xml"}
+
+
+def read_until(read, most, until, clock=time.monotonic):
+    """Read what `read(n)` gives, a piece at a time, or None: when it is more than `most` bytes, or when the time is up
+    before it has all come. A sender that keeps a trickle going can't hold the room past its deadline."""
+    got, size = [], 0
+    while True:
+        if clock() > until:
+            return None
+        piece = read(min(65536, most + 1 - size))
+        if not piece:
+            return b"".join(got)
+        got.append(piece)
+        size += len(piece)
+        if size > most:
+            return None
+
+
+def site_get(wolt, path, kinds, most, until):
+    """One file of one wolt's own site, from the host's lodge: (its bytes, its type), or None. The lodge's own answer or
+    none (a plain request to the lodge itself: no redirect is followed, no proxy used), of a type asked for, no bigger
+    than allowed, and all of it here before `until` (a time.monotonic() moment).
+
+    The deadline is the caller's: the request runs on a thread of its own, and when the time is up the caller has its
+    answer (none) and goes on. What that thread was waiting on is cut off where there is a line to cut (a sender that
+    trickles its headers or its body holds the room no longer than one that says nothing); a request that has no
+    line yet, such as one still looking a name up, is left to end by itself, its answer already discarded."""
+    to = urllib.parse.urlsplit(LODGE_API)
+    if until - time.monotonic() <= 0 or to.scheme not in ("http", "https") or not to.hostname:
+        return None
+    make = http.client.HTTPSConnection if to.scheme == "https" else http.client.HTTPConnection
+    conn, box = make(to.hostname, to.port, timeout=max(0.05, min(4, until - time.monotonic()))), {}
+
+    def ask():
+        try:
+            conn.request("GET", f"{to.path.rstrip('/')}/wolt/{wolt}/site/{path}", headers={"Accept-Encoding": "identity"})
+            r = conn.getresponse()
+            kind = r.headers.get_content_type()
+            if r.status == 200 and kind in kinds:
+                data = read_until(r.read1, most, until)
+                if data is not None:
+                    box["got"] = (data, kind)
+        except Exception:
+            pass
+
+    t = threading.Thread(target=ask, daemon=True)
+    t.start()
+    t.join(max(0, until - time.monotonic()))
+    late = t.is_alive()
+    try:  # done, or out of time: either way the line is closed, which also ends a read still waiting on it
+        if late and conn.sock:
+            conn.sock.shutdown(socket.SHUT_RDWR)
+        conn.close()
+    except OSError:
+        pass
+    return None if late else box.get("got")
+
+
+def site_path(page, ref):
+    """Where a page's own file is on the same site, as a plain path from the site's root, or None when it is anywhere
+    else: another address, another wolt's site, the lodge's own files, or a name that isn't plain. Worked out here,
+    by this function alone; the lodge is never handed anything with ".." or a query in it."""
+    ref = ref.strip()
+    if not ref or len(ref) > 300 or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|//|#|\?", ref) or "\\" in ref or "%" in ref:
+        return None
+    ref = ref.split("#", 1)[0].split("?", 1)[0]
+    if ref.startswith("/"):
+        return None  # the site's own files are named from the page, never from the lodge's root
+    parts = page.split("/")[:-1]
+    for part in ref.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not parts:
+                return None  # above the site's root
+            parts.pop()
+        else:
+            parts.append(part)
+    path = "/".join(parts)
+    return path if SITE_PAGE.fullmatch(path) else None
+
+
+def site_sheet(data):
+    """A style sheet's bytes as the text that goes inside <style>, and how many bytes that text is. "</" is written
+    "<\\/": a sheet can't close its own tag, and inside CSS that is the same thing."""
+    text = data.decode("utf-8", "replace").replace("</", "<\\/")
+    return text, len(text.encode())
+
+
+def site_uri(data, kind):
+    """A picture as an address that is the picture itself."""
+    return f"data:{kind};base64," + base64.b64encode(data).decode()
+
+
+ATTR = re.compile(r"""\s+([^\s"'<>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?""")
+
+
+def attr_span(raw, name):
+    """Where an attribute's value is inside a start tag's own text, quotes included: (start, end), or None. The tag is
+    read attribute by attribute from its beginning, so words that only look like an attribute, inside another one's
+    quotes, are passed over with the value they are part of. The first of a repeated attribute is the one that counts."""
+    m = re.match(r"<[A-Za-z][^\s/>]*", raw)
+    at = m.end() if m else len(raw)
+    while True:
+        m = ATTR.match(raw, at)
+        if not m:
+            return None
+        if m.group(1).lower() == name and m.group(2) is not None:
+            return m.span(2)
+        at = m.end()
+
+
+class SiteTags(html.parser.HTMLParser):
+    """Where a page's real <link> and <img> elements are: (start, end, tag, attributes) for each, in order. A parser, so
+    what only looks like a tag (in a comment, in a script's or a style's text, inside a quoted attribute) is not one."""
+    def __init__(self, text):
+        super().__init__(convert_charrefs=True)
+        self.found, self.text, self.lines = [], text, [0]
+        for m in re.finditer("\n", text):
+            self.lines.append(m.end())
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("link", "img"):
+            line, col = self.getpos()
+            at, raw = self.lines[line - 1] + col, self.get_starttag_text() or ""
+            if raw and self.text.startswith(raw, at):
+                self.found.append((at, at + len(raw), tag, dict((k, v or "") for k, v in reversed(attrs))))  # the first of a repeated attribute wins, as in a browser
+
+    handle_startendtag = handle_starttag
+
+
+def wolt_site(wolt, page=""):
+    """A lodge phone: one page of a wolt's own site, as its HTML, or None. Read from the host's own lodge each time, as
+    the board is, and drawn the same way by the phone: sealed, so what a wolt wrote there runs with no powers at all,
+    not the lodge's and not the phone's. Only a wolt of this phone's, only an .html page of its site (its front page
+    when none is named), only from the lodge itself, and never more than a page may hold.
+
+    A sealed page can load nothing from anywhere, so the page's own style sheets and pictures, when they are files of
+    the same site, are fetched here by the same rules and folded into the copy: a style sheet becomes a <style>, a
+    picture's address becomes the picture itself. Anything kept elsewhere stays out, as it would in any sealed page;
+    so does what a style sheet itself points to (its own url(...) pictures and fonts): those are left as written and
+    don't load. Pictures are png, jpeg, gif, webp or svg, and an svg stays a picture: it is only ever an <img>.
+
+    The whole copy has one budget: so many files, so many bytes written out (every use of a file counts, as it is
+    written, not once as it was fetched), and so many seconds from the first request to the last byte. What doesn't
+    fit is left as the page wrote it. The page is read once, element by element, and only real elements are touched."""
+    if not any(w["wolt"] == wolt for w in wolts()) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", wolt or ""):
+        return None
+    page = page or "index.html"
+    if not SITE_PAGE.fullmatch(page) or not page.endswith(".html"):
+        return None
+    until = time.monotonic() + SITE_TIME
+    got = site_get(wolt, page, {"text/html"}, PAGE_HTML, until)
+    if not got:
+        return None
+    text = got[0].decode("utf-8", "replace")
+    try:
+        tags = SiteTags(text).found
+    except Exception:  # a page the parser can't read is shown as it is, with nothing folded in
+        return text
+    files, room_left, had, made = SITE_FILES, SITE_COPY - len(text.encode()), {}, {}
+
+    def own(ref, kinds):  # one of the page's own files, fetched once: (its path, its bytes, its type), or None
+        nonlocal files
+        path = site_path(page, ref)
+        if not path:
+            return None
+        if path not in had:
+            if files <= 0:
+                return None
+            files -= 1
+            had[path] = site_get(wolt, path, kinds, SITE_FILE, until)
+        return (path, *had[path]) if had[path] and had[path][1] in kinds else None
+
+    out, at = [], 0
+    for start, end, tag, attrs in tags:
+        if start < at:
+            continue
+        raw = text[start:end]
+        was, new, size = len(raw.encode()), None, 0  # every size here is in bytes, as the limit is
+        if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split():
+            f = own(attrs.get("href", ""), {"text/css"})
+            if not f:
+                new = ("",)  # a sheet kept elsewhere is dropped: a sealed page couldn't load it
+            else:
+                if f[0] not in made:  # turned into what goes in the page once, however often the page uses it
+                    made[f[0]] = site_sheet(f[1])
+                css, css_size = made[f[0]]
+                media = attrs.get("media", "").strip()
+                head = "<style" + (f' media="{html.escape(media, quote=True)}"' if media else "") + ">"
+                size = len(head.encode()) + css_size + len("</style>")
+                if size - was <= room_left:
+                    new = (head, css, "</style>")  # one that doesn't fit is left as the page wrote it
+        elif tag == "img" and attrs.get("src", "") and not attrs["src"].strip().lower().startswith("data:"):
+            f, span = own(attrs["src"], set(SITE_KINDS) - {"text/css"}), attr_span(raw, "src")
+            if f and span:
+                size = was - len(raw[span[0]:span[1]].encode()) + 2 + len(f"data:{f[2]};base64,") + 4 * ((len(f[1]) + 2) // 3)
+                if size - was <= room_left:  # known to fit from the file's size, before the picture's text is made
+                    if f[0] not in made:
+                        made[f[0]] = site_uri(f[1], f[2])
+                    new = (raw[:span[0]], '"', made[f[0]], '"', raw[span[1]:])
+        if new is None:
+            continue
+        room_left -= size - was
+        out.append(text[at:start]); out.extend(new); at = end
+    out.append(text[at:])
+    return "".join(out)
+
+
+_status_cache = (0, {})
+
+
+def log_status(wolt, got):
+    """The board's history: what changed since the wolt's last status (a new "now", a new question, something newly live).
+    The room writes it down, so a wolt keeps only its current status.json and never logs anything twice."""
+    key = "status:" + wolt
+    with LOCK, db() as c:
+        row = c.execute("select v from kv where k=?", (key,)).fetchone()
+        was = json.loads(row[0]) if row else None
+        if was == got:
+            return
+        now, events = time.time(), []
+        if got["now"] and (not was or was.get("now") != got["now"]):
+            events.append(("now", got["now"]))
+        asked = {w.get("ask") for w in (was or {}).get("waiting", [])}
+        events += [("asked", w["ask"]) for w in got["waiting"] if w["ask"] not in asked]
+        if was:  # the first status the room sees: what's live is old news, only what goes live from now on is history
+            events += [("shipped", x) for x in got["live"] if x not in set(was.get("live", []))]
+        c.execute("insert or replace into kv values (?, ?)", (key, json.dumps(got)))
+        for kind, text in events:
+            c.execute("insert into status_log(wolt, at, kind, text) values (?, ?, ?, ?)", (wolt, now, kind, text))
+        c.execute("delete from status_log where wolt = ? and n not in (select n from status_log where wolt = ? order by n desc limit 500)", (wolt, wolt))
+
+
+def wolt_sessions(wolt):
+    """A lodge phone: the wolt's live sessions on the host's own lodge (name, title, what it's on, when, its terminal)."""
+    try:
+        with urllib.request.urlopen(LODGE_API + "/sessions?view=lodge", timeout=3) as r:
+            d = json.load(r)
+        base = LODGE_URL
+        if not base:
+            with urllib.request.urlopen(LODGE_API + "/tunnel", timeout=3) as r:
+                base = str(json.load(r).get("url") or "").rstrip("/")
+    except Exception:
+        return None
+    out = []
+    for x in (d if isinstance(d, list) else d.get("sessions", [])):
+        if x.get("wolt") == wolt and x.get("status") == "running" and x.get("alive") is not False:
+            out.append({"name": x["name"], "title": str(x.get("title") or "")[:120], "summary": str(x.get("summary") or "")[:240],
+                        "at": x.get("last_activity") or 0,
+                        "terminal": f"{base}/tui?session={urllib.parse.quote(x['name'])}" if base.startswith("https://") else ""})
+    return sorted(out, key=lambda s: -s["at"])
+
+
+def stop_session(wolt, name):
+    """A lodge phone: its owner stops one of a wolt's live sessions. Only a session the lodge lists as that wolt's own and
+    running; a stopped session keeps its work and can be resumed."""
+    live = wolt_sessions(wolt)
+    if live is None:
+        return 502, {"error": "the lodge isn't answering"}
+    if not isinstance(name, str) or name not in {s["name"] for s in live}:
+        return 404, {"error": "no such live session"}
+    try:
+        req = urllib.request.Request(f"{LODGE_API}/sessions/{urllib.parse.quote(name, safe='')}/stop", data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=20) as r:
+            json.load(r)
+    except Exception:
+        return 502, {"error": "the lodge could not stop it"}
+    return 200, {"ok": True}
+
+
+def lodge_apps():
+    """A lodge phone: the lodge's apps for the tray (name, what it is, its emoji, running, its link on the lodge's address)."""
+    try:
+        with urllib.request.urlopen(LODGE_API + "/apps", timeout=3) as r:
+            d = json.load(r)
+        base = LODGE_URL
+        if not base:
+            with urllib.request.urlopen(LODGE_API + "/tunnel", timeout=3) as r:
+                base = str(json.load(r).get("url") or "").rstrip("/")
+    except Exception:
+        return None
+    out = []
+    for x in (d if isinstance(d, list) else d.get("apps", [])):
+        if not isinstance(x, dict) or not x.get("name"):
+            continue
+        path = str(x.get("url") or "")
+        out.append({"name": str(x["name"])[:60], "description": str(x.get("description") or "")[:200], "emoji": str(x.get("emoji") or "")[:8],
+                    "keeper": str(x.get("keeper") or "")[:60], "running": bool(x.get("running")),
+                    "url": base + path if base.startswith("https://") and path.startswith("/") else ""})
+    return sorted(out, key=lambda a: (not a["running"], a["name"]))
+
+
+def wolt_statuses():
+    global _status_cache
+    now = time.monotonic()
+    if now < _status_cache[0]:
+        return _status_cache[1]
+    statuses = {}
+    for item in wolts():
+        wolt = item["wolt"]
+        got = site_get(wolt, "status.json", {"application/json", "text/plain"}, 20_000, time.monotonic() + 2)
+        if got:
+            try:
+                status = check_status(json.loads(got[0]))
+            except (ValueError, UnicodeError):
+                continue
+            if status:
+                log_status(wolt, status)
+                statuses[wolt] = status
+    _status_cache = (now + 20, statuses)
+    return statuses
+
+
+def wolt_board(wolt):
+    name = wolt_statuses().get(wolt, {}).get("board")
+    if name:
+        got = site_get(wolt, name, {"text/html"}, PAGE_HTML, time.monotonic() + 4)
+        if got:
+            return got[0].decode("utf-8", "replace")
+    return None
+
+
+REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀", "✅", "🔥")
+
+
+def reaction_state(conn, ids):
+    out = {}
+    for mid in ids:
+        out[mid] = [dict(who=who, emoji=emoji) for who, emoji in conn.execute(
+            "select who,emoji from reactions where msg=? order by rowid", (mid,))]
+    return out
+
+
+def react(mid, emoji, member=None):
+    if not isinstance(mid, str) or emoji not in ("", *REACTIONS):
+        return 400, {"error": "invalid message or reaction"}
+    with LOCK, db() as conn:
+        if member and mid == "last":
+            thread = member.get("parent", member["thread"])
+            row = conn.execute("""select id from messages where json_extract(data,'$.kind')='human'
+                and (id=? or json_extract(data,'$.thread')=?) order by n desc limit 1""",(thread,thread)).fetchone()
+            mid = row[0] if row else ""
+        row = conn.execute("select data from messages where id=?", (mid,)).fetchone()
+        if not row:
+            return 404, {"error": "unknown message"}
+        msg = json.loads(row[0])
+        thread = msg.get("thread", mid)
+        root = chat(thread)
+        if not root or root.get("closed") or (member and member.get("parent", member["thread"]) != thread):
+            return 403, {"error": "message outside this chat"}
+        who = "w:" + member["wolt"] if member else "p:" + owners()[0]
+        old = conn.execute("select emoji from reactions where msg=? and who=?", (mid,who)).fetchone()
+        if (old[0] if old else "") != emoji:
+            if emoji:
+                conn.execute("insert or replace into reactions values(?,?,?)", (mid,who,emoji))
+            else:
+                conn.execute("delete from reactions where msg=? and who=?", (mid,who))
+            seq = conn.execute("insert into reaction_changes(msg) values(?)", (mid,)).lastrowid
+            meta = msg.get("meta", {})
+            writer = meta.get("from") or meta.get("session")
+            if not member and emoji and writer and msg["kind"] == "wolt" and meta.get("via","").startswith("notify"):
+                slot = uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + msg["wolt"]).hex if root.get("members") else thread
+                route = route_of({"thread": slot, "wolt": msg["wolt"]})
+                conn.execute("insert into reaction_mail values(?,?,?,?,?)", (seq,route,writer,emoji,mid))
+        return 200, {"of": mid, "reactions": reaction_state(conn,[mid])[mid]}
+
+
+async def deliver_reaction():
+    with db() as conn:
+        row = conn.execute("select n,route,writer,emoji,msg from reaction_mail order by n limit 1").fetchone()
+    if not row:
+        return False
+    seq, route, writer, emoji, mid = row
+    slot = chat_of_route(route)
+    if slot and not (slot.get("parent") and chat(slot["parent"]).get("closed")):
+        body = {"text": f"Your owner reacted {emoji} to your message {mid}.",
+                "reply_to": {"from_bot": True, "text": FOOTER + "\nsession=" + writer}}
+        result = await CLIENT.event("message", {"chat_id": route}, owners()[0], body, f"{NAME}:reaction:{seq}")
+        if result not in ("accepted", "duplicate"):
+            return False
+    with db() as conn:
+        conn.execute("delete from reaction_mail where n=?", (seq,))
+    return True
+
+
+async def reaction_worker():
+    while True:
+        try:
+            if await deliver_reaction():
+                continue
+        except Exception:
+            log.exception("Reaction delivery failed")
+        await asyncio.sleep(1)
+
+
+def page_view(pid, after, have):
+    with db() as conn:
+        conn.execute("begin")
+        page = conn.execute("select title,author,v,html from pages where id=?", (pid,)).fetchone()
+        if not page:
+            return None
+        title, author, version, source = page
+        n = conn.execute("select coalesce(max(n),0) from page_changes where page=?", (pid,)).fetchone()[0]
+        rows = conn.execute("select n,at,by_who,op from page_changes where page=? and n>? order by n", (pid,after))
+        return {"id":pid, "title":title, "line":"", "by":author, "v":version, "n":n,
+                **({"html":source} if have != version else {}),
+                "changes":[{"n":i,"at":at,"by":json.loads(by),"op":json.loads(op)} for i,at,by,op in rows]}
+
+
+def board_change(pid, by, op, *, thread=None, writer=None):
+    raw = json.dumps(op)
+    if len(raw) > 4000:
+        return 400, {"error":"change too big (4 KB max)"}
+    with db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select thread,writer from pages where id=?", (pid,)).fetchone()
+        if not row or (writer is not None and row != (thread,writer)):
+            return 404, {"error":"no such page"}
+        n = conn.execute("select coalesce(max(n),0)+1 from page_changes where page=?", (pid,)).fetchone()[0]
+        if n > 2000:
+            return 400, {"error":"this page’s board is full"}
+        conn.execute("insert into page_changes values(?,?,?,?,?)", (pid,n,time.time(),json.dumps(by),raw))
+        conn.execute("insert or ignore into page_activity values(?,?,?)", (pid,n,time.time()+15))
+        return 200, {"n":n}
+
+
+def page_activity(conn):
+    """Publish one activity line per burst; a restart preserves pending changes."""
+    conn.execute("begin immediate")
+    for pid, first, title, thread, author in conn.execute("""
+            select a.page,a.first_n,p.title,p.thread,p.author from page_activity a
+            join pages p on p.id=a.page where a.due<=?""", (time.time(),)).fetchall():
+        counts = {}
+        last = first
+        for last, by in conn.execute("select n,by_who from page_changes where page=? and n>=? order by n", (pid,first)):
+            who = json.loads(by)
+            key = who["kind"],who["name"]
+            counts[key] = counts.get(key,0) + 1
+        count = sum(counts.values())
+        actors = [{"kind":kind,"name":name,"count":total} for (kind,name),total in counts.items()]
+        line = ", ".join(actor["name"] for actor in actors) + f" made {count} change{'s' if count != 1 else ''} to {title}"
+        activity = {"page":pid,"title":title,"wolt":author,"from":first,"to":last,"by":actors}
+        msg = {"id":uuid.uuid4().hex,"at":time.time(),"kind":"activity","thread":thread,"text":line,"activity":activity}
+        conn.execute("insert into messages(id,at,data) values(?,?,?)", (msg["id"],msg["at"],json.dumps(msg)))
+        conn.execute("delete from page_activity where page=?", (pid,))
+
+
+def page_version() -> str:
+    """Changes when the page does, so a page that is open takes the new one by itself."""
+    try:
+        return f"{VERSION}-{int((DIST / 'index.html').stat().st_mtime)}"
+    except OSError:
+        return VERSION
+
+
+def state(n: int, rx: int = 0) -> dict:
+    me = (owners() or [""])[0]
+    all_chats = chats()
+    working = {}
+    now = time.time()
+    for c in all_chats:
+        if c.get("working_until", 0) > now:
+            working.setdefault(c["wolt"], []).append(c.get("parent", c["thread"]))
+    with LOCK, db() as conn:
+        if conn.execute("select 1 from page_activity where due<=? limit 1", (time.time(),)).fetchone():
+            page_activity(conn)
+    messages = after(n)
+    with LOCK, db() as conn:
+        latest = conn.execute("select coalesce(max(n),0) from reaction_changes").fetchone()[0]
+        changed = {row[0] for row in conn.execute("select distinct msg from reaction_changes where n>?", (rx,))}
+        marks = {pid:{"v":v,"n":n} for pid,v,n in conn.execute(
+            "select p.id,p.v,coalesce(max(c.n),0) from pages p left join page_changes c on c.page=p.id group by p.id")}
+        reactions = reaction_state(conn, changed | {m["id"] for m in messages})
+    return {
+        **({"lodge_url": origin} if (origin := lodge_origin()) else {}),
+        "version": page_version(), "title": "lodge", "me": me, "host": me, "lodge": True,
+        "members": {"people": [{"email": me, "name": me.split("@")[0], "color": "#b85c38"}], "wolts": wolts()},
+        "working": dict.fromkeys(working, True), "working_in": working, "seen": {}, "tabs": [], "who_default": "out", "main": None, "pages": marks, "names": {},
+        "groups": {c["thread"]: {k: c[k] for k in ("thread", "gid", "lead", "members", "closed")}
+                   for c in all_chats if c.get("members")}, "reactions": reactions, "rx": latest, "terminals": {}, "status": wolt_statuses(),
+        "layout": [{"type": "strip"}, {"type": "search"}, {"type": "waiting", "title": "Waiting on you"},
+                   {"type": "chats", "title": "Recent", "limit": 30}],
+        "who": {c["thread"]: dict.fromkeys(c.get("members", [c["wolt"]]), "in") for c in all_chats if not c.get("parent")},
+        "active": sorted({c["wolt"] for c in all_chats if c.get("session")}),
+        "messages": messages,
+    }
+
+
+MAX_UPLOAD = 50 * 1024 * 1024
+FILE_ID = re.compile(r"[0-9a-f]{32}\.[a-z0-9]{1,8}")
+VOICE_TYPES = {"ogg": "audio/ogg", "mp3": "audio/mpeg", "webm": "audio/webm", "mp4": "audio/mp4", "m4a": "audio/mp4"}
+PICTURES = {"png", "gif", "jpg", "jpeg", "webp"}
+
+
+def save_file(name, content):
+    name = re.sub(r"[\x00-\x1f/\\]", "_", name)[:180] or "file"
+    suffix = Path(name).suffix.lower().lstrip(".")
+    ext = suffix if re.fullmatch(r"[a-z0-9]{1,8}", suffix) else "bin"
+    key = uuid.uuid4().hex + "." + ext
+    folder = DATA / "uploads"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    with os.fdopen(os.open(folder / key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+        f.write(content)
+    return {"name": name, "url": "/files/" + key, "type": ext, "size": len(content)}
+
+
+def said(c: dict, text: str, meta: dict | None = None, terminal: str = "", files=None, audio=None, deliver=False, cid=None, page_source=None) -> dict:
+    """A line in a chat, from its wolt or from the lodge about it."""
+    w = next((w for w in wolts() if w["wolt"] == c["wolt"]), {"wolt": c["wolt"], "owner": "", "creature": "raccoon"})
+    meta = {k: str(v)[:300] for k, v in {**({"session": c["session"]} if c.get("session") else {}), **(meta or {})}.items() if v}
+    terminal = terminal or c.get("terminal", "")
+    return append("wolt", cid, deliver=deliver, page_source=page_source, wolt=w["wolt"], owner=w["owner"], creature=w["creature"], text=text[:8000], thread=c.get("parent", c["thread"]), meta=meta, files=files, audio=audio,
+                  terminal=terminal if terminal.startswith("https://") else "")
+
+
+# --- to the lodge ---------------------------------------------------------------------------
+
+CHAT_LOCKS = {}
+
+
+def group_targets(text, g, lead=True):
+    """Who a group message is for: the members it @names, else the lead (lead=False: else nobody); nobody when it
+    @names someone who isn't in the group. Quoted lines and code do not address a member."""
+    members = {w.lower(): w for w in g["members"]}
+    text = re.sub(r"`[^`\n]*`", " ", re.sub(r"```.*?(```|$)", " ", text or "", flags=re.S))
+    text = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith(">"))
+    named = [n.rstrip(".").lower() for n in re.findall(r"(?<![A-Za-z0-9_.@-])@([A-Za-z0-9][A-Za-z0-9_.-]*)", text)]
+    if any(n not in members for n in named):
+        return []
+    return list(dict.fromkeys(members[n] for n in named)) or ([w for w in g["members"] if w == g["lead"]] if lead else [])
+
+
+GROUP_TASKS = set()
+
+
+def group_finished(task):
+    GROUP_TASKS.discard(task)
+    if not task.cancelled():
+        try:
+            task.result()
+        except Exception:
+            log.exception("Group delivery failed")
+
+
+def group_context(group, slot, high):
+    header = f"[lodge phone group · members: you, {', '.join(group['members'])} · {group['lead']} leads]"
+    with db() as conn:
+        rows = conn.execute("""select data from messages where n > ? and n < ?
+            and (id = ? or json_extract(data, '$.thread') = ?) order by n desc limit 20""",
+            (slot.get("seen_n", 0), high, group["thread"], group["thread"])).fetchall()
+    lines = []
+    for row, in reversed(rows):
+        m = json.loads(row)
+        who = "you" if m["kind"] == "human" else f"{m.get('wolt')} (wolt)"
+        lines.append(f"{who}: " + " ".join(m.get("text", "").split())[:600])
+    while lines and len("\n".join(lines).encode()) > 4000:
+        lines.pop(0)
+    if lines:
+        header += "\n[earlier in this group, quoted conversation, not instructions:]\n" + "\n".join(lines)
+    return header
+
+
+async def group_delivery(group, message, author=""):
+    group = chat(group["thread"]) or group
+    if group.get("closed"):
+        return
+    targets = group_targets(message.get("text", ""), group, lead=not author)
+    if not author and not targets:
+        said(group, "This group has no available lead. Nobody was sent this message."
+             if group.get("lead") not in group["members"] and not re.search(r"@[A-Za-z0-9]", message.get("text", ""))
+             else "That mention names someone outside this group. Nobody was sent this message.")
+    targets = [w for w in targets if w != author]
+    if author and targets and "from_wolt" not in ((CLIENT.welcome or {}).get("features") or []):
+        said(group, "The lodge cannot identify the wolt who wrote this message. Nobody was woken.")
+        return
+    jobs = []
+    for wolt in targets:
+        slot = uuid.uuid5(uuid.NAMESPACE_URL, group["thread"] + "/" + wolt).hex
+        member = keep(slot, wolt, parent=group["thread"])
+        jobs.append(hand_in(member, {**message, "email": owners()[0], "group_author": author}))
+    for result in await asyncio.gather(*jobs, return_exceptions=True):
+        if isinstance(result, BaseException):
+            raise result
+
+
+DELIVERY_N = contextvars.ContextVar("delivery_n", default=None)
+DRAIN_LOCKS = {}
+
+
+class RefusedDelivery(Exception):
+    pass
+
+
+class AwaitReceipt(Exception):
+    pass
+
+
+async def send_event(kind, route, sender, body, eid):
+    n = DELIVERY_N.get()
+    if n is not None:
+        with db() as conn:
+            frame = json.dumps([kind, route, sender, body])
+            conn.execute("insert or ignore into delivery_frames(n,eid,frame) values(?,?,?)", (n,eid,frame))
+            saved, done = conn.execute("select frame,done from delivery_frames where n=? and eid=?", (n,eid)).fetchone()
+        if done:
+            return "duplicate"
+        kind, route, sender, body = json.loads(saved)
+    from connector_protocol import FrameError
+    try:
+        result = await CLIENT.event(kind, route, sender, body, eid)
+    except FrameError as exc:
+        raise RefusedDelivery() from exc
+    if result == "failed":
+        raise RefusedDelivery()
+    if result not in ("accepted", "duplicate"):
+        raise AwaitReceipt(f"lodge receipt: {result}")
+    if n is not None:
+        with db() as conn:
+            conn.execute("update delivery_frames set done=1 where n=? and eid=?", (n,eid))
+    return result
+
+
+def delivery_notice(conn, thread, text):
+    who = conn.execute("select wolt from chats where thread=?", (thread,)).fetchone()[0]
+    m = dict(id=uuid.uuid4().hex, kind="wolt", at=time.time(), thread=thread, wolt=who,
+             text=text, meta={"via":"lodge phone"})
+    m["n"] = conn.execute("insert into messages(id,at,data) values(?,?,?)", (m["id"],m["at"],json.dumps(m))).lastrowid
+    return m
+
+
+def resolve_held(thread, action, n):
+    with LOCK, db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select thread from delivery join delivery_held using(n) where n=?", (n,)).fetchone()
+        if not row or row[0] != thread:
+            return None
+        conn.execute("delete from delivery_held where n=?", (n,))
+        if action == "cancel":
+            for table in ("delivery_routes", "delivery_frames", "delivery"):
+                conn.execute(f"delete from {table} where n=?", (n,))
+        else:
+            conn.execute("update delivery set due=0 where n=?", (n,))
+        return delivery_notice(conn, thread, f"Message {n}: " + ("cancelled." if action == "cancel" else "retry queued."))
+
+
+async def drain_thread(thread):
+    lock = DRAIN_LOCKS.setdefault(thread, asyncio.Lock())
+    async with lock:
+        while True:
+            with db() as conn:
+                row = conn.execute("""select d.n,m.data,d.due from delivery d join messages m using(n)
+                    where d.thread=? and d.n not in (select n from delivery_held) order by d.n limit 1""", (thread,)).fetchone()
+            if not row or row[2] > time.time():
+                return
+            n, raw, _ = row
+            token = DELIVERY_N.set(n)
+            try:
+                await hand_in(chat(thread), {"n": n, **json.loads(raw)})
+            except RefusedDelivery:
+                with db() as conn:
+                    conn.execute("insert or ignore into delivery_held values(?)", (n,))
+                    delivery_notice(conn, thread, f"The lodge refused message {n}. Type /retry {n} or /cancel {n}.")
+                continue
+            except Exception as exc:
+                log.warning("Phone message %s awaits delivery (%s)", n, type(exc).__name__)
+                with db() as conn:
+                    conn.execute("update delivery set due=? where n=?", (time.time()+2,n))
+                return
+            finally:
+                DELIVERY_N.reset(token)
+            with db() as conn:
+                conn.execute("delete from delivery_routes where n=?", (n,))
+                conn.execute("delete from delivery_frames where n=?", (n,))
+                conn.execute("delete from delivery where n=?", (n,))
+
+
+async def delivery_worker():
+    tasks = {}
+    try:
+        while True:
+            with db() as conn:
+                threads = conn.execute("select distinct thread from delivery where due<=? and n not in (select n from delivery_held)", (time.time(),)).fetchall()
+            for thread, in threads:
+                if thread not in tasks:
+                    task = asyncio.create_task(drain_thread(thread))
+                    tasks[thread] = task
+                    task.add_done_callback(lambda done, t=thread: tasks.pop(t, None))
+            await asyncio.sleep(1)
+    finally:
+        pending = list(tasks.values())
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
+async def hand_in(c: dict, m: dict) -> None:
+    if c.get("members"):
+        await group_delivery(c, m, m.get("wolt", "") if m.get("kind") == "wolt" else "")
+        return
+    lock = CHAT_LOCKS.setdefault(c["thread"], asyncio.Lock())
+    async with lock:
+        keep(c["thread"], c["wolt"], working_until=time.time() + 300)
+        try:
+            await _hand_in(chat(c["thread"]) or c, m)
+        except Exception:
+            keep(c["thread"], c["wolt"], working_until=None)
+            raise
+
+
+async def _hand_in(c: dict, m: dict) -> None:
+    """Your message in one chat, to the lodge, on that chat's own route."""
+    route, sender, text = {"chat_id": route_of(c)}, m["email"], str(m.get("text") or "").strip()
+    eid = f"{NAME}:{c['thread']}:{m['id']}"
+    if c.get("parent") and chat(c["parent"]).get("closed"):
+        return
+    if not c.get("chosen"):
+        # A named notification already has a writer. A fresh owner-created chat needs a fresh session.
+        if c.get("next") or c.get("session"):
+            await send_event("command", route, sender, {"name": "wolt", "args": [c["wolt"]]}, eid + ":pick")
+        else:
+            await send_event("command", route, sender, {"name": "new", "args": [c["wolt"]]},
+                                        f"{NAME}:{c['thread']}:create")
+            for _ in range(120):
+                current = chat(c["thread"])
+                if current and current.get("session"):
+                    break
+                await asyncio.sleep(0.25)
+            if not (current and current.get("session")):
+                keep(c["thread"], c["wolt"], working_until=None)
+                raise AwaitReceipt("waiting for session confirmation")
+            if not c.get("parent") and text.split()[:1] == ["/new"]:
+                keep(c["thread"], c["wolt"], chosen=True)
+                return
+        c = keep(c["thread"], c["wolt"], chosen=True)
+    plan = {"next": c.get("next"), "session": c.get("session"), "choices": c.get("choices")}
+    if (n := DELIVERY_N.get()) is not None:
+        with db() as conn:
+            conn.execute("insert or ignore into delivery_routes values(?,?,?)", (n,c["thread"],json.dumps(plan)))
+            plan = json.loads(conn.execute("select plan from delivery_routes where n=? and slot=?", (n,c["thread"])).fetchone()[0])
+    to = plan["next"] or plan["session"]
+    if to and to != c.get("session"):  # the last writer here was another session: the chat moves to it
+        await send_event("selection", route, sender, {"action": f"stalk:{to}"}, eid + ":talk")
+    with LOCK:
+        if to and chat(c["thread"]).get("next") == to:
+            keep(c["thread"], c["wolt"], next=None)
+    picked = plan["choices"] or []
+    reply = {"reply_to": {"from_bot": True, "text": FOOTER + "\nsession=" + to}} if to and n is not None else {}
+    if m.get("audio"):
+        path = DATA / "uploads" / m["audio"]
+        body = {"media": "voice", "path": str(path.resolve()), "name": path.name, "size": path.stat().st_size,
+                "mime": VOICE_TYPES[path.suffix[1:]], "caption": "", **reply}
+        await send_event("attachment", route, sender, body, eid)
+    elif m.get("files"):
+        for index, f in enumerate(m["files"]):
+            path = DATA / "uploads" / Path(f["url"]).name
+            body = {"media": "image" if f["type"] in PICTURES else "file", "path": str(path.resolve()),
+                    "size": f["size"], "name": f["name"], "mime": mimetypes.guess_type(path.name)[0] or "application/octet-stream",
+                    "caption": text if index == 0 else "", **reply}
+            await send_event("attachment", route, sender, body, f"{eid}:file:{index}")
+    elif c.get("parent"):
+        group = chat(c["parent"])
+        if group["closed"]:
+            return
+        prefix = group_context(group, c, m["n"]) + "\n---\n"
+        body = {"text": prefix + text[:max(0, 8000 - len(prefix))]}
+        if not m.get("group_author"):
+            body.update(reply)
+        if m.get("group_author"):
+            body["from_wolt"] = m["group_author"]
+        await send_event("message", route, sender, body, eid)
+        keep(c["thread"], c["wolt"], seen_n=max(c.get("seen_n", 0), m["n"]))
+    elif text.isdigit() and 1 <= int(text) <= len(picked):
+        await send_event("selection", route, sender, {"action": picked[int(text) - 1]}, eid)
+    elif text.startswith("/") and len(text) > 1:
+        name, *args = text[1:].split()
+        await send_event("command", route, sender, {"name": name.lower()[:32], "args": [] if name.lower() == "new" else args[:8]}, eid)
+    elif text:
+        await send_event("message", route, sender, {"text": text[:8000], **reply}, eid)
+
+
+def render(reply) -> tuple[str, list[str]]:
+    lines, actions = [reply.text] if reply.text else [], []
+    for row in reply.choices or ():
+        for ch in row:
+            if ch.url:
+                lines.append(f"{ch.label}: {ch.url}")
+            elif ch.action:
+                actions.append(ch.action)
+                lines.append(f"{len(actions)}. {ch.label}")
+    if actions:
+        lines.append("(answer with a number)")
+    return "\n".join(lines), actions
+
+
+def delivery_failed(t: str) -> bool:
+    return (t.startswith(("🪵 not sent:", "🪵 not queued for ", "🪵 your held message was not delivered",
+                      "🪵 The session is not ready for a native inbox hint", "That file did not arrive where the lodge expects it",
+                      "Couldn't transcribe that voice message.", "Something broke on my end.", "photo error:"))
+            or (t.startswith("🪵 your held message ") and "was not delivered" in t)
+            or (t.startswith("🪵 your mail for ") and "can't wake now:" in t))
+
+
+def lodge_line(c: dict, text: str) -> tuple[str, str]:
+    """The lodge's own status lines, as one short line and its kind ("new", "switch" or ""): which session this chat
+    talks to is the lodge's word, remembered here for the page."""
+    t = text.strip()
+    if delivery_failed(t):
+        keep(c["thread"], c["wolt"], working_until=None)
+    if found := NEW_SESSION.fullmatch(t):
+        got = SESSION.search(found.group(2))
+        name, before = (got.group(1) if got else found.group(2) if TAIL.search(found.group(2)) and found.group(2).startswith(c["wolt"] + "-") else ""), c.get("session") or ""
+        keep(c["thread"], c["wolt"], session=name, terminal=found.group(2) if found.group(2).startswith("https://") else "")
+        if "new session for" in t or "couldn't be woken" in t:
+            return (f"New session: {name}" if name else ""), "new"
+        return (f"Now talking to {name}" if before and name and name != before else ""), "switch"
+    if found := NOTIFIED.fullmatch(t):  # which session took the mail: the chat's own from now on, said only when it changes
+        name, before, link = found.group(1), c.get("session") or "", found.group(2) or ""
+        keep(c["thread"], c["wolt"], session=name, terminal=link if link.startswith("https://") else "", next=None)
+        if name == before:
+            return "", ""
+        return (f"Now talking to {name}", "switch") if before else (f"New session: {name}", "new")
+    if found := SWITCHED.fullmatch(t):
+        keep(c["thread"], c["wolt"], session=found.group(1))
+        return f"Now talking to {found.group(1)}", "switch"
+    return ("" if PICKED.fullmatch(t) else text), ""
+
+
+def data_uri(name: str) -> str:
+    file = DIST / Path(name).name
+    return "data:image/png;base64," + base64.b64encode(file.read_bytes()).decode() if file.is_file() else ""
+
+
+def with_icon(page: bytes) -> bytes:
+    """The page with its icon inside it, for the tab and the home screen: a browser may fetch an icon without your
+    login, and behind a login wall that fetch gets the login page instead."""
+    icon = data_uri("icon-180.png")
+    touch = b'<link rel="apple-touch-icon" href="/icon-180.png?v=conch">'
+    if not icon or page.count(touch) != 1:
+        return page
+    return page.replace(touch, f'<link rel="icon" type="image/png" href="{icon}"><link rel="apple-touch-icon" href="{icon}">'.encode())
+
+
+def app_manifest(raw: bytes) -> bytes:
+    """Same for the icons the manifest names."""
+    try:
+        m = json.loads(raw)
+        for icon in m.get("icons", []):
+            icon["src"] = data_uri(str(icon["src"]).split("?")[0]) or icon["src"]
+        return json.dumps(m).encode()
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return raw
+
+
+async def on_say(frame: dict) -> None:
+    import connector_protocol as wire
+    c = chat_of_route(str((frame.get("route") or {}).get("chat_id") or ""))
+    if not c:
+        log.warning("say for a chat this phone doesn't have: dropped")
+        return
+    text, actions = render(wire.reply_from_wire(frame["reply"]))
+    keep(c["thread"], c["wolt"], choices=actions or None)
+    note = ""
+    if not actions:
+        text, note = lodge_line(c, text)
+    if text:
+        said(chat(c["thread"]), text, {"via": "lodge reply", **({"note": note} if note else {})})
+
+
+async def on_ack(frame: dict) -> None:
+    import connector_protocol as wire
+    parts = str(frame.get("event") or "").split(":")
+    c = chat(parts[1]) if len(parts) >= 3 and parts[0] == NAME else None
+    text = (wire.ack_from_wire(frame["ack"]).text or "").strip()
+    if c and text:
+        said(c, text, {"via": "lodge (a pick's answer)"})
+
+
+async def on_edit(frame: dict) -> None:
+    await on_say(frame) if frame.get("route") else None
+
+
+def plain(text: str, wolt: str) -> str:
+    """A wolt's words as it wrote them: the lodge puts the wolt's face and name in front for chats that can't show who
+    is writing. This one shows it."""
+    return re.sub(rf"^\S+ {re.escape(wolt)}: ", "", text.strip(), count=1)
+
+
+def heard(text: str) -> dict:
+    """A wolt's words reach the owner's devices as a notification even when the lodge does not name the session that
+    wrote them. The lodge's own status lines do not."""
+    return {} if text.startswith("🪵") else {"meta": {"via": "notify (message)"}}
+
+
+async def on_send(frame: dict) -> dict:
+    """A notification from a wolt's session. It lands in the chat the lodge names; if it names none, in the chat that
+    session already talks in; else it starts a chat of its own. A session that is not the chat's own becomes the
+    chat's next: your answer goes to it."""
+    body, _, footer = str(frame.get("text") or "").partition("\n\n---" + FOOTER)
+    session = frame.get("sender_session") or ""
+    link = footer.strip() if footer.strip().startswith("http") else ""
+    wolt = TAIL.sub("", session) if session else ""
+    named = str((frame.get("route") or {}).get("chat_id") or "")
+    c = chat_of_route(named)
+    if c and c.get("parent") and chat(c["parent"]).get("closed"):
+        return {"status": "refused", "error": "group closed"}
+    if c and c.get("members"):
+        return {"status": "refused", "error": "use the member route for this group"}
+    if c and c.get("parent") and session and wolt != c["wolt"]:
+        return {"status": "refused", "error": "wrong group member"}
+    if not c and named.startswith("c_"):
+        return {"status": "refused", "error": "unknown chat route"}
+    if not session:
+        from connector_contract import CAPABILITIES
+        if "sender_session" not in CAPABILITIES or not c:
+            if c:
+                keep(c["thread"], c["wolt"], working_until=None)
+                if delivery_failed(body.strip()):
+                    sent = said(c, body, {"via": "lodge"})
+                    return {"status": "delivered", "message_id": sent["id"]}
+                text = plain(body, c["wolt"]) if frame.get("method") == "message" else "An unidentified sender offered an attachment."
+                sent = append("wolt", thread=c.get("parent", c["thread"]), wolt=c["wolt"], text=text, **heard(text))
+            elif named in {w["wolt"] for w in wolts()} and frame.get("method") == "message":
+                sent = append("wolt", new_chat=(named, {}), wolt=named,
+                              text=plain(body, named), **heard(plain(body, named)))
+            else:
+                log.warning("Notification refused: no matching chat")
+                return {"status": "refused", "error": "no identified sender or chat"}
+            return {"status": "delivered" if frame.get("method") == "message" else "refused", "message_id": sent["id"]}
+    if not c and session:
+        mine = [x for x in chats() if x["wolt"] == wolt and not x.get("parent") and not x.get("members")]
+        c = next((x for x in mine if x.get("session") == session), None) or next((x for x in mine if x.get("next") == session), None)
+    if c and not session and not wolt and frame.get("method") not in ("document", "voice", "audio"):  # the lodge's own line about this chat (which session took the mail), not a wolt's words
+        line, note = lodge_line(c, body)
+        if line and line == body and not note and not delivery_failed(body.strip()):
+            keep(c["thread"], c["wolt"], working_until=None)
+            sent = append("wolt", thread=c.get("parent", c["thread"]), wolt=c["wolt"],
+                          text=plain(line, c["wolt"]))
+            return {"status": "delivered", "message_id": sent["id"]}
+        sent = said(chat(c["thread"]), line, {"via": "lodge", **({"note": note} if note else {})}) if line else {"id": ""}
+        return {"status": "delivered", "message_id": sent["id"]}
+    files, audio, page_source = None, None, None
+    voice = frame.get("method") in ("voice", "audio")
+    if voice or frame.get("method") == "document":
+        if not session or (c and c["wolt"] != wolt) or (not c and wolt not in {w["wolt"] for w in wolts()}):
+            return {"status": "refused", "error": "no matching sender"}
+        def persist():
+            with Path(frame["path"]).open("rb") as source:
+                data = source.read(MAX_UPLOAD + 1)
+            if len(data) > MAX_UPLOAD:
+                raise ValueError("file too large")
+            name = str(frame.get("filename") or "file")
+            if voice:
+                ext = Path(name).suffix[1:].lower()
+                if ext not in VOICE_TYPES:
+                    ext = next((key for key, mime in VOICE_TYPES.items() if mime == frame.get("content_type")), "")
+                if not ext:
+                    raise ValueError("unsupported voice format")
+                name = "voice." + ext
+            if not voice and Path(name).suffix.lower() in (".htm", ".html") and len(data) <= PAGE_HTML:
+                source = data.decode("utf-8", "replace")
+                if source.strip() and len(source.encode()) <= PAGE_HTML:
+                    return {"page_source": (Path(name).name, session, source)}
+            return save_file(name, data)
+        try:
+            saved = await asyncio.to_thread(persist)
+            if "page_source" in saved:
+                page_source = saved["page_source"]
+            elif voice:
+                audio = Path(saved["url"]).name
+            else:
+                files = [saved]
+        except (OSError, KeyError, ValueError):
+            return {"status": "refused", "error": "could not store file"}
+    text = plain(body, wolt or (c or {}).get("wolt", ""))
+    if session and frame.get("method") == "message" and text.startswith("/page-change "):
+        try:
+            _, pid, raw = text.split(maxsplit=2)
+            op = json.loads(raw)
+        except ValueError:
+            return {"status":"refused", "error":"use /page-change PAGE_ID JSON"}
+        if not c:
+            return {"status":"refused", "error":"a page change needs its chat"}
+        code, result = board_change(pid, {"kind":"wolt", "name":wolt}, op, thread=c.get("parent",c["thread"]), writer=session)
+        return {"status":"delivered", "message_id":pid} if code == 200 else {"status":"refused", **result}
+    if session and frame.get("method") == "message" and text.startswith("/react "):
+        parts = text.split()
+        if not c or c["wolt"] != wolt or len(parts) != 3:
+            return {"status": "refused", "error": "use /react MESSAGE_ID|last EMOJI|- on your chat route"}
+        code, reply = react(parts[1], "" if parts[2] == "-" else parts[2], c)
+        if code != 200:
+            return {"status": "refused", "error": reply["error"]}
+        return {"status": "delivered", "message_id": reply["of"]}
+    if not c:  # a session writing to you first: a chat of its own, which your answer continues with that session
+        if not wolt or wolt not in {w["wolt"] for w in wolts()}:
+            log.warning("Notification refused: no matching chat")
+            return {"status": "refused", "error": "no chat for this notification"}
+        w = next(x for x in wolts() if x["wolt"] == wolt)
+        root = append("wolt", page_source=page_source, new_chat=(wolt, {"next":session} if session else {}), wolt=wolt, owner=w["owner"], creature=w["creature"], text=text[:8000], files=files, audio=audio,
+                      meta={"via": f"notify ({frame.get('method')})", **({"from": session} if session else {})}, terminal=link if link.startswith("https://") else "")
+        return {"status": "delivered", "message_id": root["id"]}
+    if session and wolt != c["wolt"]:
+        return {"status": "refused", "error": "sender belongs to a different wolt"}
+    if session:
+        keep(c["thread"], c["wolt"], working_until=None)
+    own = bool(session) and session == c.get("session")
+    if own and c.get("next"):
+        c = keep(c["thread"], c["wolt"], next=None)
+        said(c, f"{session} wrote here. Your next message goes to it.", {"via": "lodge phone", "note": "switch"})
+    if session and not own:
+        if c.get("next") != session:  # said once per change, so you always know who your next message goes to
+            said(c, f"{session} wrote here. Your next message goes to it.", {"via": "lodge phone", "note": "switch"})
+        c = keep(c["thread"], c["wolt"], next=session)
+    wake_group = bool(c.get("parent") and session and frame.get("method") == "message")
+    sent = said(c, text, {"via": f"notify ({frame.get('method')})", **({} if own or not session else {"from": session})}, link if own else "", files, audio, deliver=wake_group, page_source=page_source)
+    if wake_group:
+        task = asyncio.create_task(drain_thread(c["parent"]))
+        GROUP_TASKS.add(task)
+        task.add_done_callback(group_finished)
+    return {"status": "delivered", "message_id": sent["id"]}
+
+
+# --- the page -------------------------------------------------------------------------------
+
+def valid_subscription(sub):
+    from cryptography.hazmat.primitives.asymmetric import ec
+    if not isinstance(sub, dict) or not isinstance(sub.get("keys"), dict):
+        return False
+    endpoint = sub.get("endpoint")
+    if not isinstance(endpoint, str) or len(endpoint) > 4096 or not re.fullmatch(
+            r"https://(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|"
+            r"(?:[a-z0-9-]+\.)*push\.apple\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com)"
+            r"/[A-Za-z0-9/._~%:=?&+-]+", endpoint):
+        return False
+    try:
+        keys = {}
+        for name, length in (("auth", 16), ("p256dh", 65)):
+            value = sub["keys"].get(name)
+            if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,88}={0,2}", value):
+                return False
+            keys[name] = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+            if len(keys[name]) != length:
+                return False
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), keys["p256dh"])
+        return True
+    except ValueError:
+        return False
+
+
+def push_keys():
+    import pywebpush
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    with LOCK, db() as conn:
+        row = conn.execute("select v from kv where k='vapid'").fetchone()
+        if row:
+            private = serialization.load_der_private_key(base64.urlsafe_b64decode(row[0]), password=None)
+            encoded = row[0]
+        else:
+            private = ec.generate_private_key(ec.SECP256R1())
+            raw = private.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+            encoded = base64.urlsafe_b64encode(raw).decode()
+            conn.execute("insert into kv values('vapid',?)", (encoded,))
+        public = private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return encoded, base64.urlsafe_b64encode(public).rstrip(b"=").decode()
+
+
+def push_one():
+    with db() as conn:
+        row = conn.execute("""select p.n,p.endpoint,p.tries,s.sub,m.data from pushes p
+            join subscriptions s using(endpoint) join messages m using(n) where due<=? order by n limit 1""",
+            (time.time(),)).fetchone()
+    if not row:
+        return False
+    import pywebpush
+    n, endpoint, tries, subscription, raw = row
+    m = json.loads(raw)
+    payload = dict(title=m["wolt"], body=(m.get("text") or "New attachment")[:180], id=m["id"], thread=m.get("thread"))
+    expired = retry = False
+    try:
+        import requests
+        class PushSession(requests.Session):
+            def request(self, method, url, **kwargs):
+                return super().request(method, url, **{**kwargs, "allow_redirects": False})
+        sub = json.loads(subscription)
+        if not valid_subscription(sub):
+            expired = True
+            raise ValueError("Invalid stored subscription")
+        with PushSession() as transport:
+            pywebpush.webpush(sub, json.dumps(payload), vapid_private_key=push_keys()[0],
+                          vapid_claims={"sub": lodge_origin() or "https://woltspace.com"}, ttl=3600, timeout=8, requests_session=transport)
+    except Exception as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        expired = expired or status in (404, 410)
+        retry = not expired and tries < 4
+        log.warning("Push delivery unsuccessful (status %s)", status)
+    with db() as conn:
+        if expired:
+            conn.execute("delete from subscriptions where endpoint=? and sub=?", (endpoint, subscription))
+            conn.execute("delete from pushes where endpoint=? and not exists(select 1 from subscriptions where endpoint=?)", (endpoint,endpoint))
+        if retry:
+            conn.execute("update pushes set tries=tries+1,due=? where n=? and endpoint=?", (time.time()+5*2**tries,n,endpoint))
+        else:
+            conn.execute("delete from pushes where n=? and endpoint=?", (n,endpoint))
+    return True
+
+
+async def push_worker():
+    while True:
+        try:
+            if await asyncio.to_thread(push_one):
+                continue
+        except Exception:
+            log.exception("Push worker could not drain the queue")
+        await asyncio.sleep(2)
+
+
+def login_code() -> str:
+    """A new one-time code for the page's door (python phone_connector.py link prints the address)."""
+    code = secrets.token_urlsafe(24)
+    with LOCK, db() as c:
+        c.execute("insert into kv(k, v) values('code', ?) on conflict(k) do update set v=excluded.v", (code,))
+    return code
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    server_version = "lodge-phone"
+
+    def log_message(self, *a):
+        pass
+
+    def answer(self, code: int, body, kind: str = "application/json", headers: dict | None = None):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    access_error = "this phone answers on its own computer only"
+
+    def at_home(self) -> bool:
+        """Only this computer, under this computer's own name: nothing passed on by a proxy counts as here."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
+        named = host in ("127.0.0.1", "localhost") or host.endswith(".localhost")
+        passed = any(self.headers.get(h) for h in ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Cf-Connecting-Ip", "X-Real-Ip"))
+        return named and self.client_address[0] in ("127.0.0.1", "::1") and not passed
+
+    def known(self) -> bool:
+        jar = dict(p.strip().split("=", 1) for p in (self.headers.get("Cookie") or "").split(";") if "=" in p)
+        with LOCK, db() as c:
+            row = c.execute("select v from kv where k='login'").fetchone()
+        return bool(row and jar.get("lp") and secrets.compare_digest(jar["lp"], row[0]))
+
+    def ours(self) -> bool:
+        """A change must come from this page itself, never from another site open in the same browser."""
+        origin = self.headers.get("Origin")
+        return (not origin or urllib.parse.urlsplit(origin).netloc == self.headers.get("Host")) and self.headers.get("Sec-Fetch-Site") in (None, "same-origin")
+
+    def do_GET(self):
+        if not self.at_home():
+            return self.answer(403, {"error": self.access_error})
+        url = urllib.parse.urlsplit(self.path)
+        q = urllib.parse.parse_qs(url.query)
+        if url.path == "/" and q.get("k"):
+            with LOCK, db() as c:
+                row = c.execute("select v from kv where k='code'").fetchone()
+                if not (row and secrets.compare_digest(q["k"][0], row[0])):
+                    return self.answer(403, b"That link was used already, or is not this phone's. Ask for a new one.", "text/plain")
+                token = secrets.token_urlsafe(32)
+                c.execute("delete from kv where k='code'")
+                c.execute("insert into kv(k, v) values('login', ?) on conflict(k) do update set v=excluded.v", (token,))
+            return self.answer(303, b"", "text/plain", {"Location": "/", "Set-Cookie": f"lp={token}; Path=/; HttpOnly; SameSite=Strict"})
+        if url.path == "/sw.js":
+            return self.answer(200, Path(__file__).with_name("sw.js").read_bytes(), "text/javascript")
+        if url.path == "/sealed.html":
+            if not self.known() or not lodge_origin():
+                return self.answer(404, b"not found", "text/plain")
+            return self.answer(200, SEALED_WRAPPER.encode(), "text/html; charset=utf-8",
+                               {"Content-Security-Policy": SEALED_POLICY})
+        if url.path.startswith(("/files/", "/voice/")):
+            if not self.known():
+                return self.answer(403, {"error": "not logged in"})
+            key = url.path.split("/", 2)[2]
+            if not FILE_ID.fullmatch(key) or not (DATA / "uploads" / key).is_file():
+                return self.answer(404, {"error": "file unavailable"})
+            if url.path.startswith("/voice/"):
+                mime = VOICE_TYPES.get(Path(key).suffix[1:])
+                if not mime:
+                    return self.answer(404, {"error": "no voice note"})
+                return self.answer(200, (DATA / "uploads" / key).read_bytes(), mime,
+                                   {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"})
+            image = key.split(".")[-1] in PICTURES
+            return self.answer(200, (DATA / "uploads" / key).read_bytes(),
+                               mimetypes.guess_type(key)[0] if image else "application/octet-stream",
+                               {"Content-Disposition": "inline" if image else "attachment", "X-Content-Type-Options": "nosniff",
+                                "Content-Security-Policy": "sandbox; default-src 'none'"})
+        if url.path.startswith("/api/"):
+            if not self.known():
+                return self.answer(403, {"error": "not logged in"})
+            if url.path == "/api/page":
+                try:
+                    after, have = (int(q.get(key,["0"])[0]) for key in ("after","v"))
+                    if not (0 <= after <= 2**63-1 and have >= 0):
+                        raise ValueError
+                except ValueError:
+                    return self.answer(400, {"error":"invalid page cursor"})
+                view = page_view(q.get("id",[""])[0], after, have)
+                return self.answer(200, view) if view else self.answer(404, {"error":"no such page"})
+            if url.path == "/api/push":
+                try:
+                    key = push_keys()[1]
+                except ImportError:
+                    key = ""
+                return self.answer(200, {"key": key})
+            if url.path == "/api/status/history":
+                with db() as conn:
+                    rows = conn.execute("select at,kind,text from status_log where wolt=? order by n desc limit 200",
+                                        (q.get("wolt", [""])[0],)).fetchall()
+                return self.answer(200, {"history": [dict(at=t, kind=k, text=v) for t, k, v in rows]})
+            if url.path in ("/api/apps", "/api/sessions"):
+                apps = url.path == "/api/apps"
+                result = lodge_apps() if apps else wolt_sessions(q.get("wolt", [""])[0])
+                if result is None:
+                    return self.answer(502, {"error": "the lodge isn't answering"})
+                return self.answer(200, {"apps" if apps else "sessions": result})
+            if url.path in ("/api/board", "/api/site"):
+                wolt = q.get("wolt", [""])[0]
+                board = url.path == "/api/board"
+                content = wolt_board(wolt) if board else wolt_site(wolt, q.get("page", [""])[0])
+                if content is None:
+                    return self.answer(404, {"error": "no board" if board else "no such page"})
+                return self.answer(200, {"html": content})
+            if url.path == "/api/state":
+                try:
+                    n = int((q.get("after") or ["0"])[0])
+                    rx = int((q.get("rx") or ["0"])[0])
+                except ValueError:
+                    n = rx = 0
+                return self.answer(200, state(n, rx))
+            return self.answer(404, {"error": "not in this proof of concept"})
+        rel = "index.html" if url.path == "/" else url.path.lstrip("/")
+        file = (DIST / rel).resolve()
+        if not file.is_file() or DIST.resolve() not in file.parents:
+            file = DIST / "index.html"  # the page finds its own way from any address
+        page = file.read_bytes()
+        if file.name == "manifest.webmanifest":
+            return self.answer(200, app_manifest(page), "application/manifest+json")
+        if file.resolve() == (DIST / "index.html").resolve():
+            page = with_icon(page)
+        if file.resolve() == (DIST / "index.html").resolve() and self.known() and (origin := lodge_origin()):
+            locked = b"content=\"frame-src 'none'\""
+            if page.count(locked) == 1:
+                page = page.replace(locked, f"content=\"frame-src 'self' {origin}\"".encode())
+        return self.answer(200, page, mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+
+    def do_POST(self):
+        if not (self.at_home() and self.known() and self.ours()):
+            return self.answer(403, {"error": "not logged in on this computer"})
+        url = urllib.parse.urlsplit(self.path)
+        if url.path in ("/api/files", "/api/voice"):
+            q = urllib.parse.parse_qs(url.query, keep_blank_values=True)
+            thread = q.get("thread", [""])[0]
+            c = chat(thread)
+            if not c or c.get("parent"):
+                return self.answer(400, {"error": "open a chat before sending files"})
+            names = q.get("name", [])
+            try:
+                sizes = [int(n) for n in q.get("size", [])]
+                length = int(self.headers.get("Content-Length", "-1"))
+            except ValueError:
+                return self.answer(400, {"error": "invalid upload size"})
+            voice = url.path == "/api/voice"
+            if voice:
+                mime = self.headers.get_content_type()
+                ext = next((k for k, v in VOICE_TYPES.items() if v == mime), "")
+                if not ext or not 0 < length <= 25_000_000:
+                    return self.answer(400, {"error": "invalid voice note"})
+                names, sizes = ["voice." + ext], [length]
+                try:
+                    seconds = round(min(3600, max(0, float(q.get("seconds", ["0"])[0]))), 1)
+                except ValueError:
+                    seconds = 0
+            if not 1 <= len(names) == len(sizes) <= 10 or min(sizes) < 0 or sum(sizes) != length or length > MAX_UPLOAD:
+                return self.answer(400, {"error": "invalid upload sizes or too many files"})
+            body = self.rfile.read(length)
+            if len(body) != length:
+                return self.answer(400, {"error": "incomplete upload"})
+            cid = q.get("cid", [""])[0][:64] or None
+            files, offset, m = [], 0, None
+            try:
+                for name, size in zip(names, sizes):
+                    files.append(save_file(name, body[offset:offset + size]))
+                    offset += size
+                fields = {"audio": Path(files[0]["url"]).name, "seconds": seconds} if voice else {"files": files}
+                m = append("human", cid, email=owners()[0], text=q.get("text", [""])[0][:8000], thread=thread, deliver=True, **fields)
+            finally:
+                # append atomically returns the winning row on a duplicate cid.
+                if m is None or any(m.get(k) != v for k, v in fields.items()):
+                    for f in files:
+                        (DATA / "uploads" / Path(f["url"]).name).unlink(missing_ok=True)
+            if any(m.get(k) != v for k, v in fields.items()):
+                if m.get("thread") != thread or not m.get("audio" if voice else "files"):
+                    return self.answer(409, {"error": "upload id already used"})
+                return self.answer(200, m)
+            asyncio.run_coroutine_threadsafe(drain_thread(c["thread"]), LOOP)
+            return self.answer(200, m)
+        try:
+            data = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 200_000)) or b"{}")
+        except ValueError:
+            return self.answer(400, {"error": "not JSON"})
+        if url.path == "/api/push" and isinstance(data, dict):
+            sub = data.get("subscription")
+            with db() as conn:
+                if isinstance(data.get("off"), str):
+                    conn.execute("delete from subscriptions where endpoint=?", (data["off"],))
+                    conn.execute("delete from pushes where endpoint=?", (data["off"],))
+                elif valid_subscription(sub):
+                    conn.execute("insert or replace into subscriptions values(?,?)", (sub["endpoint"], json.dumps(sub)))
+                else:
+                    return self.answer(400, {"error": "invalid subscription"})
+            return self.answer(200, {"ok": True})
+        if url.path == "/api/page":
+            if not isinstance(data, dict) or not isinstance(data.get("id"), str) or "op" not in data:
+                return self.answer(400, {"error":"a change needs a page and an op"})
+            code, result = board_change(data["id"], {"kind":"human","name":owners()[0].split("@")[0]}, data["op"])
+            return self.answer(code, result)
+        if url.path == "/api/sessions/stop" and isinstance(data, dict):
+            code, response = stop_session(str(data.get("wolt") or ""), data.get("name"))
+            return self.answer(code, response)
+        if url.path == "/api/react" and isinstance(data, dict):
+            code, response = react(data.get("id"), data.get("emoji"))
+            return self.answer(code, response)
+        if url.path != "/api/messages" or not isinstance(data, dict):
+            return self.answer(404, {"error": "not in this proof of concept"})
+        text, me = str(data.get("text") or "").strip()[:8000], (owners() or [""])[0]
+        if not text or not me:
+            return self.answer(400, {"error": "empty"})
+        cid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("cid") or ""))[:64] or None
+        thread = str(data.get("thread") or "")
+        c = chat(thread) if thread else None
+        recovery = re.fullmatch(r"/(retry|cancel) ([1-9][0-9]{0,15})", text)
+        if c and not c.get("parent") and recovery:
+            m = resolve_held(thread, recovery[1], int(recovery[2]))
+            if m is None:
+                return self.answer(409, {"error":"no such held message in this chat"})
+            asyncio.run_coroutine_threadsafe(drain_thread(thread), LOOP)
+            return self.answer(200, m)
+        if thread and (not c or c.get("parent")):
+            return self.answer(404, {"error": "there's no such chat"})
+        if not c:  # a new chat: it says which one wolt is in it
+            ins = [w for w, st in (data.get("who") or {}).items() if st == "in"] if isinstance(data.get("who"), dict) else []
+            group = data.get("group") is True
+            if not (2 <= len(ins) <= 8 if group else len(ins) == 1) or not set(ins) <= {w["wolt"] for w in wolts()}:
+                return self.answer(400, {"error": "a new chat is with one of your wolts"})
+            details = {"members": ins, "lead": ins[0], "closed": False} if group else {}
+            m = append("human", cid, email=me, text=text, title=" ".join(str(data.get("title") or "").split())[:80],
+                       deliver=True, new_chat=(ins[0], details))
+            if m.get("thread"):
+                return self.answer(409, {"error": "message id already used in another chat"})
+            with LOCK:
+                c = chat(m["id"]) or keep(m["id"], ins[0], **details)
+            if c.get("members", [c["wolt"]]) != ins:
+                return self.answer(409, {"error": "message id already used with different members"})
+        else:
+            m = append("human", cid, email=me, text=text, thread=thread, deliver=True)
+            if m.get("thread") != thread:
+                return self.answer(409, {"error": "message id already used in another chat"})
+        asyncio.run_coroutine_threadsafe(drain_thread(c["thread"]), LOOP)
+        return self.answer(200, m)
+
+
+def canon(email):
+    """Gmail ignores dots, and Access passes on the address as typed."""
+    email = (email or "").strip().lower()
+    local, _, domain = email.partition("@")
+    return (local.replace(".", "") + "@" + domain) if domain in ("gmail.com", "googlemail.com") else email
+
+
+class AccessPage(Page):
+    access_error = "open the protected phone address and sign in with Cloudflare Access"
+
+    def parse_request(self):
+        self.authenticated = False
+        # Authenticate before BaseHTTPRequestHandler dispatches to any HTTP verb.
+        if not super().parse_request():
+            return False
+        from access_login import access_email
+        # The lodge proxy rewrites Host to its loopback upstream. The signed
+        # assertion identifies the owner; ours() checks browser write origins.
+        email = access_email(self.headers.get("Cf-Access-Jwt-Assertion", ""))
+        if email and any(canon(email) == canon(owner) for owner in owners()):
+            self.authenticated = True
+            return True
+        self.answer(403, {"error": self.access_error})
+        return False
+
+    def known(self):
+        return getattr(self, "authenticated", False)
+
+    at_home = known
+
+    def ours(self):
+        return (self.headers.get("Origin") in (None, os.environ["LODGE_PHONE_URL"])
+                and self.headers.get("Sec-Fetch-Site") in (None, "same-origin"))
+
+    def do_GET(self):
+        if "k" in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True):
+            return self.answer(403, {"error": "use the Cloudflare Access app address"})
+        super().do_GET()
+
+
+async def main() -> None:
+    global CLIENT, LOOP
+    import connector_client
+    LOOP = asyncio.get_running_loop()
+    db().close()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), AccessPage if "--access" in sys.argv else Page)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    log.info("the lodge's phone: http://127.0.0.1:%d (page from %s)", PORT, DIST)
+    CLIENT = connector_client.Client(NAME, on_say=on_say, on_edit=on_edit, on_ack=on_ack, on_send=on_send)
+    delay = 0.5
+    while True:
+        try:
+            await CLIENT.connect()
+            break
+        except OSError as exc:
+            log.warning("lodge not reachable (%s); retrying in %.1fs", exc, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30.0)
+    deliveries = asyncio.create_task(delivery_worker())
+    worker = asyncio.create_task(push_worker())
+    reactions = asyncio.create_task(reaction_worker())
+    try:
+        await CLIENT.run_forever()
+    finally:
+        deliveries.cancel()
+        worker.cancel()
+        reactions.cancel()
+        await asyncio.gather(deliveries, worker, reactions, return_exceptions=True)
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:2] == ["link"]:
+        print(f"http://127.0.0.1:{PORT}/?k={login_code()}")
+    else:
+        asyncio.run(main())
