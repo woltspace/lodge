@@ -145,6 +145,10 @@ def test_the_lodges_short_answer_to_a_pick_is_a_notice_said_once(phone):
 def test_the_lodges_own_short_lines_are_notices_and_long_ones_stay(phone):
     assert phone.announced("🪵 your mail for softie is waiting, but softie can't wake now", "") == ("your mail for softie is waiting, but softie can't wake now", "lodge")
     assert phone.announced("Now talking to softie-c-d-5678", "switch") == ("Now talking to softie-c-d-5678", "switch")
+    assert phone.noted("your mail for softie is waiting, but softie can't wake now", "lodge") == {"note": "lodge", "icon": "mail", "label": "mail waiting"}
+    assert phone.noted("That session is not running any more. Nothing changed.", "lodge") == {"note": "lodge", "icon": "gone", "label": "session gone"}
+    assert phone.noted("something else", "lodge") == {"note": "lodge", "icon": "info"}
+    assert phone.noted("Now talking to softie-c-d-5678", "switch") == {"note": "switch"} and phone.noted("words", "") == {}
     long = "one\ntwo"
     assert phone.announced(long, "") == (long, "") and phone.announced("x" * 241, "") == ("x" * 241, "") and phone.announced("", "") == ("", "")
 

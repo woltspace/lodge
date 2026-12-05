@@ -1,7 +1,7 @@
 // One bubble: who said it, the words (with @tags), a voice note with its words, a file or picture, a card.
 import { relayRoom } from "./relay";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { RotateCw } from "lucide-react";
+import { ArrowLeftRight, CircleOff, Info, Mail, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { Card } from "./Card";
 import { PageInline } from "./Page";
 import { ShareButton } from "./Share";
@@ -147,15 +147,18 @@ function Activity({ m, ctx }: { m: Msg; ctx: Ctx }) {
 
 // a lodge phone: the lodge's own word that this chat now talks to another session. Not the wolt speaking: a divider,
 // so everything under it reads as that session's
+const NOTE_ICON: Record<string, typeof Info> = { switch: ArrowLeftRight, new: Sparkles, pick: Sparkles, mail: Mail, gone: CircleOff, warn: TriangleAlert, stop: Square, info: Info };
 function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const ses = m.meta?.session || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
-  // a tap on any of these opens the chat's sessions: who it talks to, the others, a fresh one
+  // one line for everything the lodge announces: a picture, a word or two, the time. The whole sentence is the
+  // line's title. A tap opens the chat's sessions: who it talks to, the others, a fresh one
+  const plain = m.meta?.note === "lodge", Icon = NOTE_ICON[plain ? m.meta?.icon || "info" : m.meta?.note || "switch"] || Info;
+  const words = plain ? m.meta?.label || m.text : m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick";
   const tap = ctx.openSessions ? { role: "button", tabIndex: 0, onClick: ctx.openSessions, "aria-label": "Sessions of this chat" } : {};
-  const more = ctx.openSessions ? <span className="text-acc"> ›</span> : null, hand = ctx.openSessions ? " cursor-pointer active:opacity-60" : "";
-  // the lodge's other short announcements (mail waiting, a stop): its words, small and centred, in nobody's voice
-  if (m.meta?.note === "lodge") return <div {...tap} className={"px-6 mt-3 mb-1 text-center font-mono text-[11px] leading-snug text-dim" + hand} id={m.id}>{m.text} · {time(m.at)}{more}</div>;
-  return <div {...tap} className={"flex items-center gap-2 px-4 mt-3 mb-1 font-mono text-[11px] text-dim" + hand} id={m.id} title={m.text}>
-    <span className="flex-1 border-t border-line" /><span className="flex-none truncate max-w-[75%]">{m.meta?.note === "new" ? "new session · " : ""}{m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick"} · {time(m.at)}{more}</span><span className="flex-1 border-t border-line" />
+  return <div {...tap} className={"flex items-center gap-2 px-4 mt-3 mb-1 font-mono text-[11px] text-dim" + (ctx.openSessions ? " cursor-pointer active:opacity-60" : "")} id={m.id} title={m.text}>
+    <span className="flex-1 border-t border-line" />
+    <span className="flex-none flex items-center gap-1.5 max-w-[75%]"><Icon size={13} className="flex-none text-acc" /><span className="truncate">{words}</span><span className="flex-none">· {time(m.at)}</span></span>
+    <span className="flex-1 border-t border-line" />
   </div>;
 }
 

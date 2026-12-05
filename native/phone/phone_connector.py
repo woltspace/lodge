@@ -572,7 +572,7 @@ def session_action(thread, action, name=None):
     eid = f"{NAME}:{c['thread']}:{action}-{uuid.uuid4().hex[:12]}"
 
     def refuse(code, why):
-        said(c, why, {"via": "lodge phone", "note": "lodge"})
+        said(c, why, {"via": "lodge phone", **noted(why, "lodge")})
         return code, {"error": why}
 
     if action == "talk":
@@ -592,7 +592,7 @@ def session_action(thread, action, name=None):
             await send_event(event[0], route, me, event[1], eid)
         except Exception:
             log.exception("session action not taken by the lodge")
-            said(chat(c["thread"]), "The lodge didn't take that. Nothing changed.", {"via": "lodge phone", "note": "lodge"})
+            said(chat(c["thread"]), "The lodge didn't take that. Nothing changed.", {"via": "lodge phone", **noted("The lodge didn't take that.", "lodge")})
     asyncio.run_coroutine_threadsafe(hand(), LOOP)
     return 200, {"ok": True}
 
@@ -1158,6 +1158,21 @@ def lodge_line(c: dict, text: str) -> tuple[str, str]:
     return ("" if PICKED.fullmatch(t) else text), ""
 
 
+BRIEF = ((re.compile(r"can't wake|is waiting"), "mail", "mail waiting"),
+         (re.compile(r"not running any more|is gone"), "gone", "session gone"),
+         (re.compile(r"isn't answering|didn't take"), "warn", "no answer"),
+         (re.compile(r"^stopped\b"), "stop", "stopped"))
+
+
+def noted(line: str, note: str) -> dict:
+    """A notice's place in the message: its kind, and for the lodge's plain lines a picture and a word or two to
+    draw instead of the sentence (the sentence stays the message's text)."""
+    if note != "lodge":
+        return {"note": note} if note else {}
+    icon, label = next(((i, w) for rx, i, w in BRIEF if rx.search(line)), ("info", ""))
+    return {"note": note, "icon": icon, **({"label": label} if label else {})}
+
+
 def announced(line: str, note: str) -> tuple[str, str]:
     """The lodge's own word about a chat is a notice on the page, never a bubble in the wolt's voice: a line that
     lodge_line gave no kind becomes a plain notice when it is one short line. Longer text (a list, the help) stays."""
@@ -1204,7 +1219,7 @@ async def on_say(frame: dict) -> None:
     if not actions:
         text, note = announced(*lodge_line(c, text))
     if text:
-        said(chat(c["thread"]), text, {"via": "lodge reply", **({"note": note} if note else {})})
+        said(chat(c["thread"]), text, {"via": "lodge reply", **noted(text, note)})
 
 
 async def on_ack(frame: dict) -> None:
@@ -1216,7 +1231,7 @@ async def on_ack(frame: dict) -> None:
         keep(c["thread"], c["wolt"], working_until=None)  # a pick is answered by the lodge, no wolt is working on it
         line, note = announced(*lodge_line(c, text))
         if line:
-            said(chat(c["thread"]), line, {"via": "lodge (a pick's answer)", **({"note": note} if note else {})})
+            said(chat(c["thread"]), line, {"via": "lodge (a pick's answer)", **noted(line, note)})
 
 
 async def on_edit(frame: dict) -> None:
@@ -1282,7 +1297,7 @@ async def on_send(frame: dict) -> dict:
             sent = append("wolt", thread=c.get("parent", c["thread"]), wolt=c["wolt"],
                           text=plain(line, c["wolt"]))
             return {"status": "delivered", "message_id": sent["id"]}
-        sent = said(chat(c["thread"]), line, {"via": "lodge", **({"note": note} if note else {})}) if line else {"id": ""}
+        sent = said(chat(c["thread"]), line, {"via": "lodge", **noted(line, note)}) if line else {"id": ""}
         return {"status": "delivered", "message_id": sent["id"]}
     files, audio, page_source = None, None, None
     voice = frame.get("method") in ("voice", "audio")
