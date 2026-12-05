@@ -60,6 +60,7 @@ PICKED = re.compile(r"active wolt set to \S+\. next message starts a session\.")
 NEW_SESSION = re.compile(r"\S+ (?:new session for|sent to|\S+ couldn't be woken — started a new conversation with) (\S+)\n(\S+)")
 NOTIFIED = re.compile(r"\S+ (\S+) notified(?:\n(\S+))?")  # the lodge with its inbox on: the mail reached this session
 SWITCHED = re.compile(r"\S+ now talking to .*\((\S+)\)(?:\n.*)?", re.S)
+TALKING = re.compile(r"now talking to (\S+)")  # the short answer to a pick, before the full line
 CHAT = re.compile(r"c_([0-9a-f]{32})_([A-Za-z0-9][A-Za-z0-9_-]{0,28})")
 
 LOCK = threading.RLock()
@@ -557,6 +558,42 @@ def stop_session(wolt, name):
             json.load(r)
     except Exception:
         return 502, {"error": "the lodge could not stop it"}
+    return 200, {"ok": True}
+
+
+def session_action(thread, action, name=None):
+    """A lodge phone: what the owner taps in a chat's sessions sheet, handed to the lodge as what it is (a choice of
+    session, a new session), with no words put in the chat. The lodge's answer comes back as a notice; so does a
+    refusal."""
+    c = chat(thread) if isinstance(thread, str) else None
+    if not c or c.get("members") or not LOOP:
+        return 404, {"error": "no such chat"}
+    me, route = (owners() or [""])[0], {"chat_id": route_of(c)}
+    eid = f"{NAME}:{c['thread']}:{action}-{uuid.uuid4().hex[:12]}"
+
+    def refuse(code, why):
+        said(c, why, {"via": "lodge phone", "note": "lodge"})
+        return code, {"error": why}
+
+    if action == "talk":
+        live = wolt_sessions(c["wolt"])
+        if live is None:
+            return refuse(502, "The lodge isn't answering. Nothing changed.")
+        if not isinstance(name, str) or name not in {s["name"] for s in live}:
+            return refuse(404, "That session is not running any more. Nothing changed.")
+        event = ("selection", {"action": f"stalk:{name}"})
+    elif action == "new":
+        event = ("command", {"name": "new", "args": []})
+    else:
+        return 404, {"error": "not in this proof of concept"}
+
+    async def hand():
+        try:
+            await send_event(event[0], route, me, event[1], eid)
+        except Exception:
+            log.exception("session action not taken by the lodge")
+            said(chat(c["thread"]), "The lodge didn't take that. Nothing changed.", {"via": "lodge phone", "note": "lodge"})
+    asyncio.run_coroutine_threadsafe(hand(), LOOP)
     return 200, {"ok": True}
 
 
@@ -1114,10 +1151,19 @@ def lodge_line(c: dict, text: str) -> tuple[str, str]:
         if name == before:
             return "", ""
         return (f"Now talking to {name}", "switch") if before else (f"New session: {name}", "new")
-    if found := SWITCHED.fullmatch(t):
-        keep(c["thread"], c["wolt"], session=found.group(1))
-        return f"Now talking to {found.group(1)}", "switch"
+    if found := SWITCHED.fullmatch(t) or TALKING.fullmatch(t):
+        name, before = found.group(1), c.get("session") or ""
+        keep(c["thread"], c["wolt"], session=name, next=None, working_until=None)
+        return (f"Now talking to {name}", "switch") if name != before else ("", "")  # said once, however often the lodge says it
     return ("" if PICKED.fullmatch(t) else text), ""
+
+
+def announced(line: str, note: str) -> tuple[str, str]:
+    """The lodge's own word about a chat is a notice on the page, never a bubble in the wolt's voice: a line that
+    lodge_line gave no kind becomes a plain notice when it is one short line. Longer text (a list, the help) stays."""
+    if note or not line.strip() or "\n" in line.strip() or len(line) > 240:
+        return line, note
+    return re.sub(r"^\U0001fab5\s*", "", line.strip()), "lodge"
 
 
 def data_uri(name: str) -> str:
@@ -1156,7 +1202,7 @@ async def on_say(frame: dict) -> None:
     keep(c["thread"], c["wolt"], choices=actions or None)
     note = ""
     if not actions:
-        text, note = lodge_line(c, text)
+        text, note = announced(*lodge_line(c, text))
     if text:
         said(chat(c["thread"]), text, {"via": "lodge reply", **({"note": note} if note else {})})
 
@@ -1167,7 +1213,10 @@ async def on_ack(frame: dict) -> None:
     c = chat(parts[1]) if len(parts) >= 3 and parts[0] == NAME else None
     text = (wire.ack_from_wire(frame["ack"]).text or "").strip()
     if c and text:
-        said(c, text, {"via": "lodge (a pick's answer)"})
+        keep(c["thread"], c["wolt"], working_until=None)  # a pick is answered by the lodge, no wolt is working on it
+        line, note = announced(*lodge_line(c, text))
+        if line:
+            said(chat(c["thread"]), line, {"via": "lodge (a pick's answer)", **({"note": note} if note else {})})
 
 
 async def on_edit(frame: dict) -> None:
@@ -1226,6 +1275,8 @@ async def on_send(frame: dict) -> dict:
         c = next((x for x in mine if x.get("session") == session), None) or next((x for x in mine if x.get("next") == session), None)
     if c and not session and not wolt and frame.get("method") not in ("document", "voice", "audio"):  # the lodge's own line about this chat (which session took the mail), not a wolt's words
         line, note = lodge_line(c, body)
+        if line and line == body and not note and body.strip().startswith("\U0001fab5") and not delivery_failed(body.strip()):
+            line, note = announced(line, note)  # the lodge speaking (its log mark), not a wolt: a notice
         if line and line == body and not note and not delivery_failed(body.strip()):
             keep(c["thread"], c["wolt"], working_until=None)
             sent = append("wolt", thread=c.get("parent", c["thread"]), wolt=c["wolt"],
@@ -1622,6 +1673,9 @@ class Page(http.server.BaseHTTPRequestHandler):
                 return self.answer(400, {"error":"a change needs a page and an op"})
             code, result = board_change(data["id"], {"kind":"human","name":owners()[0].split("@")[0]}, data["op"])
             return self.answer(code, result)
+        if url.path in ("/api/sessions/talk", "/api/sessions/new") and isinstance(data, dict):
+            code, response = session_action(data.get("thread"), url.path.rsplit("/", 1)[1], data.get("name"))
+            return self.answer(code, response)
         if url.path == "/api/sessions/stop" and isinstance(data, dict):
             code, response = stop_session(str(data.get("wolt") or ""), data.get("name"))
             return self.answer(code, response)

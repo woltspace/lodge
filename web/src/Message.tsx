@@ -16,7 +16,7 @@ import { Reactable, Reactions, type Reaction } from "./React";
 
 // How a page reaches its room. Components never call a server themselves: the app hands them this door.
 export type PageDoor = { get: (id: string, after: number, v: number) => Promise<Got>; change: (body: string) => Promise<unknown> };
-export type Ctx = { me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
+export type Ctx = { me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; openSessions?: () => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
 
 const IMAGE = /^(png|jpe?g|gif|webp|avif|heic|bmp)$/i, VIDEO = /^(mp4|mov|m4v|webm)$/i;
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -147,10 +147,15 @@ function Activity({ m, ctx }: { m: Msg; ctx: Ctx }) {
 
 // a lodge phone: the lodge's own word that this chat now talks to another session. Not the wolt speaking: a divider,
 // so everything under it reads as that session's
-function SessionNote({ m }: { m: Msg }) {
+function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const ses = m.meta?.session || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
-  return <div className="flex items-center gap-2 px-4 mt-3 mb-1 font-mono text-[11px] text-dim" id={m.id} title={m.text}>
-    <span className="flex-1 border-t border-line" /><span className="flex-none truncate max-w-[75%]">{m.meta?.note === "new" ? "new session · " : ""}{m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick"} · {time(m.at)}</span><span className="flex-1 border-t border-line" />
+  // a tap on any of these opens the chat's sessions: who it talks to, the others, a fresh one
+  const tap = ctx.openSessions ? { role: "button", tabIndex: 0, onClick: ctx.openSessions, "aria-label": "Sessions of this chat" } : {};
+  const more = ctx.openSessions ? <span className="text-acc"> ›</span> : null, hand = ctx.openSessions ? " cursor-pointer active:opacity-60" : "";
+  // the lodge's other short announcements (mail waiting, a stop): its words, small and centred, in nobody's voice
+  if (m.meta?.note === "lodge") return <div {...tap} className={"px-6 mt-3 mb-1 text-center font-mono text-[11px] leading-snug text-dim" + hand} id={m.id}>{m.text} · {time(m.at)}{more}</div>;
+  return <div {...tap} className={"flex items-center gap-2 px-4 mt-3 mb-1 font-mono text-[11px] text-dim" + hand} id={m.id} title={m.text}>
+    <span className="flex-1 border-t border-line" /><span className="flex-none truncate max-w-[75%]">{m.meta?.note === "new" ? "new session · " : ""}{m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick"} · {time(m.at)}{more}</span><span className="flex-1 border-t border-line" />
   </div>;
 }
 
@@ -165,7 +170,7 @@ function OtherSession({ m }: { m: Msg }) {
 
 export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx: Ctx; firstOfRun: boolean; footer?: ReactNode; wallpaper?: CSSProperties }) {
   if (m.kind === "activity" && m.activity) return <Activity m={m} ctx={ctx} />;
-  if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} />;
+  if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} ctx={ctx} />;
   const human = m.kind === "human", mine = human && m.email === ctx.me;
   // a lodge phone: which session of the wolt wrote this, small, beside the time (its full name on hover or in Info)
   const wrote = !human ? m.meta?.from || m.meta?.session || "" : "", wroteShort = m.wolt ? wrote.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : wrote;

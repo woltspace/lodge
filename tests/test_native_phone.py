@@ -132,6 +132,50 @@ def test_picking_another_session_is_a_choice_not_a_command(phone):
 
 # --- the lodge's lines ---------------------------------------------------------------------------
 
+def test_the_lodges_short_answer_to_a_pick_is_a_notice_said_once(phone):
+    c, _ = new_chat(phone)
+    c = phone.keep(c["thread"], "softie", chosen=True, session="softie-a-b-1234", working_until=9e12)
+    assert phone.lodge_line(c, "now talking to softie-c-d-5678") == ("Now talking to softie-c-d-5678", "switch")
+    c = phone.chat(c["thread"])
+    assert c["session"] == "softie-c-d-5678" and not c.get("working_until")
+    # the full line that follows says the same thing: not said twice
+    assert phone.lodge_line(c, "🪵 now talking to 🦝 softie (softie-c-d-5678)\nyour next message goes there.") == ("", "")
+
+
+def test_the_lodges_own_short_lines_are_notices_and_long_ones_stay(phone):
+    assert phone.announced("🪵 your mail for softie is waiting, but softie can't wake now", "") == ("your mail for softie is waiting, but softie can't wake now", "lodge")
+    assert phone.announced("Now talking to softie-c-d-5678", "switch") == ("Now talking to softie-c-d-5678", "switch")
+    long = "one\ntwo"
+    assert phone.announced(long, "") == (long, "") and phone.announced("x" * 241, "") == ("x" * 241, "") and phone.announced("", "") == ("", "")
+
+
+def test_a_tap_in_the_sessions_sheet_is_an_action_with_no_words_in_the_chat(phone, monkeypatch):
+    c, _ = new_chat(phone)
+    c = phone.keep(c["thread"], "softie", chosen=True, session="softie-a-b-1234")
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    monkeypatch.setattr(phone, "LOOP", loop)
+    monkeypatch.setattr(phone, "wolt_sessions", lambda wolt: [{"name": "softie-c-d-5678"}] if wolt == "softie" else [])
+    before, phone.CLIENT.events[:] = len(phone.after(0)), []
+    try:
+        assert phone.session_action(c["thread"], "talk", "softie-c-d-5678") == (200, {"ok": True})
+        assert phone.session_action(c["thread"], "new") == (200, {"ok": True})
+        for _ in range(100):
+            if len(phone.CLIENT.events) == 2:
+                break
+            threading.Event().wait(0.02)
+        assert [(k, b) for k, _, _, b in phone.CLIENT.events] == [("selection", {"action": "stalk:softie-c-d-5678"}), ("command", {"name": "new", "args": []})]
+        assert len([m for m in phone.after(0) if m["kind"] == "human"]) == len([m for m in phone.after(0)[:before] if m["kind"] == "human"])
+        # a session that is gone, a chat that isn't there, an action that doesn't exist
+        code, _ = phone.session_action(c["thread"], "talk", "softie-gone-one-0000")
+        assert code == 404 and phone.after(0)[-1]["meta"]["note"] == "lodge"
+        assert phone.session_action("nope", "talk", "softie-c-d-5678")[0] == 404
+        assert phone.session_action(c["thread"], "kill", "softie-c-d-5678")[0] == 404
+        assert len(phone.CLIENT.events) == 2
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+
+
 def test_the_lodge_naming_a_new_session_is_one_short_line_and_is_remembered(phone):
     c, _ = new_chat(phone)
     line = phone.lodge_line(c, "🦝 new session for softie\nhttps://x.example/tui?session=softie-sly-cedar-313b37")
