@@ -171,13 +171,15 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
 
 // a lodge phone: the wolt's live sessions on your lodge, newest first. Tap one to talk to it; ▸_ opens its terminal.
 type Session = { name: string; title: string; summary: string; at: number; terminal: string };
+const lastSessions = new Map<string, Session[]>();  // what each wolt's list held last time: shown at once, then refreshed
 function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) => void; current?: string }) {
-  const [list, setList] = useState<Session[] | null>(null), [err, setErr] = useState(false);
+  const [list, setListNow] = useState<Session[] | null>(lastSessions.get(wolt) || null), [err, setErr] = useState(false);
+  const setList = (next: Session[] | ((l: Session[] | null) => Session[])) => setListNow((l) => { const v = typeof next === "function" ? next(l) : next; lastSessions.set(wolt, v); return v; });
   // stopping takes two taps: the first asks, the second stops. A stopped session keeps its work and can be resumed.
   const [asking, setAsking] = useState(""), [stopping, setStopping] = useState(""), [note, setNote] = useState("");
   useEffect(() => {
     let on = true;
-    fetch(`/api/sessions?wolt=${encodeURIComponent(wolt)}`).then((r) => r.ok ? r.json() : Promise.reject()).then((d) => { if (on) setList(d.sessions || []); }).catch(() => { if (on) setErr(true); });
+    fetch(`/api/sessions?wolt=${encodeURIComponent(wolt)}`).then((r) => r.ok ? r.json() : Promise.reject()).then((d) => { if (on) setList(d.sessions || []); }).catch(() => { if (on && !lastSessions.has(wolt)) setErr(true); });
     return () => { on = false; };
   }, [wolt]);
   const stop = async (name: string) => {
