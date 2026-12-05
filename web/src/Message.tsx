@@ -1,7 +1,7 @@
 // One bubble: who said it, the words (with @tags), a voice note with its words, a file or picture, a card.
 import { relayRoom } from "./relay";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeftRight, CircleOff, Info, Mail, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, CircleOff, Info, Mail, MessagesSquare, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { Card } from "./Card";
 import { PageInline } from "./Page";
 import { ShareButton } from "./Share";
@@ -150,15 +150,22 @@ function Activity({ m, ctx }: { m: Msg; ctx: Ctx }) {
 const NOTE_ICON: Record<string, typeof Info> = { switch: ArrowLeftRight, new: Sparkles, pick: Sparkles, mail: Mail, gone: CircleOff, warn: TriangleAlert, stop: Square, info: Info };
 function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const ses = m.meta?.session || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
-  // one line for everything the lodge announces: a picture, a word or two, the time. The whole sentence is the
-  // line's title. A tap opens the chat's sessions: who it talks to, the others, a fresh one
+  // one line for everything the lodge announces: a picture, a word or two, the time. A tap opens it up: the lodge's
+  // whole sentence, and the way to the chat's sessions (who it talks to, the others, a fresh one)
+  const [open, setOpen] = useState(false);
   const plain = m.meta?.note === "lodge", Icon = NOTE_ICON[plain ? m.meta?.icon || "info" : m.meta?.note || "switch"] || Info;
-  const words = plain ? m.meta?.label || m.text : m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick";
-  const tap = ctx.openSessions ? { role: "button", tabIndex: 0, onClick: ctx.openSessions, "aria-label": "Sessions of this chat" } : {};
-  return <div {...tap} className={"flex items-center gap-2 px-4 mt-3 mb-1 font-mono text-[11px] text-dim" + (ctx.openSessions ? " cursor-pointer active:opacity-60" : "")} id={m.id} title={m.text}>
-    <span className="flex-1 border-t border-line" />
-    <span className="flex-none flex items-center gap-1.5 max-w-[75%]"><Icon size={13} className="flex-none text-acc" /><span className="truncate">{words}</span><span className="flex-none">· {time(m.at)}</span></span>
-    <span className="flex-1 border-t border-line" />
+  const words = plain ? m.meta?.label || m.text || "" : m.meta?.note === "pick" ? "the lodge's pick" : short || "the lodge's pick";
+  const said = (m.text || "").replace(/^./, (c) => c.toUpperCase());
+  return <div id={m.id} className="mt-3 mb-1">
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 px-4 py-0.5 border-0 bg-transparent font-mono text-[11px] text-dim cursor-pointer active:opacity-60">
+      <span className="flex-1 border-t border-line" />
+      <span className="flex-none flex items-center gap-1.5 max-w-[75%]"><Icon size={13} className="flex-none text-acc" /><span className="truncate">{words}</span><span className="flex-none">· {time(m.at)}</span><ChevronDown size={12} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} /></span>
+      <span className="flex-1 border-t border-line" />
+    </button>
+    {open && <div className="mx-auto mt-1.5 max-w-[min(340px,82%)] rounded-xl border border-line bg-white px-3 py-2 text-center">
+      <p className="m-0 text-[12.5px] leading-snug text-ink">{said}</p>
+      {ctx.openSessions && <button type="button" onClick={ctx.openSessions} className="mt-1.5 inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line bg-paper font-mono text-[11.5px] font-semibold text-acc cursor-pointer active:opacity-60"><MessagesSquare size={13} />Sessions</button>}
+    </div>}
   </div>;
 }
 
