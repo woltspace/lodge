@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import type { State } from "./room";
 import { preview, type Chat } from "./Home";
 import { LodgeScene } from "./LodgeScene";
+import { LodgeMap } from "./LodgeMap";
 import { QUOTES } from "./lodgeArt";
 import { useEffect, useRef, useState } from "react";
 import { goOf, linkOf, sealedSite } from "./pages";
@@ -271,15 +272,16 @@ function Quote() {
   return <p className="relative z-[1] m-0 mt-5 px-4 py-2.5 rounded-[10px] border border-line bg-[#f5f1e8cc] font-mono text-[12.5px] text-[#5c4d3c] transition-opacity duration-300" style={{ opacity: on ? 1 : 0 }}>» {QUOTES[i]}</p>;
 }
 
-export function LodgeHome({ state, chats, onOpen }: { state: State; chats: Chat[]; onOpen: (id: string) => void }) {
+export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: State; chats: Chat[]; onOpen: (id: string) => void; onWolt: (wolt: string) => void; narrow?: boolean }) {  // narrow: a phone (the map is in its ☰ menu)
   const waiting = chats.filter((c) => c.fresh && c.last.kind === "wolt");
   const busy = Object.keys(state.working || {});
   const shown = waiting.slice(0, 6), names = (c: Chat) => c.group ? c.group.join(", ") : c.wolt;
   const line = [waiting.length ? `${waiting.length} ${waiting.length === 1 ? "chat waits" : "chats wait"} on you` : "nothing waits on you",
     busy.length ? `${busy.length} ${busy.length === 1 ? "wolt is" : "wolts are"} working` : ""].filter(Boolean).join(" · ");
-  return <div className="relative flex-1 h-full overflow-hidden flex flex-col items-center px-8 bg-[#ede8de]">
+  return <div className={narrow ? "w-full bg-[#ede8de]" : "flex-1 h-full overflow-y-auto bg-[#ede8de]"}>
+  <div className={narrow ? "relative min-h-[calc(100dvh-52px)] overflow-hidden flex flex-col items-center px-4 pb-10" : "relative h-full min-h-[560px] overflow-hidden flex flex-col items-center px-8"}>
     <LodgeScene />
-    <h1 className="lodge-title relative z-[1] mt-[11vh] mb-1.5 text-[44px] leading-[1.1] text-ink text-center">{greeting()}</h1>
+    <h1 className={`lodge-title relative z-[1] ${narrow ? "mt-8 text-[34px]" : "mt-[11vh] text-[44px]"} mb-1.5 leading-[1.1] text-ink text-center`}>{greeting()}</h1>
     <p className="relative z-[1] m-0 mb-6 text-[15px] text-[#5c4d3c]">{line}</p>
     <div className="relative z-[1] w-full max-w-[720px] grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] items-start gap-3">
       {shown.map((c) => <button key={c.id} type="button" onClick={() => onOpen(c.id)}
@@ -298,5 +300,9 @@ export function LodgeHome({ state, chats, onOpen }: { state: State; chats: Chat[
         </button>; })}
     </div>
     <Quote />
+    {!narrow && <button type="button" onClick={(e) => e.currentTarget.closest(".overflow-y-auto")?.querySelector("section")?.scrollIntoView({ behavior: "smooth" })}
+      className="absolute z-[1] bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border border-line bg-[#f5f1e8cc] font-mono text-[12px] text-[#5c4d3c] cursor-pointer hover:border-acc">the lodge map ↓</button>}
+  </div>
+  {!narrow && <LodgeMap state={state} chats={chats} onWolt={onWolt} />}
   </div>;
 }
