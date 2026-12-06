@@ -904,13 +904,116 @@ def said(c: dict, text: str, meta: dict | None = None, terminal: str = "", files
 CHAT_LOCKS = {}
 
 
+# Bringing a wolt in, taking it out: anyone in a chat (you, or one of its wolts) @names a wolt that isn't in it and
+# that wolt is brought in (a chat with one wolt becomes a group in place, its wolt keeps its session). "/out @astre"
+# on a line of its own takes astre out; a wolt's bare "/out" is that wolt leaving. Down to its own wolt alone, a
+# group is a chat with one wolt again. Each change is a notice in the chat. POST /api/chats/members does the same.
+OUT_LINE = re.compile(r"^[ \t]*/out\b(.*)$", re.I | re.M)
+LOOP_OUT = re.compile(r"^[ \t]*/out\b", re.I)
+MENTION = re.compile(r"(?<![A-Za-z0-9_.@-])@([A-Za-z0-9][A-Za-z0-9_.-]*)")
+MOST = 8
+
+
+def slot_of(thread, wolt):
+    return uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + wolt).hex
+
+
+def mentions(text):
+    """The names a message @names, outside code, quoted lines and /out lines."""
+    text = re.sub(r"`[^`\n]*`", " ", re.sub(r"```.*?(```|$)", " ", text or "", flags=re.S))
+    text = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith(">") and not LOOP_OUT.match(line))
+    return [n.rstrip(".") for n in MENTION.findall(text)]
+
+
+def only_out(text):
+    """A message that is nothing but /out lines: a command, not words for anyone."""
+    return bool(OUT_LINE.search(text or "")) and not OUT_LINE.sub("", text or "").strip()
+
+
+def loop(thread, text, author=""):
+    """Apply what a message says about who is in the chat `thread` (author: the wolt who wrote it, "" for you).
+    Returns the notices to post once the message itself is in the chat."""
+    c = chat(thread)
+    if not c or c.get("parent") or c.get("closed"):
+        return []
+    lodge = {w["wolt"].lower(): w["wolt"] for w in wolts()}
+    add = [lodge[n.lower()] for n in mentions(text) if n.lower() in lodge]
+    out = []
+    for m in OUT_LINE.finditer(re.sub(r"```.*?(```|$)", " ", text or "", flags=re.S)):
+        names = [n.rstrip(".") for n in MENTION.findall(m.group(1))] or ([author] if author else [])
+        out += names
+    return members_change(thread, add, out, author)
+
+
+def members_change(thread, add=(), remove=(), author=""):
+    """Bring wolts into the chat `thread` and take others out. Returns the notices (line, icon, label) to post."""
+    lines, by = [], author or "you"
+    with LOCK:
+        c = chat(thread)
+        if not c or c.get("parent") or c.get("closed"):
+            return []
+        lodge = {w["wolt"].lower(): w["wolt"] for w in wolts()}
+        before = list(c.get("members") or [c["wolt"]])
+        members = list(before)
+        for name in add:
+            w = lodge.get(str(name).lower())
+            if w and w not in members:
+                if len(members) >= MOST:
+                    lines.append((f"A chat holds {MOST} wolts at most. {w} was not brought in.", "warn", "chat full"))
+                else:
+                    members.append(w)
+                    lines.append((f"{by} brought in {w}.", "in", f"{w} in"))
+        for name in remove:
+            w = lodge.get(str(name).lower())
+            if not w:
+                lines.append((f"There is no wolt named {name} in this lodge. Nobody was taken out.", "warn", "no such wolt"))
+            elif w in members:
+                if len(members) == 1:
+                    lines.append((f"{w} is the last wolt in this chat and stays.", "warn", "last wolt"))
+                else:
+                    members.remove(w)
+                    lines.append((f"{w} left." if author == w else f"{by} took {w} out.", "out", f"{w} out"))
+        if members != before:
+            if not c.get("members"):  # a chat with one wolt becomes a group: its wolt goes on in its own session
+                keep(slot_of(thread, c["wolt"]), c["wolt"], parent=thread, session=c.get("session"), next=c.get("next"),
+                     chosen=c.get("chosen"), terminal=c.get("terminal"), seen_n=last_n())
+            if members == [c["wolt"]]:  # back to a chat with one wolt, in the session that was talking in the group
+                s = chat(slot_of(thread, c["wolt"])) or {}
+                keep(thread, c["wolt"], members=None, lead=None, gid=None, closed=None,
+                     session=s.get("session"), next=s.get("next"), chosen=s.get("chosen"))
+            else:
+                lead = c.get("lead") if c.get("lead") in members else (c["wolt"] if c["wolt"] in members else members[0])
+                keep(thread, c["wolt"], members=members, lead=lead, gid=c.get("gid") or thread, closed=False)
+    return lines
+
+
+def tell(thread, lines):
+    c = chat(thread)
+    for line, icon, label in lines:
+        said(c, line, {"via": "lodge phone", "note": "lodge", "icon": icon, "label": label})
+
+
+def last_n():
+    with db() as conn:
+        return conn.execute("select coalesce(max(n),0) from messages").fetchone()[0]
+
+
+def writer_chat(c, wolt):
+    """Where a wolt's words land, whichever of the chat's routes it was given: a member of a group on its own place
+    in it, the one wolt of a chat in that chat. None: that wolt is not in this chat (any more)."""
+    root = chat(c["parent"]) if c.get("parent") else c
+    if not root:
+        return None
+    if root.get("members"):
+        return keep(slot_of(root["thread"], wolt), wolt, parent=root["thread"]) if wolt in root["members"] else None
+    return root if wolt == root["wolt"] else None
+
+
 def group_targets(text, g, lead=True):
     """Who a group message is for: the members it @names, else the lead (lead=False: else nobody); nobody when it
     @names someone who isn't in the group. Quoted lines and code do not address a member."""
     members = {w.lower(): w for w in g["members"]}
-    text = re.sub(r"`[^`\n]*`", " ", re.sub(r"```.*?(```|$)", " ", text or "", flags=re.S))
-    text = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith(">"))
-    named = [n.rstrip(".").lower() for n in re.findall(r"(?<![A-Za-z0-9_.@-])@([A-Za-z0-9][A-Za-z0-9_.-]*)", text)]
+    named = [n.lower() for n in mentions(text)]
     if any(n not in members for n in named):
         return []
     return list(dict.fromkeys(members[n] for n in named)) or ([w for w in g["members"] if w == g["lead"]] if lead else [])
@@ -929,7 +1032,8 @@ def group_finished(task):
 
 
 def group_context(group, slot, high):
-    header = f"[lodge phone group · members: you, {', '.join(group['members'])} · {group['lead']} leads]"
+    header = (f"[lodge phone group · members: you, {', '.join(group['members'])} · {group['lead']} leads · "
+              "@name a wolt not here to bring it in, a line '/out' to leave]")
     with db() as conn:
         rows = conn.execute("""select data from messages where n > ? and n < ?
             and (id = ? or json_extract(data, '$.thread') = ?) order by n desc limit 20""",
@@ -1332,6 +1436,16 @@ async def on_send(frame: dict) -> dict:
     wolt = TAIL.sub("", session) if session else ""
     named = str((frame.get("route") or {}).get("chat_id") or "")
     c = chat_of_route(named)
+    looped = []
+    if c and session:  # a group's members write on their own place in it, whichever of its routes they were given
+        mine = writer_chat(c, wolt)
+        if not mine and (c.get("parent") or c.get("members")):  # said back to the writer, so it knows and can write anew
+            return {"status": "refused", "error": f"{wolt} is not in this chat (looped out?). Write without this chat's route."}
+        if mine:
+            c = mine
+            if frame.get("method") == "message":
+                looped = loop(c.get("parent", c["thread"]), body, wolt)
+                c = writer_chat(chat(c["thread"]), wolt) or chat(c["thread"])  # a chat that just became a group: its slot
     if c and c.get("parent") and chat(c["parent"]).get("closed"):
         return {"status": "refused", "error": "group closed"}
     if c and c.get("members"):
@@ -1445,8 +1559,10 @@ async def on_send(frame: dict) -> dict:
         if c.get("next") != session:  # said once, so you always know who your next message goes to
             said(c, f"{session} wrote here. Your next message goes to it.", {"via": "lodge phone", "note": "switch"})
         c = keep(c["thread"], c["wolt"], next=session)
-    wake_group = bool(c.get("parent") and session and frame.get("method") == "message")
+    wake_group = bool(c.get("parent") and session and frame.get("method") == "message" and (chat(c["parent"]) or {}).get("members"))
     sent = said(c, text, {"via": f"notify ({frame.get('method')})", **({} if own or not session else {"from": session})}, link if own else "", files, audio, deliver=wake_group, page_source=page_source)
+    if looped:
+        tell(c.get("parent", c["thread"]), looped)
     if wake_group:
         task = asyncio.create_task(drain_thread(c["parent"]))
         GROUP_TASKS.add(task)
@@ -1777,6 +1893,14 @@ class Page(http.server.BaseHTTPRequestHandler):
         if url.path in ("/api/sessions/talk", "/api/sessions/new") and isinstance(data, dict):
             code, response = session_action(data.get("thread"), url.path.rsplit("/", 1)[1], data.get("name"))
             return self.answer(code, response)
+        if url.path == "/api/chats/members" and isinstance(data, dict):
+            thread = str(data.get("thread") or "")
+            c, add, remove = chat(thread), data.get("add") or [], data.get("remove") or []
+            if not c or c.get("parent") or not isinstance(add, list) or not isinstance(remove, list):
+                return self.answer(404, {"error": "there's no such chat"})
+            tell(thread, members_change(thread, [str(w) for w in add][:MOST], [str(w) for w in remove][:MOST]))
+            c = chat(thread)
+            return self.answer(200, {"thread": thread, "members": c.get("members") or [c["wolt"]]})
         if url.path == "/api/sessions/stop" and isinstance(data, dict):
             code, response = stop_session(str(data.get("wolt") or ""), data.get("name"))
             return self.answer(code, response)
@@ -1818,9 +1942,12 @@ class Page(http.server.BaseHTTPRequestHandler):
             if c.get("members", [c["wolt"]]) != ins:
                 return self.answer(409, {"error": "message id already used with different members"})
         else:
-            m = append("human", cid, email=me, text=text, thread=thread, deliver=True)
+            looped = loop(thread, text)
+            m = append("human", cid, email=me, text=text, thread=thread, deliver=not only_out(text))
             if m.get("thread") != thread:
                 return self.answer(409, {"error": "message id already used in another chat"})
+            tell(thread, looped)
+            c = chat(thread)
         asyncio.run_coroutine_threadsafe(drain_thread(c["thread"]), LOOP)
         return self.answer(200, m)
 

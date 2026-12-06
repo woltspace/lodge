@@ -561,6 +561,66 @@ def test_fixed_group_routes_and_wolt_attribution(phone):
     asyncio.run(run())
 
 
+def test_bring_a_wolt_in_and_take_it_out(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        c, opening = new_chat(phone, text="opening words")
+        own = "softie-trial-chat-123456"
+        phone.keep(c["thread"], "softie", chosen=True, session=own)
+        # you @name a wolt that isn't in the chat: it is brought in, and only it is woken
+        m = phone.append("human", email=ME, text="@commie can you look?", thread=c["thread"], deliver=True)
+        notes = phone.loop(c["thread"], m["text"])
+        phone.tell(c["thread"], notes)
+        g = phone.chat(c["thread"])
+        assert g["members"] == ["softie", "commie"] and g["lead"] == "softie"
+        assert "you brought in commie." in texts(phone, c["thread"])
+        await phone.hand_in(g, m)
+        kind, route, _, body = phone.CLIENT.events[-1]
+        assert phone.chat_of_route(route)["wolt"] == "commie" and "opening words" in body["text"]
+        # softie still writes on the chat's own route, in the session it had: it lands as its own member's words
+        ok = await phone.on_send(notification(phone.route_of(c), "my part", own))
+        assert ok["status"] == "delivered"
+        slot = phone.chat(phone.slot_of(c["thread"], "softie"))
+        assert slot["session"] == own and slot["parent"] == c["thread"]
+        # commie leaves with a bare /out: a one-wolt chat again, still in softie's session
+        await phone.on_send(notification(route, "done here\n/out", "commie-trial-chat-abcdef"))
+        await asyncio.gather(*phone.GROUP_TASKS)
+        back = phone.chat(c["thread"])
+        assert not back.get("members") and back["session"] == own
+        assert "commie left." in texts(phone, c["thread"])
+        assert "/out" not in phone.state(0)["groups"].get(c["thread"], {}).get("members", [])
+        assert c["thread"] not in phone.state(0)["groups"]
+        # once out, commie's route is refused with the reason, so it knows
+        refused = await phone.on_send(notification(route, "one more thing", "commie-trial-chat-abcdef"))
+        assert refused["status"] == "refused" and "not in this chat" in refused["error"]
+        # softie can bring commie back, then you take it out with /out @commie (a command, delivered to nobody)
+        await phone.on_send(notification(phone.route_of(c), "@commie back for a second", own))
+        assert phone.chat(c["thread"])["members"] == ["softie", "commie"]
+        before = len(phone.CLIENT.events)
+        assert phone.only_out("/out @commie")
+        phone.tell(c["thread"], phone.loop(c["thread"], "/out @commie"))
+        assert not phone.chat(c["thread"]).get("members")
+        assert "you took commie out." in texts(phone, c["thread"])
+        # nobody else, a name that isn't a wolt, code and quotes bring nobody in
+        for text in ("mail me@commie.example", "`@commie`", "> @commie said so", "@nobody"):
+            phone.loop(c["thread"], text)
+            assert not phone.chat(c["thread"]).get("members")
+        await asyncio.gather(*phone.GROUP_TASKS)
+        assert len(phone.CLIENT.events) >= before
+    asyncio.run(run())
+
+
+def test_members_api(door):
+    phone, ask = door
+    c, _ = new_chat(phone)
+    status, _, raw = ask("POST", "/api/chats/members", {"thread": c["thread"], "add": ["commie"]})
+    assert status == 200 and json.loads(raw)["members"] == ["softie", "commie"]
+    status, _, raw = ask("POST", "/api/chats/members", {"thread": c["thread"], "remove": ["commie"]})
+    assert status == 200 and json.loads(raw)["members"] == ["softie"]
+    assert ask("POST", "/api/chats/members", {"thread": "nope", "add": ["commie"]})[0] == 404
+    assert ask("POST", "/api/chats/members", {"thread": c["thread"], "add": ["commie"]}, **{"Sec-Fetch-Site": "cross-site"})[0] == 403
+
+
 def test_owner_creates_fixed_group_through_phone(door):
     phone, ask = door
     cookie = log_in(phone, ask)
