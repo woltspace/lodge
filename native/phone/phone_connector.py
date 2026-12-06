@@ -1057,7 +1057,7 @@ def guide_hint(session) -> str:
         if row and json.loads(row[0]) == mark:
             return ""
         c.execute("insert or replace into kv values (?, ?)", (key, json.dumps(mark)))
-    return (f"\n\n[From the Lodge app, said once: before you answer, read {GUIDE} for how to write here "
+    return (f"\n\n[From the Lodge app, said once: load the lodge-app skill before you answer, or read {GUIDE} "
             "(formatting, buttons for choices, files, voice).]")
 
 

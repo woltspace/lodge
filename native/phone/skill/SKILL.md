@@ -3,6 +3,8 @@ name: lodge-app
 description: How to write to your owner in the Lodge app (route phone:...). Message formatting, buttons for choices, files, pages, voice and reactions. Read once when a session first gets a message from the app.
 ---
 
+<!-- Shipped with the Lodge app. Its installer replaces this file, so change it in the app's source. -->
+
 # Writing in the Lodge app
 
 Your owner reads you in a chat app, usually on a phone. This file ships with the app, so it matches the

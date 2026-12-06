@@ -80,7 +80,7 @@ def texts(phone, thread):
 
 
 def said_once(phone):
-    return (f"\n\n[From the Lodge app, said once: before you answer, read {phone.GUIDE} for how to write here "
+    return (f"\n\n[From the Lodge app, said once: load the lodge-app skill before you answer, or read {phone.GUIDE} "
             "(formatting, buttons for choices, files, voice).]")
 
 
