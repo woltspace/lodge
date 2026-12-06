@@ -1037,7 +1037,8 @@ export function App() {
   // back as a notice
   function sessionAct(what: "talk" | "new", t: string, name?: string) {
     fetch(`/api/sessions/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread: t, ...(name ? { name } : {}) }) })
-      .catch(() => {});  // a refusal is said in the chat by the phone itself, as a notice
+      .then((r) => { if (!r.ok) report("The lodge couldn't take that action. Check the chat for details."); })
+      .catch(() => report("Couldn't confirm the action. Check the chat before retrying."));
   }
   // your words, sent in a chat (a tapped answer, a /talk)
   function sayIn(t: string, text: string) {
@@ -1077,9 +1078,32 @@ export function App() {
     const list = root ? [root, ...(replies.get(thread) || [])] : [];
     return { w: chatsByWolt(root ? [root] : [], replies, state, seen)[0]?.wolt || "", ses: list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "", term: list.filter((m) => m.terminal).at(-1)?.terminal };
   };
+  // Execute native shortcuts without putting a command message into the conversation.
+  function runLodgeCommand(action: "new" | "sessions" | "kill" | "apps" | "board" | "terminal" | "site", id: string, wolt: string) {
+    if (!id || !wolt || state.groups?.[id]) return report("Choose a one-wolt chat first.");
+    if (action === "new") return sessionAct("new", id);
+    setThread(id);
+    if (action === "apps") { setAppsOpen(true); return; }
+    if (action === "board") { if (state.status?.[wolt]) openBoard(wolt); return; }
+    const list = msgs.filter((m) => m.id === id || m.thread === id);
+    const current = list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "";
+    const terminal = list.filter((m) => m.terminal).at(-1)?.terminal;
+    if (action === "site") {
+      // Open the lodge's site in its own tab, using the same HTTPS origin as the existing site link.
+      try {
+        const base = terminal ? new URL(terminal).origin : elsewhere(state.lodge_url);
+        const url = new URL(base);
+        if (url.protocol !== "https:") throw new Error("no secure lodge address");
+        window.open(`${url.origin}/wolt/${encodeURIComponent(wolt)}/site/`, "_blank", "noopener");
+      } catch { report("Site link is unavailable for this chat."); }
+      return;
+    }
+    if (action === "terminal") { if (terminal) window.open(terminal, "_blank", "noopener"); return; }
+    setSessions({ wolt, current, terminal });
+  }
   // a lodge phone chat is you and its own wolts: @ offers the group's members, or the one wolt this chat is with. Naming another does nothing there
   const tagWolts = state.lodge && thread ? (() => { const g = state.groups?.[thread], names = g ? g.members : [chatNow().w]; return state.members.wolts.filter((w) => names.includes(w.wolt)); })() : state.members.wolts;
-  const composer = <Composer key={thread || "main"} draft={thread || "main"} wolts={tagWolts} people={state.members.people} working={state.working || {}} host={state.host} me={state.me} onText={text} onFiles={files} onMic={mic} lodge={!!state.lodge} onTray={state.lodge && thread && !state.groups?.[thread] ? () => setTray(true) : undefined} placeholder={thread ? (chatsHome ? "$ message this chat" : "$ reply in thread") : chatsHome && !lobby ? "$ start a new chat…" : undefined} />;
+  const composer = <Composer key={thread || "main"} draft={thread || "main"} wolts={tagWolts} people={state.members.people} working={state.working || {}} host={state.host} me={state.me} onText={text} onFiles={files} onMic={mic} lodge={!!state.lodge} lodgeCommandsAllowed={!!state.lodge && !!thread && !!chatNow().w && !state.groups?.[thread]} onLodgeCommand={(action) => runLodgeCommand(action, thread, chatNow().w)} boardAvailable={!!state.status?.[chatNow().w]} terminalAvailable={!!chatNow().term} onTray={state.lodge && thread && !state.groups?.[thread] ? () => setTray(true) : undefined} placeholder={thread ? (chatsHome ? "$ message this chat" : "$ reply in thread") : chatsHome && !lobby ? "$ start a new chat…" : undefined} />;
   // on the desk: the wolts of the open thread (or every wolt that isn't paused, in the main chat)
   const deskWolts = state.members.wolts.filter((w) => !w.paused && (!thread || !state.who || (state.main === w.wolt && state.who[thread]?.[w.wolt] !== "paused") || state.who[thread]?.[w.wolt] === "in"));
   // the chats on the left and the open chat docked beside them, on a computer screen (not beside the desk: that column is narrow)
@@ -1228,7 +1252,7 @@ export function App() {
   </>;
   // the real message box for one chat, wherever that chat is shown (a dock tab): its words, files, voice and tray go to that chat
   const composerFor = (c: Chat) => <Composer key={c.id} draft={c.id} wolts={state.members.wolts.filter((w) => (c.group || [c.wolt]).includes(w.wolt))} people={state.members.people} working={state.working || {}} host={state.host} me={state.me}
-    onText={(t) => sayIn(c.id, t)} onFiles={(f, t) => files(f, t, c.id)} onMic={() => { setThread(c.id); mic(); }} lodge={!!state.lodge}
+    onText={(t) => sayIn(c.id, t)} onFiles={(f, t) => files(f, t, c.id)} onMic={() => { setThread(c.id); mic(); }} lodge={!!state.lodge} lodgeCommandsAllowed={!!state.lodge && !!c.wolt && !c.group} onLodgeCommand={(action) => runLodgeCommand(action, c.id, c.wolt)} boardAvailable={!!state.status?.[c.wolt]} terminalAvailable={msgs.some((m) => (m.id === c.id || m.thread === c.id) && !!m.terminal)}
     onTray={state.lodge && !c.group ? () => { setThread(c.id); setTray(true); } : undefined} placeholder="$ message this chat" />;
 
   const room = (
