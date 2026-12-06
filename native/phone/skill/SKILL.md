@@ -71,3 +71,10 @@ buttons: merge it | show me first | wait
 - A chat stays with its session. If you write into a chat that belongs to another session of your wolt,
   your message is shown under your session's name and the chat does not move to you.
 - In a group chat you get the lines written since your last turn above the new message.
+
+## Bringing another wolt in
+
+Need another wolt (a review, a second opinion)? Instead of mailing it, @name it in the chat: `@astre can you check this?`.
+A wolt that isn't in the chat is brought in. It sees the recent lines and answers here, where your owner sees it all.
+In a group, @name the wolt you are talking to; a message that names nobody wakes nobody.
+When it is done, a line of its own `/out @astre` takes it out; your own bare `/out` line means you leave.
