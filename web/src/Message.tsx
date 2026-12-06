@@ -17,7 +17,7 @@ import { Reactable, Reactions, type Reaction } from "./React";
 
 // How a page reaches its room. Components never call a server themselves: the app hands them this door.
 export type PageDoor = { get: (id: string, after: number, v: number) => Promise<Got>; change: (body: string) => Promise<unknown> };
-export type Ctx = { me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; openSessions?: () => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
+export type Ctx = { talkTo?: (thread: string, session: string) => void; me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; openSessions?: () => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
 
 const IMAGE = /^(png|jpe?g|gif|webp|avif|heic|bmp)$/i, VIDEO = /^(mp4|mov|m4v|webm)$/i;
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -166,11 +166,12 @@ function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
 
 // a lodge phone: this line came from another session of the wolt than the one this chat talks to. Said on the line,
 // because an answer typed under it goes to the chat's session, not to the one that wrote this
-function OtherSession({ m }: { m: Msg }) {
+function OtherSession({ m, ctx }: { m: Msg; ctx?: Ctx }) {
   const ses = m.meta?.from || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
   // the chat's own session isn't known yet (the lodge hasn't said): then only who wrote this, no claim about a reply
   if (!m.meta?.session) return null;  // the chat's own session isn't known: the bubble names who wrote it, nothing more to say
-  return <div title={ses} className="mt-1 font-mono text-[10.5px] text-dim">another session ({short}) · your reply goes to this chat's session</div>;
+  return <div title={ses} className="mt-1 font-mono text-[10.5px] text-dim">another session ({short}) · your reply goes to this chat's session
+    {ctx?.talkTo && <> · <button type="button" onClick={() => ctx.talkTo!(m.thread || m.id, ses)} className="border-0 bg-transparent p-0 font-mono text-[10.5px] text-acc underline cursor-pointer">talk to {short} here</button></>}</div>;
 }
 
 export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx: Ctx; firstOfRun: boolean; footer?: ReactNode; wallpaper?: CSSProperties }) {
@@ -205,7 +206,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
           {m.pending && m.files?.length && !m.audio ? <div className="h-5 leading-5 mb-1 text-xs text-dim flex items-center gap-1.5 animate-[pulse-soft_1.4s_ease-in-out_infinite]"><i className="w-[11px] h-[11px] border-2 border-line border-t-acc rounded-full animate-spin" />{m.progress || "sending"}</div> : null}
           {m.audio ? <div className="min-w-[260px]"><Voice m={m} ctx={ctx} /></div> : m.text ? <div className="text-[14.5px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={m.text} ctx={ctx} /></div> : null}
           {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
-          {m.meta?.from && <OtherSession m={m} />}
+          {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />
           {m.page && <PageInline m={m} ctx={ctx} />}
           {!human && ctx.showTerminal && <button type="button" data-tap onClick={(e) => { e.stopPropagation(); ctx.showTerminal!(m.wolt!); }}
@@ -236,7 +237,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
         {m.files?.length ? relayRoom ? <div className="font-mono text-xs text-dim mb-1">[{m.files.length === 1 ? "a file" : m.files.length + " files"}, not shown in this room yet]</div> : <Files m={m} ctx={ctx} /> : null}
         {m.audio ? <Voice m={m} ctx={ctx} /> : m.text ? <div className="text-[15px] leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={m.text} ctx={ctx} /></div> : null}
         {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
-        {m.meta?.from && <OtherSession m={m} />}
+        {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />
         {m.page && <PageInline m={m} ctx={ctx} />}
         {!human && ctx.showTerminal && <button type="button" data-tap onClick={(e) => { e.stopPropagation(); ctx.showTerminal!(m.wolt!); }}

@@ -1090,7 +1090,7 @@ async def _hand_in(c: dict, m: dict) -> None:
             conn.execute("insert or ignore into delivery_routes values(?,?,?)", (n,c["thread"],json.dumps(plan)))
             plan = json.loads(conn.execute("select plan from delivery_routes where n=? and slot=?", (n,c["thread"])).fetchone()[0])
     to = plan["next"] or plan["session"]
-    if to and to != c.get("session"):  # the last writer here was another session: the chat moves to it
+    if to and to != c.get("session"):  # a chat a session started, or one with no session yet: it goes to that writer
         await send_event("selection", route, sender, {"action": f"stalk:{to}"}, eid + ":talk")
     with LOCK:
         if to and chat(c["thread"]).get("next") == to:
@@ -1390,8 +1390,10 @@ async def on_send(frame: dict) -> dict:
     if own and c.get("next"):
         c = keep(c["thread"], c["wolt"], next=None)
         said(c, f"{session} wrote here. Your next message goes to it.", {"via": "lodge phone", "note": "switch"})
-    if session and not own:
-        if c.get("next") != session:  # said once per change, so you always know who your next message goes to
+    # A chat stays with its own session: another session's words show under its name, and only the owner moves the
+    # chat (the sessions sheet). A chat that has no session yet is its first writer's.
+    if session and not own and not c.get("session"):
+        if c.get("next") != session:  # said once, so you always know who your next message goes to
             said(c, f"{session} wrote here. Your next message goes to it.", {"via": "lodge phone", "note": "switch"})
         c = keep(c["thread"], c["wolt"], next=session)
     wake_group = bool(c.get("parent") and session and frame.get("method") == "message")

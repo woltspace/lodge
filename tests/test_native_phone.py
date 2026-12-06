@@ -218,19 +218,26 @@ def test_the_chats_own_session_answers_in_it_with_no_switch(phone):
     assert "next" not in phone.chat(c["thread"])
 
 
-def test_another_session_writing_in_a_chat_is_said_once_and_gets_your_next_message(phone):
+def test_another_session_writing_in_a_chat_does_not_take_it(phone):
     c, _ = new_chat(phone)
     phone.keep(c["thread"], "softie", session="softie-sly-cedar-313b37", chosen=True)
     for words in ("one", "two"):
         asyncio.run(phone.on_send(notification(phone.route_of(c), f"🦝 softie: {words}", "softie-sly-lodge-701358")))
-    assert texts(phone, c["thread"]) == ["softie-sly-lodge-701358 wrote here. Your next message goes to it.", "one", "two"]
-    reply = phone.append("human", None, email=ME, text="to the last writer", thread=c["thread"])
+    assert texts(phone, c["thread"]) == ["one", "two"]  # its words, and no notice that the chat moved
+    said = [m for m in phone.after(0) if m.get("thread") == c["thread"] and m["kind"] == "wolt"]
+    assert all(m["meta"]["from"] == "softie-sly-lodge-701358" for m in said)  # each names the session that wrote it
+    assert "next" not in phone.chat(c["thread"]) and phone.chat(c["thread"])["session"] == "softie-sly-cedar-313b37"
+    reply = phone.append("human", None, email=ME, text="to this chat's own session", thread=c["thread"])
     asyncio.run(phone.hand_in(phone.chat(c["thread"]), reply))
-    assert [(k, b) for k, _, _, b in phone.CLIENT.events] == [
-        ("selection", {"action": "stalk:softie-sly-lodge-701358"}),
-        ("message", {"text": "to the last writer"}),
-    ]
-    assert "next" not in phone.chat(c["thread"])  # moved once: the following message is plain
+    assert [(k, b) for k, _, _, b in phone.CLIENT.events] == [("message", {"text": "to this chat's own session"})]
+
+
+def test_a_chat_with_no_session_yet_is_its_first_writers(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], "softie", chosen=True)
+    asyncio.run(phone.on_send(notification(phone.route_of(c), "🦝 softie: first", "softie-sly-lodge-701358")))
+    assert texts(phone, c["thread"]) == ["softie-sly-lodge-701358 wrote here. Your next message goes to it.", "first"]
+    assert phone.chat(c["thread"])["next"] == "softie-sly-lodge-701358"
 
 
 def test_a_session_with_no_chat_here_starts_one_and_your_answer_goes_to_it(phone):
@@ -334,7 +341,7 @@ def test_a_message_from_the_page_starts_a_chat_and_is_kept_once(door):
     assert ask("POST", "/api/messages", {"text": "x", "thread": "0" * 32}, Cookie=cookie)[0] == 404
 
 
-def test_cross_chat_write_without_footer_routes_reply_to_actual_writer(phone):
+def test_cross_chat_write_without_footer_names_its_writer_and_leaves_the_chat_where_it_is(phone):
     c, _ = new_chat(phone)
     a, b = "softie-sly-cedar-313b37", "softie-sly-lodge-701358"
     phone.keep(c["thread"], "softie", chosen=True, session=a)
@@ -342,11 +349,10 @@ def test_cross_chat_write_without_footer_routes_reply_to_actual_writer(phone):
     frame["sender_session"] = b
     asyncio.run(phone.on_send(frame))
     assert phone.after(0)[-1]["meta"]["from"] == b
-    assert b in texts(phone, c["thread"])[0]
-    reply = phone.append("human", None, email=ME, text="reply for B", thread=c["thread"])
+    assert texts(phone, c["thread"]) == ["cross-chat hello"]
+    reply = phone.append("human", None, email=ME, text="reply in this chat", thread=c["thread"])
     asyncio.run(phone.hand_in(phone.chat(c["thread"]), reply))
-    assert [(kind, body) for kind, _, _, body in phone.CLIENT.events] == [
-        ("selection", {"action": f"stalk:{b}"}), ("message", {"text": "reply for B"})]
+    assert [(kind, body) for kind, _, _, body in phone.CLIENT.events] == [("message", {"text": "reply in this chat"})]
 
 
 def test_working_indicator_follows_only_the_waiting_thread(phone):
@@ -776,7 +782,7 @@ def test_unknown_destination_logs_no_frame_contents(phone, caplog):
     assert "private-test-body" not in caplog.text and "/private/test-path" not in caplog.text
 
 
-def test_admission_pins_writer_before_an_intervening_notification(phone):
+def test_a_waiting_message_keeps_its_session_when_another_session_writes(phone):
     c, _ = new_chat(phone)
     a, b = "softie-first-chat-111111", "softie-other-chat-222222"
     phone.keep(c["thread"], "softie", chosen=True, session=a)
@@ -784,7 +790,7 @@ def test_admission_pins_writer_before_an_intervening_notification(phone):
     asyncio.run(phone.on_send(notification(phone.route_of(c), "later", b)))
     asyncio.run(phone.drain_thread(c["thread"]))
     assert phone.CLIENT.events[-1][3]["reply_to"]["text"].endswith("session=" + a)
-    assert phone.chat(c["thread"])["next"] == b
+    assert "next" not in phone.chat(c["thread"]) and phone.chat(c["thread"])["session"] == a
 
 
 def test_separate_notify_calls_with_identical_text_keep_both_messages(phone):
