@@ -617,7 +617,7 @@ export function App() {
   const dockRef = useRef<{ board: (wolt: string) => void; page: (id: string) => void } | null>(null);  // set while the dock trial is up: boards and pages open as its tabs
   useFit();
   const { state, msgs, setMsgs, error, setError, person, after, link: line, refresh } = useRoom();
-  wear(state.looks, state.faces);  // every face drawn below wears its hat
+  wear(state.looks, state.faces, state.members.wolts.map((w) => w.wolt));  // every face drawn below wears its hat
   roomWolts.splice(0, roomWolts.length, ...state.members.wolts);  // and each wolt's face is in its own colour
   useMemo(() => nameChats(state.names), [JSON.stringify(state.names || {})]);  // only when the room's names change, so a rename shows before the room confirms it
   const firstState = useRef(state), loading = state === firstState.current && !state.cached;  // nothing from the room yet

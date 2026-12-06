@@ -11,6 +11,7 @@ import asyncio
 import http.client
 import http.server
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -1151,3 +1152,41 @@ def test_the_owner_stops_only_a_live_session_of_that_wolt(phone, monkeypatch):
     assert len(asked) == 1
     monkeypatch.setattr(phone, "wolt_sessions", lambda wolt: None)
     assert phone.stop_session("softie", "softie-a-b-123456")[0] == 502
+
+
+def test_the_owner_puts_a_hat_on_a_wolt_through_the_lodge(phone, monkeypatch):
+    asked = []
+
+    class Answer:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, *a): return b'{"ok": true, "look": {"hat": "beret"}}'
+
+    def fetch(req, timeout=None):
+        asked.append((req.get_method(), req.full_url, json.loads(req.data)))
+        return Answer()
+    monkeypatch.setattr(phone.urllib.request, "urlopen", fetch)
+    assert phone.set_look("softie", {"hat": "beret", "other": "ignored"}) == (200, {"ok": True})
+    assert phone.set_look("softie", {"hat": ""}) == (200, {"ok": True})
+    assert asked == [("PATCH", phone.LODGE_API + "/wolts/softie/settings", {"look": {"hat": "beret"}}),
+                     ("PATCH", phone.LODGE_API + "/wolts/softie/settings", {"look": {"hat": ""}})]
+    # only the owner's own wolts, and a hat is a name
+    for wolt, look in [("nobody", {"hat": "beret"}), ("../x", {"hat": "beret"}), (None, {"hat": "beret"})]:
+        assert phone.set_look(wolt, look)[0] == 404
+    assert phone.set_look("softie", {"hat": 3})[0] == 400
+    assert len(asked) == 2
+
+    # a lodge that says no (too old to know looks, or a bad id): its reason comes back, nothing breaks
+    def refuse(req, timeout=None):
+        raise phone.urllib.error.HTTPError(req.full_url, 400, "bad", {}, io.BytesIO(b'{"error": "body must contain harness, model and/or display_name only"}'))
+    monkeypatch.setattr(phone.urllib.request, "urlopen", refuse)
+    assert phone.set_look("softie", {"hat": "beret"}) == (400, {"error": "body must contain harness, model and/or display_name only"})
+
+
+def test_the_page_gets_each_wolts_hat_and_nothing_else_of_its_look(phone):
+    phone.wolts = lambda: [{"wolt": "softie", "owner": ME, "creature": "raccoon", "look": {"hat": "beret", "cape": "red"}},
+                           {"wolt": "commie", "owner": ME, "creature": "beaver"},
+                           {"wolt": "astre", "owner": ME, "creature": "raccoon", "look": {"hat": 7}}]
+    s = phone.state(0)
+    assert s["looks"] == {"softie": {"hat": "beret"}}
+    assert all("look" not in w for w in s["members"]["wolts"])

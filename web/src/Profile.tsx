@@ -7,7 +7,7 @@ import { HatGrid, putFace, putLook } from "./HatShop";
 import { mix, woltColor, woltFace } from "./Message";
 import type { Msg, State } from "./room";
 import { personAvatar, verbs } from "./sprites";
-import { worn } from "./hats";
+import { NO_HAT, woltHat, worn } from "./hats";
 import { mood, type Who } from "./WoltStrip";
 import { ago, threadTitle, ThreadHat } from "./Threads";
 
@@ -78,7 +78,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   const meP = state.members.people.find((x) => x.email === state.me), guest = !!meP?.guest;
   const mayWolt = !!w && !guest && (state.me === state.host || w.owner === state.me);
   const mayHat = w ? mayWolt : p!.email === state.me && !guest;
-  const hatNow = w ? state.looks?.[w.wolt]?.hat || "" : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
+  const hatNow = w ? woltHat(w.wolt, state.looks) || NO_HAT : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
   const act = async (f: () => Promise<string | null>) => { setBusy(true); setAsking(false); setNote((await f()) || ""); setBusy(false); };
   const chip = "flex items-center gap-1.5 h-9 px-3 rounded-full border font-mono text-[12.5px] font-semibold cursor-pointer disabled:opacity-50";
   const sec = "mt-4 mb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
@@ -126,7 +126,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
         </div>}
         {w && onSession && <Sessions wolt={w.wolt} pick={(s) => onSession(w.wolt, s)} />}
         {w?.paused && <p className="mt-2 text-[12.5px] text-dim">Paused: it hears nothing in this room, a tag included, and can't post.</p>}
-        {hats && <div className="-mx-4 mt-2"><HatGrid hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
+        {hats && <div className="-mx-4 mt-2"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
         {note && <p className="mt-1 text-xs text-acc">{note}</p>}
         {working.length > 0 && <>
           <div className={sec}>Working on it now</div>

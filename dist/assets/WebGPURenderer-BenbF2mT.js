@@ -1,1 +1,0 @@
-export{t as WebGPURenderer}from"./world-CKgSvt26.js";
