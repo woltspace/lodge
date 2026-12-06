@@ -169,21 +169,30 @@ function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
 // because an answer typed under it goes to the chat's session, not to the one that wrote this
 // The choices a wolt offers under its words (asks.js): rows inside its bubble, in its own colour, the first one (its pick) filled in.
 // A tap says those words for you in that chat. Once you have answered, by a tap or in your own words, they are spent.
-function Asks({ m, ctx, options, notes, color }: { m: Msg; ctx: Ctx; options: string[]; notes: string[]; color: string }) {
+function Asks({ m, ctx, options, notes, form, color }: { m: Msg; ctx: Ctx; options: string[]; notes: string[]; form: boolean; color: string }) {
   const thread = m.thread || m.id;
   const later = ctx.all.filter((x) => x.kind === "human" && x.email === ctx.me && x.thread === thread && (x.pending || x.n > m.n)).map((x) => x.text || "");
-  const { open, picked } = askState(options, later), live = open && !!ctx.sayIn;
+  const { open, picked, ticked } = askState(options, later, form), live = open && !!ctx.sayIn;
+  const [sel, setSel] = useState<string[]>([]);
+  const chosen = options.filter((o) => sel.includes(o));  // said in the order the wolt listed them
   return <div className="mt-2 mb-1 flex flex-col gap-1.5" role="group" aria-label="Choices">
-    {options.map((o, i) => { const on = picked === o, first = i === 0 && live;
-      return <button key={o} type="button" data-tap disabled={!live} onClick={(e) => { e.stopPropagation(); ctx.sayIn?.(thread, o); }}
-        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-[11px] border-[1.5px] font-mono font-semibold text-[14px] text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
+    {options.map((o, i) => { const on = form ? (live ? sel.includes(o) : ticked.includes(o)) : picked === o, first = !form && i === 0 && live;
+      return <button key={o} type="button" data-tap disabled={!live} role={form ? "checkbox" : undefined} aria-checked={form ? on : undefined}
+        onClick={(e) => { e.stopPropagation(); if (form) setSel((s) => s.includes(o) ? s.filter((x) => x !== o) : [...s, o]); else ctx.sayIn?.(thread, o); }}
+        className={`w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 rounded-[11px] border-[1.5px] font-mono font-semibold text-[14px] text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
         style={first ? { background: color, borderColor: color, color: "#fff" }
-          : live ? { background: "#ffffffb8", borderColor: mix(color, "#ffffff", 0.55), color }
+          : live ? { background: "#ffffffb8", borderColor: on ? color : mix(color, "#ffffff", 0.55), color }
           : on ? { background: "#ffffffb8", borderColor: color, color: "#1d1611" }
           : { background: "transparent", borderColor: "#18100a18", color: "#8a7b6a" }}>
-        <span className="min-w-0 break-words">{on ? "✓ " : ""}{o}
+        {form && <span aria-hidden className="flex-none w-[20px] h-[20px] rounded-[6px] border-[1.5px] grid place-items-center text-[13px] leading-none"
+          style={on ? { background: live ? color : "#1d1611", borderColor: live ? color : "#1d1611", color: "#fff" } : { borderColor: live ? color : "#18100a30" }}>{on ? "✓" : ""}</span>}
+        <span className="min-w-0 break-words">{!form && on ? "✓ " : ""}{o}
           {notes[i] && <span className="block mt-0.5 font-sans font-normal text-[12.5px] leading-snug" style={{ opacity: first ? 0.9 : 0.75, color: first ? "#fff" : live || on ? "#1d1611" : undefined }}>{notes[i]}</span>}</span>
       </button>; })}
+    {form && live && <button type="button" data-tap disabled={!chosen.length} onClick={(e) => { e.stopPropagation(); ctx.sayIn?.(thread, chosen.join(", ")); }}
+      className="w-full min-h-[44px] px-3 py-2 rounded-[11px] border-[1.5px] font-mono font-semibold text-[14px] cursor-pointer active:scale-[.99] transition-transform disabled:cursor-default"
+      style={chosen.length ? { background: color, borderColor: color, color: "#fff" } : { background: "transparent", borderColor: "#18100a18", color: "#8a7b6a" }}>
+      {chosen.length ? `Send ${chosen.length} picked` : "Tick what you want, then send"}</button>}
   </div>;
 }
 
@@ -199,7 +208,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
   if (m.kind === "activity" && m.activity) return <Activity m={m} ctx={ctx} />;
   if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} ctx={ctx} />;
   const human = m.kind === "human", mine = human && m.email === ctx.me;
-  const ask = human || m.audio ? { text: m.text || "", options: [] as string[], notes: [] as string[] } : splitAsk(m.text);  // a wolt's last line may offer choices
+  const ask = human || m.audio ? { text: m.text || "", options: [] as string[], notes: [] as string[], form: false } : splitAsk(m.text);  // a wolt's last line may offer choices
   // a lodge phone: which session of the wolt wrote this, small, beside the time (its full name on hover or in Info)
   const wrote = !human ? m.meta?.from || m.meta?.session || "" : "", wroteShort = m.wolt ? wrote.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : wrote;
   const owner = human ? m.email : m.owner, who = ctx.person(owner);
@@ -227,7 +236,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
           {m.files?.length ? relayRoom ? <div className="font-mono text-xs opacity-80 mb-1">[{m.files.length === 1 ? "a file" : m.files.length + " files"}, not shown in this room yet]</div> : <Files m={m} ctx={ctx} /> : null}
           {m.pending && m.files?.length && !m.audio ? <div className="h-5 leading-5 mb-1 text-xs text-dim flex items-center gap-1.5 animate-[pulse-soft_1.4s_ease-in-out_infinite]"><i className="w-[11px] h-[11px] border-2 border-line border-t-acc rounded-full animate-spin" />{m.progress || "sending"}</div> : null}
           {m.audio ? <div className="min-w-[260px]"><Voice m={m} ctx={ctx} /></div> : ask.text ? <div className="text-[14.5px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
-          {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} color={woltColor(m.wolt, ctx.wolts)} />}
+          {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} form={ask.form} color={woltColor(m.wolt, ctx.wolts)} />}
           {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
           {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />
@@ -259,7 +268,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
         {!mine && firstOfRun && <div className="font-mono text-[11px] text-dim lowercase mb-0.5" style={!human ? { color: woltColor(m.wolt, ctx.wolts) } : undefined}>[{name}]{human && who.guest && <span title="Came in with the invite link: this name wasn't checked" className="ml-1 px-1 rounded border border-line normal-case">guest</span>}</div>}
         {m.files?.length ? relayRoom ? <div className="font-mono text-xs text-dim mb-1">[{m.files.length === 1 ? "a file" : m.files.length + " files"}, not shown in this room yet]</div> : <Files m={m} ctx={ctx} /> : null}
         {m.audio ? <Voice m={m} ctx={ctx} /> : ask.text ? <div className="text-[15px] leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
-        {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} color={woltColor(m.wolt, ctx.wolts)} />}
+        {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} form={ask.form} color={woltColor(m.wolt, ctx.wolts)} />}
         {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
         {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />

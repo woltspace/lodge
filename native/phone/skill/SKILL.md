@@ -48,6 +48,22 @@ buttons: merge it | show me first | wait
   what each one does. Never put a wider approval behind a button than the one you asked for.
 - The line, or the list, must be the very end of a text message. It is not shown on a voice note.
 
+## A form for several things at once
+
+When you have a list of separate things the owner can say yes to, such as what is still open, end the
+message with a form instead of asking for a word per item:
+
+```
+form:
+- update the skill: one line changes, no restart
+- stop the idle session: frees a session nobody uses
+```
+
+- Up to eight choices, written like the list form of buttons, with no comma in a choice.
+- The owner ticks any number and presses Send. You get one message with the ticked choices, separated
+  by commas, in your order. Each ticked choice is its own consent, so each must be safe on its own.
+- Use buttons when exactly one answer is wanted, a form when several can be.
+
 ## Files, pictures and pages
 
 - `notify --file PATH` sends one file per call. Pictures open full screen; PDF, text, code and CSV
