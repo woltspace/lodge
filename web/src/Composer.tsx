@@ -2,6 +2,7 @@
 // they wait above the box until you send, like iMessage.
 // Typing @ suggests the room's wolts; typing / at the start offers a few ready-made asks.
 import { woltFace } from "./Message";
+import { GentleButton } from "./GentleButton";
 import { useEffect, useRef, useState } from "react";
 import { File as FileIcon, Mic, Paperclip, Pause, SendHorizontal, X, Zap } from "lucide-react";
 import { relayRoom } from "./relay";
@@ -131,9 +132,9 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
       {/* the buttons stay at the bottom of the box as it grows, where the thumb is */}
       <div className="flex items-end gap-2">
         {/* a lodge phone: the tray is the button that asks to be tapped (a filled one, like Telegram's Menu); the paperclip sits beside it as a round chip */}
-        {onTray && <button type="button" aria-label="Tray" onClick={() => { box.current?.blur(); onTray(); }}
-          className="flex-none w-[42px] h-[42px] mb-0.5 rounded-full bg-acc grid place-items-center border-0 cursor-pointer shadow-[0_2px_6px_#c4531e55,inset_0_1px_0_#ffffff40] active:scale-90 transition-transform">
-          <Zap size={21} className="text-white" fill="currentColor" /></button>}
+        {onTray && <GentleButton type="button" aria-label="Tray" onClick={() => { box.current?.blur(); onTray(); }}
+          className="flex-none w-[42px] h-[42px] mb-0.5 rounded-full bg-acc grid place-items-center border-0 cursor-pointer shadow-[0_2px_6px_#c4531e55,inset_0_1px_0_#ffffff40]">
+          <Zap size={21} className="text-white" fill="currentColor" /></GentleButton>}
         <button type="button" aria-label={soon ? "Close" : "Attach"} onClick={() => relayRoom ? comingSoon() : pick.current?.click()}
           className={onTray ? "flex-none w-[42px] h-[42px] mb-0.5 rounded-full bg-paper border border-line grid place-items-center cursor-pointer active:scale-90 transition-transform" : "flex-none w-9 h-[46px] grid place-items-center border-0 bg-transparent cursor-pointer"}>
           {soon ? <X size={onTray ? 20 : 23} className="text-acc" /> : <Paperclip size={onTray ? 20 : 23} className={onTray ? "text-ink" : "text-acc"} />}
@@ -158,7 +159,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
         {text.trim() || files.length || relayRoom
           // pressing send doesn't take focus from the box: otherwise the keyboard starts closing, the button moves away
           // under the finger, and the tap only closes the keyboard
-          ? <button type="button" aria-label="Send" className={round} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={send}><SendHorizontal size={22} className="text-white" /></button>
+          ? <GentleButton type="button" aria-label="Send" className={round} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={send}><SendHorizontal size={22} className="text-white" /></GentleButton>
           : <button type="button" aria-label="Talk" className={round} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
               onClick={() => { box.current?.blur(); onMic(); }}><Mic size={24} className="text-white" /></button>}
       </div>

@@ -2,6 +2,7 @@
 // The same panes as on a phone (chats, a chat, a board or page), only more of them side by side.
 import { ChevronLeft, ExternalLink, RotateCw, Home as HomeIcon, Hammer, Menu as MenuIcon, List, MessageCircle, PanelLeftClose, PanelRightClose, PanelRightOpen, PawPrint, Search, SquarePen, X } from "lucide-react";
 import { woltColor, woltFace, type Ctx } from "./Message";
+import { GentleButton } from "./GentleButton";
 import { mood } from "./WoltStrip";
 import { threadTitle } from "./Threads";
 import type { ReactNode } from "react";
@@ -27,7 +28,7 @@ export function Rail({ at, waiting, onHome, onMessages, onWolts, onApps, onMenu 
       <MessageCircle size={20} />{waiting > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-acc text-white font-mono font-semibold text-[10px] leading-4 text-center">{waiting}</span>}</button>
     <button type="button" aria-label="Wolts" title="Your wolts" aria-current={here(at === "wolts")} onClick={onWolts} className={b(at === "wolts")}><PawPrint size={20} /></button>
     <button type="button" aria-label="Apps" title="Apps" onClick={onApps} className={b(false)}><Hammer size={19} /></button>
-    <button type="button" aria-label="Menu" title="Menu and settings" onClick={onMenu} className={`${b(false)} mt-auto`}><MenuIcon size={20} /></button>
+    <GentleButton type="button" aria-label="Menu" title="Menu and settings" onClick={onMenu} className={`${b(false)} mt-auto`}><MenuIcon size={20} /></GentleButton>
   </nav>;
 }
 

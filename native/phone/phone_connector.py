@@ -41,6 +41,7 @@ import sqlite3
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -203,7 +204,8 @@ def wolts() -> list[dict]:
     except (OSError, ValueError):
         listed = []
     me = (owners() or [""])[0]
-    return [{"wolt": w["name"], "owner": me, "creature": w.get("base_type") or w.get("type") or "raccoon"}
+    return [{"wolt": w["name"], "owner": me, "creature": w.get("base_type") or w.get("type") or "raccoon",
+             **({"look": w["look"]} if isinstance(w.get("look"), dict) else {})}
             for w in listed if isinstance(w, dict) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,28}", str(w.get("name", "")))]
 
 
@@ -569,6 +571,32 @@ def wolt_sessions(wolt):
     return sorted(out, key=lambda s: -s["at"])
 
 
+def set_look(wolt, look):
+    """A lodge phone: its owner puts a hat on one of their wolts (or takes it off). The lodge keeps it in the wolt's own
+    wolt.json and checks the id; this only hands the hat over. A lodge too old to know looks says no, and the page just
+    shows no hats."""
+    if not isinstance(wolt, str) or wolt not in {w["wolt"] for w in wolts()}:
+        return 404, {"error": "no such wolt"}
+    hat = (look or {}).get("hat") if isinstance(look, dict) else None
+    if hat is not None and not isinstance(hat, str):
+        return 400, {"error": "a hat is a name like 'beret'"}
+    body = json.dumps({"look": {"hat": hat or ""}}).encode()
+    try:
+        req = urllib.request.Request(f"{LODGE_API}/wolts/{urllib.parse.quote(wolt, safe='')}/settings", data=body, method="PATCH",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            said = json.load(e).get("error")
+        except Exception:
+            said = None
+        return 400, {"error": said or "the lodge would not take that hat"}
+    except Exception:
+        return 502, {"error": "the lodge isn't answering"}
+    return 200, {"ok": True}
+
+
 def stop_session(wolt, name):
     """A lodge phone: its owner stops one of a wolt's live sessions. Only a session the lodge lists as that wolt's own and
     running; a stopped session keeps its work and can be resumed."""
@@ -825,10 +853,14 @@ def state(n: int, rx: int = 0) -> dict:
         marks = {pid:{"v":v,"n":n} for pid,v,n in conn.execute(
             "select p.id,p.v,coalesce(max(c.n),0) from pages p left join page_changes c on c.page=p.id group by p.id")}
         reactions = reaction_state(conn, changed | {m["id"] for m in messages})
+    listed = wolts()
     return {
         **({"lodge_url": origin} if (origin := lodge_origin()) else {}),
         "version": page_version(), "title": "lodge", "me": me, "host": me, "lodge": True,
-        "members": {"people": [{"email": me, "name": me.split("@")[0], "color": "#b85c38"}], "wolts": wolts()},
+        "members": {"people": [{"email": me, "name": me.split("@")[0], "color": "#b85c38"}],
+                    "wolts": [{k: v for k, v in w.items() if k != "look"} for w in listed]},
+        # each wolt's look (its hat), kept by the lodge in the wolt's own wolt.json; the page draws what it knows
+        "looks": {w["wolt"]: {"hat": w["look"]["hat"]} for w in listed if isinstance(w.get("look", {}).get("hat"), str)},
         "working": dict.fromkeys(working, True), "working_in": working, "seen": {}, "tabs": [], "who_default": "out", "main": None, "pages": marks, "names": {},
         "groups": {c["thread"]: {k: c[k] for k in ("thread", "gid", "lead", "members", "closed")}
                    for c in all_chats if c.get("members")}, "reactions": reactions, "rx": latest, "terminals": {}, "status": wolt_statuses(),
@@ -1747,6 +1779,9 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(code, response)
         if url.path == "/api/sessions/stop" and isinstance(data, dict):
             code, response = stop_session(str(data.get("wolt") or ""), data.get("name"))
+            return self.answer(code, response)
+        if url.path == "/api/look" and isinstance(data, dict):
+            code, response = set_look(data.get("wolt"), data.get("look"))
             return self.answer(code, response)
         if url.path == "/api/react" and isinstance(data, dict):
             code, response = react(data.get("id"), data.get("emoji"))

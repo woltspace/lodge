@@ -1,7 +1,10 @@
 // One bubble: who said it, the words (with @tags), a voice note with its words, a file or picture, a card.
 import { splitAsk, askState } from "./asks.js";
 import { relayRoom } from "./relay";
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { animate } from "motion/react";
+import { takeSentMotion } from "./sentMotion";
+import { phoneMotion } from "./motionStyle";
 import { ArrowLeftRight, ChevronDown, CircleOff, Info, Mail, MessagesSquare, PawPrint, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { Card } from "./Card";
 import { PageInline } from "./Page";
@@ -196,6 +199,13 @@ function OtherSession({ m, ctx }: { m: Msg; ctx?: Ctx }) {
 }
 
 export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx: Ctx; firstOfRun: boolean; footer?: ReactNode; wallpaper?: CSSProperties }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!takeSentMotion(m.cid || m.id)) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const bubble = row.current?.querySelector<HTMLElement>("[data-bubble]");
+    if (bubble) animate(bubble, { opacity: [phoneMotion.bubbleStartOpacity, 1], y: [phoneMotion.bubbleRise, 0], scale: [phoneMotion.bubbleStartScale, 1] }, { duration: phoneMotion.bubbleDuration, ease: "easeOut" });
+  }, [m.cid, m.id]);
   if (m.kind === "activity" && m.activity) return <Activity m={m} ctx={ctx} />;
   if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} ctx={ctx} />;
   const human = m.kind === "human", mine = human && m.email === ctx.me;
@@ -213,7 +223,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
   if (ctx.rows) {
     const voice = human ? who.color : woltColor(m.wolt, ctx.wolts);  // each sender their own light colour, as on the phone
     return (
-      <div className={`flex items-end gap-2 px-3 md:px-5 ${firstOfRun ? "mt-3" : "mt-[3px]"} ${mine ? "justify-end" : ""}`} id={m.cid || m.id}>
+      <div ref={row} className={`flex items-end gap-2 px-3 md:px-5 ${firstOfRun ? "mt-3" : "mt-[3px]"} ${mine ? "justify-end" : ""}`} id={m.cid || m.id}>
         {!mine && (firstOfRun ? <button type="button" data-tap onClick={(e) => { e.stopPropagation(); ctx.openWho?.(human ? "p:" + m.email : "w:" + m.wolt); }} aria-label={`${human ? who.name : m.wolt}'s card`}
           className="flex-none self-start p-0 border-0 bg-transparent cursor-pointer hover:-translate-y-0.5 transition-transform"><img src={avatar} alt="" className="pixel w-9 h-9" /></button> : <span className="flex-none w-9" />)}
         <div className={`min-w-0 ${m.page ? "w-[94%] md:w-[min(68%,640px)] items-stretch" : `max-w-[82%] md:max-w-[min(68%,720px)] ${mine ? "items-end" : "items-start"}`} flex flex-col`}><Reactable m={m} ctx={ctx} mine={mine}>
@@ -248,7 +258,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
     );
   }
   return (
-    <div className={`flex items-end gap-1.5 px-2.5 ${firstOfRun ? "mt-2.5" : "mt-1"} ${mine ? "flex-row-reverse" : ""}`} id={m.cid || m.id}>
+    <div ref={row} className={`flex items-end gap-1.5 px-2.5 ${firstOfRun ? "mt-2.5" : "mt-1"} ${mine ? "flex-row-reverse" : ""}`} id={m.cid || m.id}>
       <button type="button" data-tap disabled={!firstOfRun} onClick={(e) => { e.stopPropagation(); ctx.openWho?.(human ? "p:" + m.email : "w:" + m.wolt); }} aria-label={`${human ? who.name : m.wolt}'s card`}
         className={`flex-none p-0 border-0 bg-transparent cursor-pointer ${firstOfRun ? "" : "invisible"}`}><img src={avatar} alt="" className="pixel w-7 h-7 rounded-full" /></button>
       {/* a message with a thread sits in a frame of the thread's wallpaper; the message itself stays on its own solid color */}

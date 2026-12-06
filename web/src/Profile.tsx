@@ -7,7 +7,7 @@ import { HatGrid, putFace, putLook } from "./HatShop";
 import { mix, woltColor, woltFace } from "./Message";
 import type { Msg, State } from "./room";
 import { personAvatar, verbs } from "./sprites";
-import { worn } from "./hats";
+import { NO_HAT, woltHat, worn } from "./hats";
 import { mood, type Who } from "./WoltStrip";
 import { ago, threadTitle, ThreadHat } from "./Threads";
 
@@ -20,6 +20,9 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   const isWolt = who.startsWith("w:"), key = who.slice(2);
   const w = isWolt ? state.members.wolts.find((x) => x.wolt === key) : undefined;
   const p = !isWolt ? state.members.people.find((x) => x.email === key) : undefined;
+  // a lodge phone: pausing, crowning and removing are not wired to the lodge yet, so they stay off, and the hat
+  // lives in its own row at the bottom rather than behind the face
+  const lodge = !!onSession;
   const [hats, setHats] = useState(false), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState("");
   // a sheet with two heights: half the screen when it opens, nearly all of it for more. It follows your finger:
   // up grows it to tall, down from tall brings it back to half, down from half slides it away. What's inside scrolls.
@@ -78,7 +81,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   const meP = state.members.people.find((x) => x.email === state.me), guest = !!meP?.guest;
   const mayWolt = !!w && !guest && (state.me === state.host || w.owner === state.me);
   const mayHat = w ? mayWolt : p!.email === state.me && !guest;
-  const hatNow = w ? state.looks?.[w.wolt]?.hat || "" : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
+  const hatNow = w ? woltHat(w.wolt, state.looks) || NO_HAT : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
   const act = async (f: () => Promise<string | null>) => { setBusy(true); setAsking(false); setNote((await f()) || ""); setBusy(false); };
   const chip = "flex items-center gap-1.5 h-9 px-3 rounded-full border font-mono text-[12.5px] font-semibold cursor-pointer disabled:opacity-50";
   const sec = "mt-4 mb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
@@ -93,10 +96,10 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
         {wide ? <div className="h-2" /> : <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-2" />}
         <div className="flex items-center gap-3">
           {/* tap the face for hats, when the hat is yours to change */}
-          <button type="button" disabled={!mayHat} onClick={() => setHats(!hats)} aria-expanded={mayHat ? hats : undefined} aria-label={mayHat ? `${name}'s hat` : undefined}
-            className={`relative flex-none p-0 border-0 bg-transparent ${mayHat ? "cursor-pointer active:scale-95 transition-transform" : "cursor-default"} ${m?.busy ? "" : "idle-bob"}`}>
+          <button type="button" disabled={!mayHat || lodge} onClick={() => setHats(!hats)} aria-expanded={mayHat ? hats : undefined} aria-label={mayHat ? `${name}'s hat` : undefined}
+            className={`relative flex-none p-0 border-0 bg-transparent ${mayHat && !lodge ? "cursor-pointer active:scale-95 transition-transform" : "cursor-default"} ${m?.busy ? "" : "idle-bob"}`}>
             <img src={face} alt="" className={`pixel block w-[72px] h-[72px] ${m?.busy ? "gnaw-img" : ""}`} />
-            {mayHat && <span className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 grid place-items-center rounded-full border-2 border-paper ${hats ? "bg-acc text-white" : "bg-white text-acc"} shadow`}><Shirt size={12} /></span>}
+            {mayHat && !lodge && <span className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 grid place-items-center rounded-full border-2 border-paper ${hats ? "bg-acc text-white" : "bg-white text-acc"} shadow`}><Shirt size={12} /></span>}
           </button>
           <div className="min-w-0 flex-1">
             <div className="font-mono font-bold text-lg truncate" style={{ color }}>{name}{w && state.main === w.wolt && <span className="ml-1 text-acc text-base" title="main agent">★</span>}</div>
@@ -114,7 +117,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
         </div>
       </div>
       <div ref={body} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        {mayWolt && <div className="flex flex-wrap gap-2 pt-1">
+        {mayWolt && !lodge && <div className="flex flex-wrap gap-2 pt-1">
           {mayWolt && <button type="button" disabled={busy} onClick={() => act(() => setWolt(w!.wolt, w!.paused ? "on" : "paused"))}
             className={`${chip} border-line bg-white ${w!.paused ? "text-acc" : "text-ink"}`}>{w!.paused ? <><Play size={15} />Bring back</> : <><Pause size={15} />Pause</>}</button>}
           {mayWolt && state.me === state.host && state.main !== undefined && <button type="button" disabled={busy} onClick={() => act(() => crown(state.main === w!.wolt ? null : w!.wolt))}
@@ -126,7 +129,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
         </div>}
         {w && onSession && <Sessions wolt={w.wolt} pick={(s) => onSession(w.wolt, s)} />}
         {w?.paused && <p className="mt-2 text-[12.5px] text-dim">Paused: it hears nothing in this room, a tag included, and can't post.</p>}
-        {hats && <div className="-mx-4 mt-2"><HatGrid hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
+        {hats && !lodge && <div className="-mx-4 mt-2"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
         {note && <p className="mt-1 text-xs text-acc">{note}</p>}
         {working.length > 0 && <>
           <div className={sec}>Working on it now</div>
@@ -164,6 +167,10 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           </span>
           <span className="flex-none font-mono text-[10.5px] text-dim">{ago(x.at)}</span>
         </button>)}
+        {lodge && mayHat && <>
+          <div className={sec}>Hat</div>
+          <div className="-mx-4"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>
+        </>}
       </div>
     </div>
   </div>;
