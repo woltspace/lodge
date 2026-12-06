@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ChevronDown, Pause, Play, X } from "lucide-react";
 import { say, type Person, type Wolt } from "./room";
 import { woltAvatar } from "./sprites";
-import { worn } from "./hats";
+import { NO_HAT, woltHat, worn } from "./hats";
 import { HatGrid, putLook } from "./HatShop";
 
 export const setWolt = (wolt: string, state: "on" | "paused" | "removed") =>
@@ -54,7 +54,7 @@ export function Agents({ wolts, people, me, host, sec, main, looks = {} }: { wol
             <button type="button" aria-label={`Remove ${w.wolt}`} onClick={() => setAsking(w.wolt)} className={`${plain} px-2 text-dim`}><X size={14} /></button>
           </>)}
       </div>
-      {may(w) && dressing === w.wolt && <HatGrid hat={looks[w.wolt]?.hat || ""} put={(hat) => putLook(w.wolt, looks[w.wolt], hat)} />}
+      {may(w) && dressing === w.wolt && <HatGrid off={NO_HAT} hat={woltHat(w.wolt, looks) || NO_HAT} put={(hat) => putLook(w.wolt, looks[w.wolt], hat)} />}
       </div>;
     })}
     {me === host && main !== undefined && <label className="relative flex items-center gap-2.5 px-4 py-2 cursor-pointer">
