@@ -8,7 +8,7 @@ import type { Msg, State } from "./room";
 import { rootFresh } from "./Threads";
 
 export type Block = { type: "strip" | "search" | "waiting" | "working" | "grid" | "chats"; title?: string; wolts?: string[]; limit?: number };
-// tag: the session's short name, set only when you have several chats with this wolt
+// tag: the short name of the session a chat with one wolt talks to, once the lodge has said which
 export type Chat = { id: string; root: Msg; last: Msg; wolt: string; fresh: boolean; tag?: string; group?: string[]; unread?: number };  // unread: how many new messages (not yours)
 
 const ago = (t: number) => {
@@ -41,10 +41,6 @@ export function chatsByWolt(roots: Msg[], replies: Map<string, Msg[]>, state: St
     const fresh = n > 0 || rootFresh(r, seen, state.me);
     out.push({ id: r.id, root: r, last, wolt, fresh, unread: n, tag: (list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "").replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") });
   }
-  // several chats with one wolt: each says which session it talks to, so you can tell them apart. One chat: no tag.
-  const many = new Map<string, number>();
-  for (const c of out) if (!c.group) many.set(c.wolt, (many.get(c.wolt) || 0) + 1);
-  for (const c of out) if (c.group || (many.get(c.wolt) || 0) < 2) c.tag = "";
   return out.sort((a, b) => b.last.at - a.last.at);
 }
 
