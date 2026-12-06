@@ -8,7 +8,7 @@ import type { Msg, State } from "./room";
 import { rootFresh } from "./Threads";
 
 export type Block = { type: "strip" | "search" | "waiting" | "working" | "grid" | "chats"; title?: string; wolts?: string[]; limit?: number };
-export type Chat = { id: string; root: Msg; last: Msg; wolt: string; fresh: boolean; group?: string[] };
+export type Chat = { id: string; root: Msg; last: Msg; wolt: string; fresh: boolean; group?: string[]; unread?: number };  // unread: how many new messages (not yours)
 
 const ago = (t: number) => {
   const s = Date.now() / 1000 - t;
@@ -25,7 +25,8 @@ export function chatsByWolt(roots: Msg[], replies: Map<string, Msg[]>, state: St
     if (g) {  // a lodge phone group: you + several wolts; never any one wolt's chat
       const list2 = [r, ...(replies.get(r.id) || [])], last2 = list2.at(-1)!;
       const mine2 = (m: Msg) => m.kind === "human" && m.email === state.me;
-      out.push({ id: r.id, root: r, last: last2, wolt: "", group: g.members, fresh: list2.some((m) => m.n > (seen[r.id] || 0) && !mine2(m)) || rootFresh(r, seen, state.me) });
+      const n2 = list2.filter((m) => m.n > (seen[r.id] || 0) && !mine2(m)).length;
+      out.push({ id: r.id, root: r, last: last2, wolt: "", group: g.members, fresh: n2 > 0 || rootFresh(r, seen, state.me), unread: n2 });
       continue;
     }
     let wolt = r.kind === "wolt" ? r.wolt || "" : "";
@@ -35,8 +36,9 @@ export function chatsByWolt(roots: Msg[], replies: Map<string, Msg[]>, state: St
     }
     if (!wolt) continue;
     const mine = (m: Msg) => m.kind === "human" && m.email === state.me;
-    const fresh = list.some((m) => m.n > (seen[r.id] || 0) && !mine(m)) || rootFresh(r, seen, state.me);
-    out.push({ id: r.id, root: r, last, wolt, fresh });
+    const n = list.filter((m) => m.n > (seen[r.id] || 0) && !mine(m)).length;
+    const fresh = n > 0 || rootFresh(r, seen, state.me);
+    out.push({ id: r.id, root: r, last, wolt, fresh, unread: n });
   }
   return out.sort((a, b) => b.last.at - a.last.at);
 }

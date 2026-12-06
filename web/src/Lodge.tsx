@@ -32,12 +32,12 @@ export function Rail({ at, waiting, onHome, onMessages, onWolts, onApps, onMenu 
 
 const ago = (t: number) => { const d = Date.now() / 1000 - t;
   return d < 60 ? "now" : d < 3600 ? `${Math.floor(d / 60)}m` : d < 86400 ? `${Math.floor(d / 3600)}h` : new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short" }); };
-const waits = (c: Chat) => c.fresh && c.last.kind === "wolt";
+export const waits = (c: Chat) => c.fresh && c.last.kind === "wolt";
 // a chat's title, the one over its conversation: the name it was given, or else how it began
-const titled = (c: Chat) => threadTitle(c.root);
+export const titled = (c: Chat) => threadTitle(c.root);
 const who = (c: Chat) => c.group ? c.group.join(", ") : c.wolt;
 // who is in a group, each name in that wolt's own colour, and "+N" for the ones that don't fit
-function Members({ names, ctx, most = 2, plain }: { names: string[]; ctx: Ctx; most?: number; plain?: boolean }) {
+export function Members({ names, ctx, most = 2, plain }: { names: string[]; ctx: Ctx; most?: number; plain?: boolean }) {
   return <>{names.slice(0, most).map((w, i) => <span key={w}>{i > 0 && <span className="text-dim font-normal">, </span>}<span style={plain ? undefined : { color: woltColor(w, ctx.wolts) }}>{w}</span></span>)}
     {names.length > most && <span className="text-dim font-normal"> +{names.length - most}</span>}</>;
 }
@@ -47,7 +47,8 @@ export const deskOrder = (chats: Chat[]) => [...chats.filter(waits), ...chats.fi
 
 // Messages on a wide screen: search and New chat on top, then one list of chats. Hold Alt to see each chat's number.
 // With a chat open the list can be collapsed (its button); Messages on the rail, or ⌘K, brings it back beside the chat.
-export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew, onWolt }: { state: State; ctx: Ctx; chats: Chat[]; current: string; onCollapse?: () => void; onOpen: (id: string) => void; onNew: () => void; onWolt: (wolt: string) => void }) {
+export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew, onWolt, noSearch, fill }: { state: State; ctx: Ctx; chats: Chat[]; current: string; onCollapse?: () => void; onOpen: (id: string) => void; onNew: () => void; onWolt: (wolt: string) => void;
+  noSearch?: boolean; fill?: boolean }) {  // fill: as wide as what holds it (the dock's split sets the width). noSearch: the dock has a menu for finding things (⌘K), so the list is only the list
   const [q, setQ] = useState(""), [alt, setAlt] = useState(false);
   useEffect(() => {
     const key = (e: KeyboardEvent) => setAlt(e.altKey), off = () => setAlt(false);
@@ -58,15 +59,15 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
   const name = (c: Chat) => c.group ? c.group.join(", ") : c.wolt;
   const shown = find ? list.filter((c) => name(c).toLowerCase().includes(find) || titled(c).toLowerCase().includes(find) || preview(c.last).toLowerCase().includes(find)) : list;
   const strangers = find ? state.members.wolts.filter((w) => !w.paused && w.wolt.toLowerCase().includes(find) && !chats.some((c) => c.wolt === w.wolt)) : [];
-  return <aside aria-label="Messages" className="flex-none w-[320px] h-full flex flex-col border-r border-line bg-paper">
+  return <aside aria-label="Messages" className={`${fill ? "flex-1 min-w-0" : "flex-none w-[320px]"} h-full flex flex-col border-r border-line bg-paper`}>
     <div className="flex-none px-3 pt-2.5 pb-2.5 border-b border-line">
-      <div className="flex items-center gap-1.5 mb-2">
+      <div className={`flex items-center gap-1.5 ${noSearch ? "" : "mb-2"}`}>
         <h2 className="flex-1 m-0 pl-0.5 font-mono font-semibold text-[15px] text-ink">Messages</h2>
       <button type="button" aria-label="New chat" title="New chat" onClick={onNew} className="flex-none w-8 h-8 grid place-items-center rounded-[10px] border border-line bg-panel text-ink cursor-pointer hover:border-acc hover:text-acc transition-colors"><SquarePen size={17} /></button>
       {onCollapse && <button type="button" aria-label="Collapse the list" title="Collapse the list" onClick={onCollapse}
         className="flex-none w-8 h-8 grid place-items-center rounded-[10px] border border-line bg-panel text-dim cursor-pointer hover:border-acc hover:text-acc transition-colors"><PanelLeftClose size={17} /></button>}
       </div>
-      <div className="flex">
+      {!noSearch && <div className="flex">
       <label className="flex-1 min-w-0 flex items-center gap-2 h-9 px-2.5 rounded-[10px] bg-panel border border-line focus-within:border-acc">
         <Search size={15} className="text-dim flex-none" />
         <input data-chat-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search"
@@ -75,7 +76,7 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
         {q ? <button type="button" aria-label="Clear" onClick={() => setQ("")} className="border-0 bg-transparent p-0 text-dim cursor-pointer"><X size={15} /></button>
           : <kbd className="flex-none font-mono text-[10px] text-dim border border-line rounded px-1">⌘K</kbd>}
       </label>
-      </div>
+      </div>}
     </div>
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
       {shown.map((c) => { const n = list.indexOf(c) + 1, busy = !c.group && !!state.working?.[c.wolt], wait = waits(c);
@@ -144,8 +145,13 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
           <img src={woltFace(wolt)} alt="" className="pixel w-5 h-5" />Site</button>
       : <img src={woltFace(wolt)} alt="" className="pixel flex-none w-5 h-5 mx-1" />)}
     <div className="min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-      {items.filter((t) => t.key !== "site").map((t) => <button key={t.key} type="button" role="tab" aria-selected={t.key === at} title={t.label} onClick={() => onPick(t.key)}
-        className={`flex-none max-w-[170px] truncate h-7 px-2.5 rounded-md border-0 font-mono text-[12px] cursor-pointer transition-colors ${t.key === at ? "bg-paper text-ink font-semibold shadow-[0_1px_2px_#18100a1f]" : "bg-transparent text-[#5c4d3c] hover:bg-[#f5f1e866]"}`}>{t.label}</button>)}
+      {/* a page's tab closes with its own ×, like any tab (the wolt's board is not yours to close) */}
+      {items.filter((t) => t.key !== "site").map((t) => <span key={t.key} className={`group flex-none max-w-[190px] inline-flex items-center h-7 rounded-md transition-colors ${t.key === at ? "bg-paper shadow-[0_1px_2px_#18100a1f]" : "hover:bg-[#f5f1e866]"}`}>
+        <button type="button" role="tab" aria-selected={t.key === at} title={t.label} onClick={() => onPick(t.key)}
+          className={`min-w-0 truncate h-7 pl-2.5 ${t.key.startsWith("p:") ? "pr-1" : "pr-2.5"} border-0 bg-transparent font-mono text-[12px] cursor-pointer ${t.key === at ? "text-ink font-semibold" : "text-[#5c4d3c]"}`}>{t.label}</button>
+        {t.key.startsWith("p:") && <button type="button" aria-label={`Close ${t.label}`} title="Close" onClick={() => onDrop(t.key)}
+          className={`flex-none w-5 h-5 mr-1 grid place-items-center rounded border-0 bg-transparent text-dim cursor-pointer hover:bg-[#18100a14] hover:text-ink ${t.key === at ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={12} /></button>}
+      </span>)}
     </div>
     {items.length > 1 && <button type="button" aria-label="All the tray's tabs" aria-expanded={menu} title="All tabs" onClick={() => setMenu(!menu)} className={`${ctl} ${menu ? "bg-[#18100a14] text-ink" : ""}`}><List size={15} /></button>}
     {!sheet && <button type="button" aria-label="Tuck the tray away" title="Tuck away (Alt+\\)" onClick={onMin} className={ctl}><PanelRightClose size={16} /></button>}
@@ -175,13 +181,13 @@ export function TrustedSite({ base, wolt }: { base: string; wolt: string }) {
   const url = `${base}/wolt/${encodeURIComponent(wolt)}/site/`;
   const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-[#18100a14] hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
-    <div className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
+    <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
       <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-dim">{wolt}'s site · live from your lodge</span>
       <button type="button" onClick={() => setN(n + 1)} className={b} title="Back to the site's front page, loaded again"><RotateCw size={13} />reload</button>
       <a href={url} target="_blank" rel="noopener noreferrer" className={b} title="In a tab of its own"><ExternalLink size={13} />new tab</a>
     </div>
     <iframe key={n} src={url} title={`${wolt}'s site`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" className="min-h-0 flex-1 w-full border-0 bg-white" />
-    <div className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-[10.5px] text-dim">Your own wolt's site, shown as your lodge shows it. Blank? Open it in a new tab once, to sign in to your lodge there.</div>
+    <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-[10.5px] text-dim">Your own wolt's site, shown as your lodge shows it. Blank? Open it in a new tab once, to sign in to your lodge there.</div>
   </div>;
 }
 
@@ -219,14 +225,14 @@ export function SiteView({ wolt, full }: { wolt: string; full?: string }) {
   }, []);
   const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-[#18100a14] hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
-    <div className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
+    <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
       {page !== "index.html" && <button type="button" onClick={() => setPage("index.html")} className={b} title="The site's front page">⌂</button>}
       <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-dim">{wolt}'s site{page !== "index.html" ? ` · ${page}` : ""}</span>
       {full && <a href={full + (page === "index.html" ? "" : page)} target="_blank" rel="noopener noreferrer" className={b} title="The whole site, in a tab of its own"><ExternalLink size={13} />full site</a>}
     </div>
     {html !== null ? <SealedFrame ref={frame} title={`${wolt}'s site`} html={html} className="min-h-0 flex-1 border-0 bg-white" />
       : <div className="flex-1 grid place-items-center px-8 text-center font-mono text-sm text-dim">{gone ? (page === "index.html" ? `${wolt} has no site page to show here yet.` : "That page isn't there.") : "…"}</div>}
-    <div className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-[10.5px] text-dim">🔒 Sealed copy, with the site's own styles and pictures. Scripts in other files, fonts and anything from another address don't load here.</div>
+    <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-[10.5px] text-dim">🔒 Sealed copy, with the site's own styles and pictures. Scripts in other files, fonts and anything from another address don't load here.</div>
     {ask && <LinkAsk url={ask} close={() => setAsk("")} />}
   </div>;
 }

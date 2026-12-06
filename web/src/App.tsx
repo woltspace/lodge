@@ -18,7 +18,7 @@ import { UPPER } from "./Sky";
 import { AddAgentSheet } from "./AddAgent";
 import { ThreadWho } from "./ThreadWho";
 import { NewChatSheet, ToSheet } from "./NewChat";
-import { Home, chatsByWolt } from "./Home";
+import { Home, chatsByWolt, type Chat } from "./Home";
 import { ChatTabs, DeskList, LodgeHome, Rail, SiteView, TrayRail, TrayTabs, TrustedSite, WoltsPage, deskOrder, type Spot } from "./Lodge";
 import { StatusBoard, StatusLine, WoltBoard, type Event as StatusEvent } from "./Status";
 import { InboxSheet, ThreadFooter, chatRows, threadColor, threadTitle, threadWallpaper, ThreadHat, nameChats, named, useChatsHome, unread, rootFresh, useSeen } from "./Threads";
@@ -28,7 +28,8 @@ import { PageViewer } from "./Page";
 import { roomPages } from "./roomPages";
 import { ShareButton } from "./Share";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Inbox, Menu as MenuIcon, Monitor, PanelRight, X } from "lucide-react";
-const Desk = lazy(() => import("./Desk"));  // terminals and their library load only on a computer that opens the desk
+const Desk = lazy(() => import("./Desk"));
+const Dock = lazy(() => import("./Dock"));  // the dockable-tabs trial (?dock=1): its library loads only when asked for  // terminals and their library load only on a computer that opens the desk
 import { usePush } from "./push";
 
 // iPhone Safari doesn't shrink the page for the keyboard, so size the app to the part of the screen still visible.
@@ -230,11 +231,26 @@ function AgentRun({ id, msgs, ctx, on, shown, lit, toggle, children }: { id: str
 
 // A list of messages that stays at the bottom while you're there, and leaves you alone if you scrolled up to read.
 // Used for the main chat and for a thread alike.
-function Feed({ list, ctx, working, away, replies, seen, open, divider, stick, place = "", humans, flip }: {
+const FEED_FIRST = 60, FEED_MORE = 120;  // how many of a chat's messages are drawn when it opens, and how many more each time you read back up
+export function Feed({ list, ctx, working, away, replies, seen, open, divider, stick, place = "", humans, flip, need }: {
   list: Msg[]; ctx: Ctx; working: Record<string, unknown>; away?: Record<string, number>; replies?: Map<string, Msg[]>; seen?: Record<string, number>; place?: string;
   open?: (id: string) => void; divider?: number; stick: React.MutableRefObject<(on?: boolean) => void>;
   humans?: boolean; flip?: React.MutableRefObject<() => void>;  // humans: fold each stretch of agents' messages under a rule; flip: called just before it changes, to keep your place
+  need?: string;  // a message that must be drawn however old it is (the one a notification or a link points at)
 }) {
+  // Only the newest messages are drawn, and older ones as you read back up: a chat of hundreds of messages opened as
+  // slowly as all of them took to draw, every time you came back to it. Each chat starts again from the newest.
+  // Reading at the newest, the window slides with it. Once you read back up (or a jump draws an older message), it is
+  // pinned to its oldest drawn message, so messages arriving below never take away what you are reading.
+  const [win, setWin] = useState<{ place: string; pin?: string }>({ place });
+  const pinAt = win.place === place && win.pin ? list.findIndex((m) => m.id === win.pin) : -1;
+  const base = pinAt >= 0 ? pinAt : Math.max(0, list.length - FEED_FIRST);
+  const needAt = need ? list.findIndex((m) => m.id === need) : -1;
+  const hidden = Math.max(0, Math.min(base, needAt < 0 ? Infinity : needAt - 10));
+  const drawn = hidden ? list.slice(hidden) : list;
+  const earlier = () => setWin({ place, pin: list[Math.max(0, hidden - FEED_MORE)]?.id });
+  useEffect(() => { if (hidden < base) setWin({ place, pin: list[hidden]?.id }); }, [place, hidden, base]);  // what a jump drew stays drawn
+  useEffect(() => setWin((w) => (w.place === place ? w : { place })), [place]);  // another chat: this one starts from its newest when you come back
   // The chat is laid out from the bottom up (column-reverse), like chat apps do: the browser itself keeps the newest
   // message in place while pictures, players and cards load, and while new messages arrive. No pinning code to fight it.
   // scrollTop is 0 at the bottom and goes negative as you read back up.
@@ -247,6 +263,7 @@ function Feed({ list, ctx, working, away, replies, seen, open, divider, stick, p
   const onScroll = () => {
     const s = scroller.current!, room = pad.current?.offsetHeight || 0;
     setFar(-s.scrollTop > 600);
+    if (hidden && s.scrollHeight - s.clientHeight + s.scrollTop < 1500) earlier();  // nearly at the oldest drawn: draw more above (the bottom-up layout keeps your place)
     // the quiet space goes away once you have scrolled it out of sight: nothing on screen moves when it does
     if (room && !following.current && -s.scrollTop >= room) { pad.current!.style.height = "0px"; s.scrollTop += room; }
   };
@@ -315,11 +332,12 @@ function Feed({ list, ctx, working, away, replies, seen, open, divider, stick, p
   };
   // which stretch each agent message belongs to: a stretch is named after its first message, so it keeps its name as it grows
   const runOf = new Map<string, string>(), runs = new Map<string, Msg[]>();
-  if (!open) { let key = ""; for (const m of list) { if (m.kind === "human") { key = ""; continue; } if (!key) key = m.cid || m.id; runOf.set(m.cid || m.id, key); runs.set(key, [...(runs.get(key) || []), m]); } }
+  if (!open) { let key = ""; for (const m of drawn) { if (m.kind === "human") { key = ""; continue; } if (!key) key = m.cid || m.id; runOf.set(m.cid || m.id, key); runs.set(key, [...(runs.get(key) || []), m]); } }
   let lastDay = "", lastWho = "";
   return <div className="flex-1 min-h-0 relative flex flex-col"><div ref={scroller} data-feed onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain flex flex-col-reverse"><div className="pt-1">
     {list.length === 0 && <p className="text-center text-dim font-mono text-xs mt-10 px-6">Nobody has said anything yet. Tag a wolt with @ to bring it in.</p>}
-    {(() => { const rows = list.map((m, i) => {
+    {hidden > 0 && <div className="text-center my-3"><button type="button" onClick={earlier} className="font-mono text-[11px] text-acc bg-panel border border-line rounded-lg px-2.5 py-1 cursor-pointer">Show earlier messages</button></div>}
+    {(() => { const rows = drawn.map((m, i) => {
       const d = new Date(m.at * 1000), day = d.toLocaleDateString([], { day: "numeric", month: "long" });
       const who = m.kind === "human" ? m.email! : "wolt:" + m.wolt, newDay = day !== lastDay;
       const thread = replies?.get(m.id) || [];
@@ -335,7 +353,7 @@ function Feed({ list, ctx, working, away, replies, seen, open, divider, stick, p
           <Message m={m} ctx={ctx} firstOfRun={run} wallpaper={thread.length > 0 && open ? { ...threadWallpaper(m.id), borderColor: threadColor(m.id) + "80" } : undefined} footer={thread.length > 0 && open ?
             <ThreadFooter id={m.id} list={thread} fresh={unread(thread, seen?.[m.id], ctx.me)} ctx={ctx} onOpen={() => open(m.id)} busy={ctx.busy?.(m.id)} /> : undefined} />
         </div>
-        {divider !== undefined && i === 0 && <div className="flex items-center gap-2.5 px-3.5 my-3 font-mono text-[11px] text-dim">
+        {divider !== undefined && i + hidden === 0 && <div className="flex items-center gap-2.5 px-3.5 my-3 font-mono text-[11px] text-dim">
           <span>{divider} {divider === 1 ? "reply" : "replies"}</span><span className="flex-1 h-px bg-line" /></div>}
       </div> };
     });
@@ -595,6 +613,7 @@ function NameFirst({ done }: { done: () => void }) {
 }
 
 export function App() {
+  const dockRef = useRef<{ board: (wolt: string) => void; page: (id: string) => void } | null>(null);  // set while the dock trial is up: boards and pages open as its tabs
   useFit();
   const { state, msgs, setMsgs, error, setError, person, after, link: line, refresh } = useRoom();
   wear(state.looks, state.faces);  // every face drawn below wears its hat
@@ -649,7 +668,7 @@ export function App() {
       .then((r) => { if (!r || !r.ok) { setMyReacts((o) => { const n = { ...o }; delete n[id]; return n; }); setError("Couldn't react: try again"); } });
   };
   const ctx: Ctx = { openWho: (w: string) => setWho(w),
-    openSessions: state.lodge ? () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); } : undefined, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: setPaging, showTerminal: desk ? (wolt: string) => setFocus({ wolt, at: Date.now() }) : undefined, terminals: state.terminals, pages: roomPages,
+    openSessions: state.lodge ? () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); } : undefined, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: (id: string) => (dockRef.current ? dockRef.current.page(id) : setPaging(id)), showTerminal: desk ? (wolt: string) => setFocus({ wolt, at: Date.now() }) : undefined, terminals: state.terminals, pages: roomPages,
     // who's working where ("" the main chat, else a thread); a room that doesn't say where: everywhere, as before
     busy: (place: string) => state.members.wolts.filter((w) => state.working_in ? (state.working_in[w.wolt] || []).includes(place) : !!state.working?.[w.wolt]),
     reactions, myReaction: (id: string) => reactions(id).find((r) => r.who === "p:" + state.me)?.emoji, react };
@@ -936,8 +955,8 @@ export function App() {
     if ("blob" in o) { if (o.owner === state.me) sendVoice(o); } else sendTyped(o);
   }
   // shown at once, from the phone's own copies, with how far the upload has got; the room's copy takes its place when it lands
-  async function files(list: File[], text: string) {
-    const t = thread || undefined, cid = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  async function files(list: File[], text: string, at: string = thread) {
+    const t = at || undefined, cid = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const local = list.map((f) => ({ name: f.name, type: (f.name.match(/\.([a-z0-9]{1,8})$/i)?.[1] || f.type.split("/")[1] || "").toLowerCase(), size: f.size, url: URL.createObjectURL(f) }));  // its type as the room says it: the extension
     stick();
     setMsgs((m) => [...m, { id: cid, cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text, files: local, pending: true, progress: "sending", thread: t }]);
@@ -1057,6 +1076,7 @@ export function App() {
     Humans<i className={`relative block w-[30px] h-[18px] rounded-full transition-colors ${humansOn ? "bg-go" : "bg-line"}`}><i className={`absolute top-[2px] block w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_#18100a40] transition-[left] ${humansOn ? "left-[14px]" : "left-[2px]"}`} /></i></button>;
   // the board's history: what the room wrote down, with your answers (tapped, so quoted "↩ question") from this chat
   const openBoard = (wolt: string) => {
+    if (dockRef.current) return dockRef.current.board(wolt);  // in the dock a board is a tab
     const at = thread;
     setBoard({ wolt, thread: at, history: null });
     fetch(`/api/status/history?wolt=${encodeURIComponent(wolt)}`).then((r) => r.ok ? r.json() : Promise.reject()).catch(() => ({ history: [] })).then((d) => {
@@ -1132,7 +1152,7 @@ export function App() {
         extra={solo ? undefined : humansSwitch}
         side={docked && solo ? (oneUI && !broad && trayWolt ? { on: sheet, flip: openTray, label: `What ${trayWolt} shows you`, count: state.status?.[trayWolt]?.waiting?.length || 0 } : undefined) : docked && !solo ? (roomy ? { on: sideOn, flip: () => setSide(!sideOn) } : { on: phoneSide, flip: () => setPhoneSide(!phoneSide) }) : undefined} who={solo ? undefined : <><ThreadWho thread={thread} list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={ctx}
           room={state.who ? state.who[thread] || {} : undefined} fallback={state.who_default} host={state.host} main={state.main} /></>}>
-        <Feed list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={docked ? { ...ctx, rows: true } : ctx} working={state.working || {}} away={state.unreachable} divider={chatsHome ? undefined : (replies.get(thread) || []).length} stick={stickThread} place={thread} humans={humansOn} flip={flipFeed} />
+        <Feed list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={docked ? { ...ctx, rows: true } : ctx} working={state.working || {}} away={state.unreachable} divider={chatsHome ? undefined : (replies.get(thread) || []).length} stick={stickThread} place={thread} humans={humansOn} flip={flipFeed} need={target.current?.t ? target.current.m : undefined} />
         {/* a chat just started: who will pick it up, and how to bring someone else in */}
         {chatsHome && !solo && root && root.kind !== "wolt" && !(replies.get(thread) || []).length && <p className="flex-none mx-4 mb-2 px-3 py-2 rounded-xl bg-panel border border-line text-center text-[13px] text-dim">
           New chat started{state.main && state.who?.[thread]?.[state.main] !== "paused" ? <>. <b className="text-ink">{state.main}</b> sees it and will pick it up</> : ""}. Tag <b className="text-ink">@a wolt</b> to bring it in.</p>}
@@ -1146,6 +1166,35 @@ export function App() {
             history={board.history} answer={(text) => sayIn(board.thread, text)} historyOnly={!!state.status[board.wolt].board}
             close={() => state.status?.[board.wolt]?.board ? setBoard({ ...board, plain: false }) : setBoard(null)} />);
   const pageView = (docked: boolean) => paging ? <PageViewer key={paging} docked={docked} id={paging} mark={state.pages?.[paging]} ctx={ctx} close={() => docked ? closeTray() : setPaging("")} /> : null;  // in the tray, a page's own × puts the tray away
+  // the sheets a chat's message box opens (sessions, the ⚡ tray, apps) and the recorder: the usual desk and the dock trial both show them
+  const sheets = <>
+      {sessions && solo && <SessionSheet wolt={sessions.wolt} current={sessions.current} terminal={sessions.terminal} onClose={() => setSessions(null)}
+        onNew={() => { const t = thread; setSessions(null); if (t) sessionAct("new", t); }}
+        onPick={(name) => { const t = thread; setSessions(null); if (name !== sessions.current && t) sessionAct("talk", t, name); }} />}
+      {tray && solo && thread && (() => { const { w, ses, term } = chatNow(), t = thread, go = (f: () => void) => () => { setTray(false); f(); };
+        return <Tray wolt={w} current={ses} onClose={() => setTray(false)} acts={{
+          onNew: go(() => sessionAct("new", t)),
+          onSessions: go(() => setSessions({ wolt: w, current: ses, terminal: term })),
+          onApps: go(() => setAppsOpen(true)),
+          // the lodge's own pages open in the browser for now: inside the phone they'd need the lodge's login too (AppPanel waits for that)
+          onTerminal: term ? go(() => { window.open(term, "_blank", "noopener"); }) : undefined,
+          onBoard: state.status?.[w] ? go(() => openBoard(w)) : undefined,
+        }} />; })()}
+      {appsOpen && solo && <AppsSheet onClose={() => setAppsOpen(false)} onOpen={(a) => { setAppsOpen(false); window.open(a.url, "_blank", "noopener"); }} />}
+      {app && solo && <AppPanel app={app} onClose={() => setApp(null)} />}
+      {starting && solo && <ToSheet ctx={ctx} wolts={state.members.wolts} working={state.working || {}} status={state.status} only={only || undefined}
+        hasChat={(w) => chatsByWolt(roots, replies, state, seen).some((c) => c.wolt === w)}
+        onOpen={(w) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); setStarting(false); setOnly(""); if (dm) open(dm.id); }} onStart={startChat} onClose={() => { setStarting(false); setOnly(""); }} />}
+  </>;
+  const voiceUi = <>
+      {error && <div onClick={() => setError("")} className="absolute left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[1600] font-mono text-xs bg-panel text-acc border border-acc px-3 py-1.5 rounded-lg cursor-pointer shadow-[0_2px_10px_#18100a1f]">&gt; {error}</div>}
+      {listening !== false && <Listening sprite={woltFace(me?.wolt, me?.creature)} audio={listening} onSend={voiceStart} onDone={voice} onBlocked={() => setMicBlocked(true)} />}
+  </>;
+  // the real message box for one chat, wherever that chat is shown (a dock tab): its words, files, voice and tray go to that chat
+  const composerFor = (c: Chat) => <Composer key={c.id} draft={c.id} wolts={state.members.wolts.filter((w) => (c.group || [c.wolt]).includes(w.wolt))} people={state.members.people} working={state.working || {}} host={state.host} me={state.me}
+    onText={(t) => sayIn(c.id, t)} onFiles={(f, t) => files(f, t, c.id)} onMic={() => { setThread(c.id); mic(); }} lodge={!!state.lodge}
+    onTray={state.lodge && !c.group ? () => { setThread(c.id); setTray(true); } : undefined} placeholder="$ message this chat" />;
+
   const room = (
     <div className={`h-full flex ${oneUI ? "" : "flex-col"} relative bg-paper`} {...menuSwipe.screen}>
       {!oneUI && <header ref={hdr} {...pull} className="relative flex-none flex items-center gap-2 pl-1.5 pr-2 pt-[calc(10px+env(safe-area-inset-top))] pb-2.5 bg-paper border-b border-line">
@@ -1213,30 +1262,14 @@ export function App() {
       </div> : <>
         {chatsHome && <button type="button" onClick={() => setLobby(false)} className="flex-none flex items-center gap-1 px-3 py-2 border-0 border-b border-line bg-panel font-mono text-[12px] text-acc text-left cursor-pointer">
           <ChevronLeft size={16} /> chats <span className="text-dim">· lobby: the old main chat. Anything you say here starts a chat.</span></button>}
-        <Feed list={lobbyList} ctx={ctx} working={state.working || {}} away={state.unreachable} replies={replies} seen={seen} open={open} stick={stickMain} />
+        <Feed list={lobbyList} ctx={ctx} working={state.working || {}} away={state.unreachable} replies={replies} seen={seen} open={open} stick={stickMain} need={target.current && !target.current.t ? target.current.m : undefined} />
       </>}
       {!thread && !oneUI && (chatsHome && !lobby
         ? <button type="button" aria-label="New chat" onClick={() => setStarting(true)}
           className={"absolute right-4 bottom-[calc(18px+env(safe-area-inset-bottom))] z-[1400] flex items-center gap-1.5 h-14 pl-4 pr-5 rounded-full border-0 bg-acc text-white font-mono font-bold text-[15px] shadow-[0_4px_14px_#18100a40] cursor-pointer active:scale-95 transition-transform"}>
           <span className="text-2xl leading-none">＋</span>New chat</button>
         : composer)}
-      {sessions && solo && <SessionSheet wolt={sessions.wolt} current={sessions.current} terminal={sessions.terminal} onClose={() => setSessions(null)}
-        onNew={() => { const t = thread; setSessions(null); if (t) sessionAct("new", t); }}
-        onPick={(name) => { const t = thread; setSessions(null); if (name !== sessions.current && t) sessionAct("talk", t, name); }} />}
-      {tray && solo && thread && (() => { const { w, ses, term } = chatNow(), t = thread, go = (f: () => void) => () => { setTray(false); f(); };
-        return <Tray wolt={w} current={ses} onClose={() => setTray(false)} acts={{
-          onNew: go(() => sessionAct("new", t)),
-          onSessions: go(() => setSessions({ wolt: w, current: ses, terminal: term })),
-          onApps: go(() => setAppsOpen(true)),
-          // the lodge's own pages open in the browser for now: inside the phone they'd need the lodge's login too (AppPanel waits for that)
-          onTerminal: term ? go(() => { window.open(term, "_blank", "noopener"); }) : undefined,
-          onBoard: state.status?.[w] ? go(() => openBoard(w)) : undefined,
-        }} />; })()}
-      {appsOpen && solo && <AppsSheet onClose={() => setAppsOpen(false)} onOpen={(a) => { setAppsOpen(false); window.open(a.url, "_blank", "noopener"); }} />}
-      {app && solo && <AppPanel app={app} onClose={() => setApp(null)} />}
-      {starting && solo && <ToSheet ctx={ctx} wolts={state.members.wolts} working={state.working || {}} status={state.status} only={only || undefined}
-        hasChat={(w) => chatsByWolt(roots, replies, state, seen).some((c) => c.wolt === w)}
-        onOpen={(w) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); setStarting(false); setOnly(""); if (dm) open(dm.id); }} onStart={startChat} onClose={() => { setStarting(false); setOnly(""); }} />}
+      {sheets}
       {starting && !solo && <NewChatSheet ctx={ctx} people={state.members.people} wolts={state.members.wolts} main={state.main} fallback={state.who_default} host={state.host} only={only || undefined} onStart={startChat} onClose={() => { setStarting(false); setOnly(""); }} />}
       {listOpen && <InboxSheet top={hdrH} main={mainFresh} all={main.filter((m) => m.kind === "human" || m.kind === "wolt")} roots={roots} replies={replies} ctx={ctx} seen={seen} current={thread}
         onMain={() => { setListOpen(false); setThread(""); stickMain.current(); }} onOpen={(id) => { setListOpen(false); open(id); }} onClose={() => setListOpen(false)} />}
@@ -1247,8 +1280,7 @@ export function App() {
       {loading && !naming && <Opening problem={error} />}
       {naming && <NameFirst done={() => setNaming(false)} />}
       {relayRoom && (relayKeyMissing || (link !== "open" && !(naming && link === "connecting"))) && <Offline missing={relayKeyMissing} state={link} />}
-      {error && <div onClick={() => setError("")} className="absolute left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[1600] font-mono text-xs bg-panel text-acc border border-acc px-3 py-1.5 rounded-lg cursor-pointer shadow-[0_2px_10px_#18100a1f]">&gt; {error}</div>}
-      {listening !== false && <Listening sprite={woltFace(me?.wolt, me?.creature)} audio={listening} onSend={voiceStart} onDone={voice} onBlocked={() => setMicBlocked(true)} />}
+      {voiceUi}
       {/* An app on the home screen can lose the mic and never ask again until it starts over. A tap asks again;
           if the phone still says no, reloading starts the page over, which brings its question back without quitting the app. */}
       {who && <Profile who={who} state={state} person={person} msgs={msgs} onPick={setWho} onClose={() => setWho("")}
@@ -1269,8 +1301,13 @@ export function App() {
     </div>
   );
   // a page opened in a tab of its own (#page=ID): just the page, sealed as in the chat, its board saved to the room
+  // the dock: a lodge phone on a wide screen. ?dock=0 gives the desk as it was before the dock (kept while the dock settles in).
+  const undocked = new URLSearchParams(location.search).get("dock") === "0";
+  if (solo && wide && !pageTab && !undocked) return <div className="h-full">{!loading && <Suspense fallback={null}>
+    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}</>} first={deskTabs.map((c) => c.id)} exit={() => { location.href = location.pathname + "?dock=0"; }} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} lodgeBase={wrapper.on ? elsewhere(state.lodge_url) : ""}
+      site={(w) => (wrapper.on && elsewhere(state.lodge_url) ? <TrustedSite key={w} base={elsewhere(state.lodge_url)} wolt={w} /> : <SiteView key={w} wolt={w} />)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
-  if (!desk) return room;
+  if (!desk) return solo && wide && undocked ? <>{room}<a href={location.pathname} className="fixed left-[68px] bottom-3 z-[3000] px-2.5 py-1 rounded-lg border border-line bg-panel font-mono text-[12px] text-acc no-underline shadow-[0_2px_10px_#18100a1f]">← back to the dock</a></> : room;
   return <div className="h-full flex">
     <Suspense fallback={<div className="flex-1 bg-[#2a231c]" />}>
       <Desk ctx={ctx} wolts={deskWolts} working={new Set(Object.keys(state.working || {}))} focus={focus} bridge={state.desk} />
