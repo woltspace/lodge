@@ -1,6 +1,7 @@
 // A lodge phone's home: your wolts, not a room. It's drawn from a layout (blocks, in order) that the room keeps and any
 // of your wolts can rearrange (room.py layout set FILE). A block is data: its type picks one of the drawings below, and
 // nothing a wolt writes is ever drawn as HTML. Tap a wolt: its DM (its own chat with you), or a new one.
+import { splitAsk } from "./asks.js";
 import { useMemo, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { woltColor, woltFace, type Ctx } from "./Message";
@@ -15,7 +16,7 @@ const ago = (t: number) => {
   const s = Date.now() / 1000 - t;
   return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short" });
 };
-export const preview = (m: Msg) => (m.text || (m.audio ? "🎤 voice note" : m.files?.length ? "📎 file" : m.page ? "📄 " + m.page.title : "")).replace(/\s+/g, " ");
+export const preview = (m: Msg) => ((m.kind === "wolt" ? splitAsk(m.text).text || m.text : m.text) || (m.audio ? "🎤 voice note" : m.files?.length ? "📎 file" : m.page ? "📄 " + m.page.title : "")).replace(/\s+/g, " ");
 
 // Whose chat each one is: a chat hanging off a wolt's message is that wolt's; one you started is the wolt alone in it.
 export function chatsByWolt(roots: Msg[], replies: Map<string, Msg[]>, state: State, seen: Record<string, number>): Chat[] {

@@ -65,6 +65,7 @@ def phone(tmp_path, monkeypatch):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.wolts = lambda: [{"wolt": "softie", "owner": ME, "creature": "raccoon"}, {"wolt": "commie", "owner": ME, "creature": "beaver"}]
+    mod.GUIDE = tmp_path / "no-skill.md"  # the once-said pointer to the app's skill has its own test
     mod.CLIENT = Lodge()
     mod.CLIENT.phone = mod
     return mod
@@ -77,6 +78,11 @@ def new_chat(phone, wolt="softie", text="hello"):
 
 def texts(phone, thread):
     return [m["text"] for m in phone.after(0) if m.get("thread") == thread and m["kind"] == "wolt"]
+
+
+def said_once(phone):
+    return (f"\n\n[From the Lodge app, said once: load the lodge-app skill before you answer, or read {phone.GUIDE} "
+            "(formatting, buttons for choices, files, voice).]")
 
 
 def notification(route, text, session=""):
@@ -96,6 +102,35 @@ def test_a_new_chat_tells_the_lodge_its_wolt_once_then_sends_your_words(phone):
         ("message", route, ME, {"text": "hello"}),
         ("message", route, ME, {"text": "again"}),
     ]
+
+
+def test_each_session_is_told_once_where_the_apps_skill_is_and_again_when_it_changes(phone, tmp_path, monkeypatch):
+    skill = tmp_path / "skill" / "SKILL.md"
+    skill.parent.mkdir()
+    skill.write_text("one")
+    monkeypatch.setattr(phone, "GUIDE", skill)
+    c, m = new_chat(phone)
+    asyncio.run(phone.hand_in(c, m))
+    said = lambda: [b["text"] for k, _, _, b in phone.CLIENT.events if k == "message"]
+    assert said() == ["hello" + said_once(phone)] and str(skill) in said()[0]
+    def say(thread, text):
+        asyncio.run(phone.hand_in(phone.chat(thread), phone.append("human", None, email=ME, text=text, thread=thread)))
+    say(c["thread"], "again")
+    assert said()[-1] == "again"
+    other, mo = new_chat(phone)  # another session has not heard it yet
+    asyncio.run(phone.hand_in(other, mo))
+    assert said()[-1] == "hello" + said_once(phone)
+    skill.write_text("two")  # a newer app: its skill changed, so it is said once more
+    say(c["thread"], "third")
+    say(c["thread"], "fourth")
+    assert said()[-2:] == ["third" + said_once(phone), "fourth"]
+    long = "x" * 9000
+    skill.write_text("three")
+    say(c["thread"], long)
+    assert len(said()[-1]) == 8000 and said()[-1].endswith(said_once(phone))
+    skill.unlink()  # a phone with no skill beside it says nothing
+    say(other["thread"], "plain")
+    assert said()[-1] == "plain"
 
 
 def test_two_chats_with_one_wolt_are_two_lodge_chats(phone):
