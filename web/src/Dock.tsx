@@ -182,7 +182,7 @@ function TabLabel({ api, params }: IDockviewPanelHeaderProps<{ thread?: string; 
     <span className={`min-w-0 truncate font-mono text-[12px] ${on ? "font-semibold" : c?.fresh ? "font-semibold text-ink" : "text-[#5c4d3c]"}`} style={on && !c?.group ? { color: woltColor(wolt, d.ctx.wolts) } : undefined}>
       {c ? <>{c.group ? <Members names={c.group} ctx={d.ctx} plain={!on} /> : c.wolt}
           {/* two chats with one wolt: each tab says which session it talks to */}
-          {!c.group && session && d.chats.some((x) => x.id !== c.id && !x.group && x.wolt === c.wolt) && <span className="font-normal text-dim"> · {session.replace(`${c.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "")}</span>}</>
+          {c.tag && <span className="font-normal text-dim"> · {c.tag}</span>}</>
         : api.id === "home" ? <><HomeIcon size={12} className="inline -mt-0.5 text-dim" /> home</>
         : api.id === "wolts" ? <><PawPrint size={12} className="inline -mt-0.5 text-dim" /> wolts</>
         : params.thread ? <span className="font-normal text-dim">chat gone</span>

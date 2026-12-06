@@ -90,6 +90,7 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
           <span className="flex-1 min-w-0">
             <span className="flex items-baseline gap-2">
               <b className={`flex-none max-w-[70%] truncate font-mono text-[13px] ${c.fresh ? "" : "font-semibold"}`} style={c.group ? undefined : { color: woltColor(c.wolt, ctx.wolts) }}>{c.group ? <Members names={c.group} ctx={ctx} /> : c.wolt}</b>
+              {c.tag && <span className="flex-none font-mono text-[11px] text-dim">{c.tag}</span>}
               {titled(c) && <span className="min-w-0 truncate text-[12px] text-dim">{titled(c)}</span>}
               <small className="ml-auto flex-none font-mono text-[10.5px] text-dim">{alt && n <= 9 ? <kbd className="px-1 rounded border border-acc text-acc">{n}</kbd> : ago(c.last.at)}</small></span>
             <span className={`block truncate text-[12.5px] leading-snug ${c.fresh ? "text-ink font-medium" : "text-dim"}`}>
