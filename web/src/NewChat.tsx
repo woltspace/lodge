@@ -97,7 +97,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
     .sort((a, b) => (v ? +b.wolt.toLowerCase().startsWith(v) - +a.wolt.toLowerCase().startsWith(v) : 0) || +busy(b.wolt) - +busy(a.wolt) || a.wolt.localeCompare(b.wolt));
   const pick = (w: string) => {
     if (group) { setMany((m) => m.includes(w) ? m.filter((x) => x !== w) : [...m, w]); setQ(""); setHi(0); return; }
-    if (hasChat?.(w) && onOpen) { onOpen(w); return; } setTo(w); setQ(""); setHi(0); setTimeout(() => msg.current?.focus(), 0); };
+    setTo(w); setQ(""); setHi(0); setTimeout(() => msg.current?.focus(), 0); };  // a wolt you already chat with: a second chat, on a new session
   const unpick = () => { setTo(""); setTimeout(() => find.current?.focus(), 0); };
   const start = () => { const t = text.trim(); if (!t) return;
     if (group) { if (many.length >= 2) onStart(t, Object.fromEntries(many.map((w) => [w, true])), {}, ""); return; }
@@ -111,7 +111,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
       <img src={woltFace(w.wolt, w.creature)} alt="" className="pixel w-[34px] h-[34px] flex-none" />
       <span className="flex-1 min-w-0">
         <span className="block truncate font-mono font-semibold text-sm" style={{ color: woltColor(w.wolt, ctx.wolts) }}>{mark(w.wolt)}</span>
-        <small className="block truncate text-xs text-dim">{busy(w.wolt) ? "working" + (now ? " · " + now : "") : now || "resting"}{group || hasChat?.(w.wolt) ? "" : " · new chat"}</small>
+        <small className="block truncate text-xs text-dim">{busy(w.wolt) ? "working" + (now ? " · " + now : "") : now || "resting"}{group ? "" : hasChat?.(w.wolt) ? " · another chat, new session" : " · new chat"}</small>
       </span>
       {busy(w.wolt) && <i className="flex-none w-2 h-2 rounded-full bg-[#3aa45b]" />}
       {group && <span className={`flex-none w-6 h-6 rounded-full border-2 grid place-items-center text-[13px] ${many.includes(w.wolt) ? "border-acc bg-acc text-white" : "border-line"}`}>{many.includes(w.wolt) ? "✓" : ""}</span>}
@@ -152,7 +152,10 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
               }}
               className="flex-1 min-w-0 border-0 outline-none bg-transparent font-mono text-sm py-1" />}
       </label>
-      {!group && to ? <div className="flex-1 min-h-0" onClick={() => msg.current?.focus()} />
+      {!group && to ? <div className="flex-1 min-h-0" onClick={() => msg.current?.focus()}>
+          {hasChat?.(to) && onOpen && <p className="mx-4 mt-3 text-[13px] leading-snug text-dim">You already chat with {to}. What you write here starts another chat, on a new session.{" "}
+            <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(to); }} className="border-0 bg-transparent p-0 font-semibold text-acc underline cursor-pointer">Open the chat you have</button></p>}
+        </div>
         : <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain mt-1">
           {v ? list.map(row) : <>
             {busyOnes.length > 0 && <div className={sec}>Working now</div>}{busyOnes.map(row)}
