@@ -668,7 +668,7 @@ export function App() {
     send("/api/react", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, emoji }) })
       .then((r) => { if (!r || !r.ok) { setMyReacts((o) => { const n = { ...o }; delete n[id]; return n; }); setError("Couldn't react: try again"); } });
   };
-  const ctx: Ctx = { openWho: (w: string) => setWho(w), talkTo: state.lodge ? (t: string, name: string) => sessionAct("talk", t, name) : undefined,
+  const ctx: Ctx = { openWho: (w: string) => setWho(w), sayIn: state.lodge ? (t: string, text: string) => sayIn(t, text) : undefined, talkTo: state.lodge ? (t: string, name: string) => sessionAct("talk", t, name) : undefined,
     openSessions: state.lodge ? () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); } : undefined, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: (id: string) => (dockRef.current ? dockRef.current.page(id) : setPaging(id)), showTerminal: desk ? (wolt: string) => setFocus({ wolt, at: Date.now() }) : undefined, terminals: state.terminals, pages: roomPages,
     // who's working where ("" the main chat, else a thread); a room that doesn't say where: everywhere, as before
     busy: (place: string) => state.members.wolts.filter((w) => state.working_in ? (state.working_in[w.wolt] || []).includes(place) : !!state.working?.[w.wolt]),

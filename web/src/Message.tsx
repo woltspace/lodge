@@ -1,4 +1,5 @@
 // One bubble: who said it, the words (with @tags), a voice note with its words, a file or picture, a card.
+import { splitAsk, askState } from "./asks.js";
 import { relayRoom } from "./relay";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeftRight, ChevronDown, CircleOff, Info, Mail, MessagesSquare, PawPrint, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
@@ -17,7 +18,7 @@ import { Reactable, Reactions, type Reaction } from "./React";
 
 // How a page reaches its room. Components never call a server themselves: the app hands them this door.
 export type PageDoor = { get: (id: string, after: number, v: number) => Promise<Got>; change: (body: string) => Promise<unknown> };
-export type Ctx = { talkTo?: (thread: string, session: string) => void; me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; openSessions?: () => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
+export type Ctx = { sayIn?: (thread: string, text: string) => void; talkTo?: (thread: string, session: string) => void; me: string; person: (e?: string) => Person; wolts: Wolt[]; people: Person[]; seen: Record<string, string[]>; all: Msg[]; view: (urls: string[], at?: number, names?: string[]) => void; retry?: (cid: string) => void; openPage?: (id: string) => void; busy?: (place: string) => Wolt[]; showTerminal?: (wolt: string) => void; rows?: boolean; openWho?: (who: string) => void; openSessions?: () => void; reactions?: (id: string) => Reaction[]; myReaction?: (id: string) => string | undefined; react?: (id: string, emoji: string) => void; terminals?: Record<string, string>; pages?: PageDoor };  // openWho: a face tapped anywhere opens its card ("p:email" or "w:name")  // rows: a computer screen's chat, plain lines like Slack instead of bubbles
 
 const IMAGE = /^(png|jpe?g|gif|webp|avif|heic|bmp)$/i, VIDEO = /^(mp4|mov|m4v|webm)$/i;
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -166,6 +167,26 @@ function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
 
 // a lodge phone: this line came from another session of the wolt than the one this chat talks to. Said on the line,
 // because an answer typed under it goes to the chat's session, not to the one that wrote this
+// The choices a wolt offers under its words (asks.js): rows inside its bubble, in its own colour, the first one (its pick) filled in.
+// A tap says those words for you in that chat. Once you have answered, by a tap or in your own words, they are spent.
+function Asks({ m, ctx, options, notes, color }: { m: Msg; ctx: Ctx; options: string[]; notes: string[]; color: string }) {
+  const thread = m.thread || m.id;
+  const later = ctx.all.filter((x) => x.kind === "human" && x.email === ctx.me && x.thread === thread && (x.pending || x.n > m.n)).map((x) => x.text || "");
+  const { open, picked } = askState(options, later), live = open && !!ctx.sayIn;
+  return <div className="mt-2 mb-1 flex flex-col gap-1.5" role="group" aria-label="Choices">
+    {options.map((o, i) => { const on = picked === o, first = i === 0 && live;
+      return <button key={o} type="button" data-tap disabled={!live} onClick={(e) => { e.stopPropagation(); ctx.sayIn?.(thread, o); }}
+        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-[11px] border-[1.5px] font-mono font-semibold text-[14px] text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
+        style={first ? { background: color, borderColor: color, color: "#fff" }
+          : live ? { background: "#ffffffb8", borderColor: mix(color, "#ffffff", 0.55), color }
+          : on ? { background: "#ffffffb8", borderColor: color, color: "#1d1611" }
+          : { background: "transparent", borderColor: "#18100a18", color: "#8a7b6a" }}>
+        <span className="min-w-0 break-words">{on ? "✓ " : ""}{o}
+          {notes[i] && <span className="block mt-0.5 font-sans font-normal text-[12.5px] leading-snug" style={{ opacity: first ? 0.9 : 0.75, color: first ? "#fff" : live || on ? "#1d1611" : undefined }}>{notes[i]}</span>}</span>
+      </button>; })}
+  </div>;
+}
+
 function OtherSession({ m, ctx }: { m: Msg; ctx?: Ctx }) {
   const ses = m.meta?.from || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
   // the chat's own session isn't known yet (the lodge hasn't said): then only who wrote this, no claim about a reply
@@ -178,6 +199,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
   if (m.kind === "activity" && m.activity) return <Activity m={m} ctx={ctx} />;
   if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} ctx={ctx} />;
   const human = m.kind === "human", mine = human && m.email === ctx.me;
+  const ask = human || m.audio ? { text: m.text || "", options: [] as string[], notes: [] as string[] } : splitAsk(m.text);  // a wolt's last line may offer choices
   // a lodge phone: which session of the wolt wrote this, small, beside the time (its full name on hover or in Info)
   const wrote = !human ? m.meta?.from || m.meta?.session || "" : "", wroteShort = m.wolt ? wrote.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : wrote;
   const owner = human ? m.email : m.owner, who = ctx.person(owner);
@@ -204,7 +226,8 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
             {human && who.guest && <span title="Came in with the invite link: this name wasn't checked" className="font-mono text-[10.5px] px-1 rounded border border-line text-dim">guest</span>}</div>}
           {m.files?.length ? relayRoom ? <div className="font-mono text-xs opacity-80 mb-1">[{m.files.length === 1 ? "a file" : m.files.length + " files"}, not shown in this room yet]</div> : <Files m={m} ctx={ctx} /> : null}
           {m.pending && m.files?.length && !m.audio ? <div className="h-5 leading-5 mb-1 text-xs text-dim flex items-center gap-1.5 animate-[pulse-soft_1.4s_ease-in-out_infinite]"><i className="w-[11px] h-[11px] border-2 border-line border-t-acc rounded-full animate-spin" />{m.progress || "sending"}</div> : null}
-          {m.audio ? <div className="min-w-[260px]"><Voice m={m} ctx={ctx} /></div> : m.text ? <div className="text-[14.5px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={m.text} ctx={ctx} /></div> : null}
+          {m.audio ? <div className="min-w-[260px]"><Voice m={m} ctx={ctx} /></div> : ask.text ? <div className="text-[14.5px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
+          {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} color={woltColor(m.wolt, ctx.wolts)} />}
           {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
           {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />
@@ -235,7 +258,8 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
         <div className={wallpaper ? `rounded-lg border px-2.5 py-1.5 ${solid.backgroundColor ? "" : "bg-panel"} border-line` : ""} style={wallpaper ? solid : undefined}>
         {!mine && firstOfRun && <div className="font-mono text-[11px] text-dim lowercase mb-0.5" style={!human ? { color: woltColor(m.wolt, ctx.wolts) } : undefined}>[{name}]{human && who.guest && <span title="Came in with the invite link: this name wasn't checked" className="ml-1 px-1 rounded border border-line normal-case">guest</span>}</div>}
         {m.files?.length ? relayRoom ? <div className="font-mono text-xs text-dim mb-1">[{m.files.length === 1 ? "a file" : m.files.length + " files"}, not shown in this room yet]</div> : <Files m={m} ctx={ctx} /> : null}
-        {m.audio ? <Voice m={m} ctx={ctx} /> : m.text ? <div className="text-[15px] leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={m.text} ctx={ctx} /></div> : null}
+        {m.audio ? <Voice m={m} ctx={ctx} /> : ask.text ? <div className="text-[15px] leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
+        {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} color={woltColor(m.wolt, ctx.wolts)} />}
         {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
         {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />
