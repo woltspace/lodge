@@ -8,7 +8,8 @@ import type { Msg, State } from "./room";
 import { rootFresh } from "./Threads";
 
 export type Block = { type: "strip" | "search" | "waiting" | "working" | "grid" | "chats"; title?: string; wolts?: string[]; limit?: number };
-export type Chat = { id: string; root: Msg; last: Msg; wolt: string; fresh: boolean; group?: string[]; unread?: number };  // unread: how many new messages (not yours)
+// tag: the session's short name, set only when you have several chats with this wolt
+export type Chat = { id: string; root: Msg; last: Msg; wolt: string; fresh: boolean; tag?: string; group?: string[]; unread?: number };  // unread: how many new messages (not yours)
 
 const ago = (t: number) => {
   const s = Date.now() / 1000 - t;
@@ -38,8 +39,12 @@ export function chatsByWolt(roots: Msg[], replies: Map<string, Msg[]>, state: St
     const mine = (m: Msg) => m.kind === "human" && m.email === state.me;
     const n = list.filter((m) => m.n > (seen[r.id] || 0) && !mine(m)).length;
     const fresh = n > 0 || rootFresh(r, seen, state.me);
-    out.push({ id: r.id, root: r, last, wolt, fresh, unread: n });
+    out.push({ id: r.id, root: r, last, wolt, fresh, unread: n, tag: (list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "").replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") });
   }
+  // several chats with one wolt: each says which session it talks to, so you can tell them apart. One chat: no tag.
+  const many = new Map<string, number>();
+  for (const c of out) if (!c.group) many.set(c.wolt, (many.get(c.wolt) || 0) + 1);
+  for (const c of out) if (c.group || (many.get(c.wolt) || 0) < 2) c.tag = "";
   return out.sort((a, b) => b.last.at - a.last.at);
 }
 
@@ -68,6 +73,7 @@ export function Home({ layout, state, ctx, chats, strip, onWolt, onOpen }: {
     <span className="flex-1 min-w-0">
       <span className="flex items-baseline gap-2">{c.group ? <b className="font-mono text-[15px] truncate">{c.group.join(", ")}</b>
         : <b className="font-mono text-[15px] truncate" style={{ color: woltColor(c.wolt, ctx.wolts) }}>{c.wolt}</b>}
+        {c.tag && <span className="flex-none font-mono text-[12px] text-dim">{c.tag}</span>}
         <small className="ml-auto flex-none text-dim text-[12px]">{ago(c.last.at)}</small></span>
       <span className={`block truncate text-[14px] ${c.fresh ? "text-ink font-medium" : "text-dim"}`}>
         {note ? <span className="text-[#b9800f]">{note} · </span> : c.wolt && working(c.wolt) ? <span className="text-[#2f9e5b]">working · </span> : null}
