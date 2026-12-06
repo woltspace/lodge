@@ -1,2 +1,2 @@
-export function splitAsk(text?: string): { text: string; options: string[]; notes: string[] };
-export function askState(options: string[], laterMine: string[]): { open: boolean; picked: string };
+export function splitAsk(text?: string): { text: string; options: string[]; notes: string[]; form: boolean };
+export function askState(options: string[], laterMine: string[], form?: boolean): { open: boolean; picked: string; ticked: string[] };
