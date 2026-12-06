@@ -25,6 +25,8 @@ native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail
     --access-team fixture.cloudflareaccess.com --access-aud test-aud
 active="$WOLTSPACE_WOLTS_DIR/.space/connectors/phone"
 before=$(stat -c '%i:%Y:%s' "$cfg")
+# The skill for wolts ships beside the connector, where the phone points each session once.
+cmp -s native/phone/skill/SKILL.md "$active/skill/SKILL.md"
 release=$(readlink "$active")
 SSL_CERT_FILE=/tmp/issuer.pem /opt/woltspace/tools/woltspace/bin/woltspace serve --no-doctor > /tmp/test-lodge.log 2>&1 &
 lodge=$!

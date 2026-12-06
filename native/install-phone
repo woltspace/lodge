@@ -96,6 +96,7 @@ def install(args):
         # The supervisor treats every declared config key as required.
         manifest["secrets"] = [pair for pair in manifest["secrets"] if settings.get(pair[1])]
         files = {name: SOURCE / "phone" / name for name in ("phone_connector.py", "app.py", "access_login.py", "sw.js", "requirements.txt")}
+        files["skill/SKILL.md"] = SOURCE / "phone/skill/SKILL.md"  # how wolts write in the app; the phone points sessions at it
         files.update({str(path.relative_to(ROOT)):path for path in (ROOT / "dist").rglob("*") if path.is_file()})
         for name in ("icon-180.png", "icon-512.png", "room-icon.png", "manifest.webmanifest"):
             files["dist/" + name] = ROOT / name

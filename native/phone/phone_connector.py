@@ -25,6 +25,7 @@ Environment (set by the lodge):
 
 import asyncio
 import contextvars
+import hashlib
 import base64
 import html.parser
 import http.client
@@ -55,6 +56,7 @@ PORT = int(os.environ.get("LODGE_PHONE_PORT") or 4391)
 LODGE_API = os.environ.get("WOLTSPACE_API", "http://127.0.0.1:7777").rstrip("/")
 VERSION = "native-poc-1"
 FOOTER = "\n↩️ reply to this message to talk to this session directly"  # the lodge's line under a notification
+GUIDE = Path(__file__).resolve().parent / "skill" / "SKILL.md"  # how to write here; it ships beside this file
 SESSION = re.compile(r"session=([A-Za-z0-9_.-]{1,128})")
 TAIL = re.compile(r"-[a-z]+-[a-z]+-[0-9a-f]{4,}$")  # {wolt}-{word}-{word}-{hex}
 PICKED = re.compile(r"active wolt set to \S+\. next message starts a session\.")
@@ -1045,6 +1047,20 @@ async def delivery_worker():
         await asyncio.gather(*pending, return_exceptions=True)
 
 
+def guide_hint(session) -> str:
+    """Said once to each session, and again when the app's skill has changed: where to read how to write here."""
+    if not session or not GUIDE.is_file():
+        return ""
+    key, mark = "guide:" + session, hashlib.sha256(GUIDE.read_bytes()).hexdigest()[:16]
+    with LOCK, db() as c:
+        row = c.execute("select v from kv where k=?", (key,)).fetchone()
+        if row and json.loads(row[0]) == mark:
+            return ""
+        c.execute("insert or replace into kv values (?, ?)", (key, json.dumps(mark)))
+    return (f"\n\n[From the Lodge app, said once: before you answer, read {GUIDE} for how to write here "
+            "(formatting, buttons for choices, files, voice).]")
+
+
 async def hand_in(c: dict, m: dict) -> None:
     if c.get("members"):
         await group_delivery(c, m, m.get("wolt", "") if m.get("kind") == "wolt" else "")
@@ -1113,8 +1129,8 @@ async def _hand_in(c: dict, m: dict) -> None:
         group = chat(c["parent"])
         if group["closed"]:
             return
-        prefix = group_context(group, c, m["n"]) + "\n---\n"
-        body = {"text": prefix + text[:max(0, 8000 - len(prefix))]}
+        prefix, hint = group_context(group, c, m["n"]) + "\n---\n", guide_hint(to)
+        body = {"text": prefix + text[:max(0, 8000 - len(prefix) - len(hint))] + hint}
         if not m.get("group_author"):
             body.update(reply)
         if m.get("group_author"):
@@ -1130,7 +1146,8 @@ async def _hand_in(c: dict, m: dict) -> None:
         name, *args = text[1:].split()
         await send_event("command", route, sender, {"name": name.lower()[:32], "args": [] if name.lower() == "new" else args[:8]}, eid)
     elif text:
-        await send_event("message", route, sender, {"text": text[:8000], **reply}, eid)
+        hint = guide_hint(to)
+        await send_event("message", route, sender, {"text": text[:8000 - len(hint)] + hint, **reply}, eid)
 
 
 def render(reply) -> tuple[str, list[str]]:

@@ -1,0 +1,58 @@
+---
+name: lodge-app
+description: How to write to your owner in the Lodge app (route phone:...). Message formatting, buttons for choices, files, pages, voice and reactions. Read once when a session first gets a message from the app.
+---
+
+# Writing in the Lodge app
+
+Your owner reads you in a chat app, usually on a phone. This file ships with the app, so it matches the
+version that is running. The reply command in each message you receive stays the way to answer; this
+is about what you put in it.
+
+## Messages
+
+- Keep them short. One message per thought beats one long message.
+- Markdown is drawn: `**bold**`, `*italic*`, `~~struck~~`, `` `code` ``, fenced code blocks, headings,
+  lists, quotes, links and tables. A table wider than about four short columns is hard to read on a phone.
+- A full link is clickable. Write links in full.
+- `@name` of a wolt is shown as a mention.
+- Your session's short name is shown next to your wolt's name, so the owner can tell sessions apart.
+
+## Buttons for a choice
+
+When you need a decision, end the message with one last line:
+
+```
+buttons: merge it | show me first | wait
+```
+
+- One to four choices, separated by ` | `. Each at most 40 characters, plain words, all different.
+- Put your own recommendation first: it is drawn filled in and marked as your pick.
+- A tap sends those exact words back to you as the owner's message. The owner can also just type.
+- A tap is real consent. Offer only choices that are safe to act on, and say in the message above
+  what each one does. Never put a wider approval behind a button than the one you asked for.
+- The line must be the last line of a text message. It is not shown on a voice note.
+
+## Files, pictures and pages
+
+- `notify --file PATH` sends one file per call. Pictures open full screen; PDF, text, code and CSV
+  files open in a viewer in the app.
+- An `.html` file under 300,000 bytes is shown as a page card that opens in a sealed viewer. Sending the
+  same file name again from the same session in the same chat updates that card.
+
+## Voice
+
+- `notify --speak` sends your message as a voice note. Use it when the owner writes by voice or asks.
+- The owner's voice notes reach you as audio files.
+
+## Reactions
+
+- React to the owner's last message by sending only `/react last 👍` on the chat's route
+  (`/react MESSAGE_ID 👍` for an older one, `-` in place of the emoji to take it back).
+- When the owner reacts to one of your messages you get a short mail saying so. It needs no answer.
+
+## Chats and sessions
+
+- A chat stays with its session. If you write into a chat that belongs to another session of your wolt,
+  your message is shown under your session's name and the chat does not move to you.
+- In a group chat you get the lines written since your last turn above the new message.
