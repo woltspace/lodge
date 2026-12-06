@@ -1551,7 +1551,22 @@ class Page(http.server.BaseHTTPRequestHandler):
         if here not in sys.path:
             sys.path.insert(0, here)
         import access_login
-        return access_login.signed_in(self.headers.get("Cf-Access-Jwt-Assertion", ""), phone_origin())
+        origin = phone_origin()
+        if access_login.signed_in(self.headers.get("Cf-Access-Jwt-Assertion", ""), origin):
+            return True
+        return self.lodge_proxied(origin, access_login)
+
+    def lodge_proxied(self, origin: str, access_login) -> bool:
+        """The lodge keeps Cloudflare's sign-in on its own side when it hands a request to an app, so the owner can
+        arrive here through the tunnel with no token. Such a request already passed Access at Cloudflare's edge, as
+        for every lodge app. Let it in only when Cloudflare brought it (Cf-Connecting-Ip), the lodge handed it over
+        on this computer (loopback, under a local name), and Access really stands in front of this address: an
+        address with no sign-in in front of it still lets nobody in from outside."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
+        return (bool(origin) and bool(self.headers.get("Cf-Connecting-Ip"))
+                and self.client_address[0] in ("127.0.0.1", "::1")
+                and host in ("127.0.0.1", "localhost")
+                and bool(access_login.discover(origin)[0]))
 
     def at_home(self) -> bool:
         """The owner through the lodge's tunnel, or this computer under its own name."""
