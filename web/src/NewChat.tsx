@@ -53,7 +53,7 @@ export function NewChatSheet({ ctx, people, wolts, main, fallback, host, only, o
           className="w-full mt-1 rounded-lg border border-line bg-white px-3 py-1.5 font-mono font-semibold text-[13px] outline-none focus:border-acc" />}
         {/* the first message, looking like one: a bubble in your colour, and the send arrow the chat box has */}
         <div className="flex items-end gap-2 mt-3">
-          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder={only ? `Message ${only}…` : "Message…"}
+          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={3} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); start(); } }} placeholder={only ? `Message ${only}…` : "Message…"}
             className="flex-1 min-w-0 rounded-2xl rounded-br-sm border-2 px-3 py-2.5 text-[15px] leading-snug resize-none outline-none"
             style={{ background: mix(ctx.person(ctx.me).color, "#ffffff", 0.82), borderColor: mix(ctx.person(ctx.me).color, "#ffffff", 0.5) }} />
           <button type="button" aria-label="Send: starts the chat" onClick={start} disabled={!text.trim()}
@@ -163,7 +163,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
           {!list.length && <p className="px-4 py-6 text-center text-sm text-dim">No wolt called “{q.trim()}”</p>}
         </div>}
       <div className="flex-none flex items-end gap-2 px-4 pt-2 pb-[max(14px,env(safe-area-inset-bottom))] border-t border-line">
-        <textarea ref={msg} autoFocus={!!only} value={text} onChange={(e) => setText(e.target.value)} rows={2}
+        <textarea ref={msg} autoFocus={!!only} value={text} onChange={(e) => setText(e.target.value)} rows={2} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); start(); } }}
           placeholder={group ? (many.length >= 2 ? `Message ${many.join(", ")}…` : "Pick 2 or more wolts, then write…") : to ? `Message ${to}…` : "Pick a wolt above, then write…"}
           className="flex-1 min-w-0 rounded-2xl border-2 px-3 py-2 text-[15px] leading-snug resize-none outline-none"
           style={{ background: mix(ctx.person(ctx.me).color, "#ffffff", 0.82), borderColor: mix(ctx.person(ctx.me).color, "#ffffff", 0.5) }} />
