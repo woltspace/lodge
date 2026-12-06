@@ -22,6 +22,9 @@ is about what you put in it.
 
 ## Buttons for a choice
 
+Use buttons only when you are blocked on a decision that is the owner's to make. Most messages need none:
+an answer, a report or a question with an open answer is just text. Buttons on every message are noise.
+
 When you need a decision, end the message with one last line:
 
 ```
