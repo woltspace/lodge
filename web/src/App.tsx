@@ -1,6 +1,7 @@
 // shellphone, our own page. Same room, same look as the classic page, but every piece is ours to change.
 import { becomeGuest, needsName, relayKeyMissing, relayRoom, onRelayState, type PipeState } from "./relay";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Composer } from "./Composer";
 import { markSentMotion } from "./sentMotion";
 import { phoneMotion } from "./motionStyle";
@@ -30,7 +31,7 @@ import { elsewhere, wrapper } from "./Sealed";
 import { PageViewer } from "./Page";
 import { roomPages } from "./roomPages";
 import { ShareButton } from "./Share";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Inbox, Menu as MenuIcon, Monitor, PanelRight, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Inbox, Menu as MenuIcon, Monitor, PanelRight, X } from "lucide-react";
 const Desk = lazy(() => import("./Desk"));
 const Dock = lazy(() => import("./Dock"));  // the dockable-tabs trial (?dock=1): its library loads only when asked for  // terminals and their library load only on a computer that opens the desk
 import { usePush } from "./push";
@@ -62,6 +63,7 @@ function useFit() {
 // A wolt its connector can't reach shows that instead: its messages wait, in order, and arrive once it's back.
 function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Record<string, unknown>; away?: Record<string, number>; place: string; last?: Msg }) {
   const [tick, setTick] = useState(0);
+  const reduced = useReducedMotion();
   const [handoff, setHandoff] = useState<"sending" | "sent" | "">("");
   const pendingId = useRef("");
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 2400); return () => clearInterval(t); }, []);
@@ -76,8 +78,12 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
   const here = ctx.busy ? ctx.busy(place) : ctx.wolts.filter((w) => working[w.wolt]);  // working in this feed only
   const on = ctx.wolts.filter((w) => here.includes(w) || away[w.wolt]);
   return <div className="flex items-center gap-1.5 h-[52px] px-3 pt-3 pb-2 overflow-hidden" aria-live="polite">
-    {!on.length && handoff && <span className="flex items-center gap-1.5 px-2.5 py-1 bg-panel border border-line rounded-lg font-mono text-xs text-dim">
-      {handoff === "sending" ? "Sending…" : "Sent"}</span>}
+    {!on.length && handoff && <motion.span key={handoff} initial={reduced ? false : { opacity: 0, y: phoneMotion.statusRise }}
+      animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : phoneMotion.statusDuration }}
+      className="flex items-center gap-1.5 px-2.5 py-1 bg-panel border border-line rounded-lg font-mono text-xs text-dim">
+      {handoff === "sent" && <motion.span aria-hidden="true" initial={reduced ? false : { scale: 0.65, rotate: -15 }}
+        animate={{ scale: 1, rotate: 0 }} transition={reduced ? { duration: 0 } : phoneMotion.spring} className="inline-flex text-acc"><Check size={14} /></motion.span>}
+      {handoff === "sending" ? "Sending…" : "Sent"}</motion.span>}
     {on.map((w) => { const lines = LORE[w.creature] || LORE.beaver;
       // one width whatever the line says, so it stays put under a finger; a tap opens the wolt's terminal where there is one
       const href = ctx.showTerminal ? undefined : ctx.terminals?.[w.wolt], Tag = ctx.showTerminal ? "button" : href ? "a" : "div";

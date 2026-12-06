@@ -6,5 +6,7 @@ export const phoneMotion = {
   bubbleStartOpacity: 0.7,
   bubbleStartScale: 0.98,
   bubbleDuration: 0.25,
+  statusRise: 4,
+  statusDuration: 0.18,
   sentNoticeMs: 2200,
 };
