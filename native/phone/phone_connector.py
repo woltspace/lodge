@@ -1498,14 +1498,6 @@ async def push_worker():
         await asyncio.sleep(2)
 
 
-def login_code() -> str:
-    """A new one-time code for the page's door (python phone_connector.py link prints the address)."""
-    code = secrets.token_urlsafe(24)
-    with LOCK, db() as c:
-        c.execute("insert into kv(k, v) values('code', ?) on conflict(k) do update set v=excluded.v", (code,))
-    return code
-
-
 class Page(http.server.BaseHTTPRequestHandler):
     server_version = "lodge-phone"
 
@@ -1550,13 +1542,13 @@ class Page(http.server.BaseHTTPRequestHandler):
         named = host in ("127.0.0.1", "localhost") or host.endswith(".localhost")
         return named and self.client_address[0] in ("127.0.0.1", "::1")
 
-    def known(self) -> bool:
+    def known(self, opening: bool = False) -> bool:
+        """Through the tunnel: the edge's sign-in. On its own computer: a browser there needs no key, as for the
+        lodge's own page. What another site open in that browser asks for is not the phone asking, so it gets
+        nothing; opening the page itself (opening=True) may start anywhere, a link included."""
         if self.passed_on():
             return self.edge_owner()
-        jar = dict(p.strip().split("=", 1) for p in (self.headers.get("Cookie") or "").split(";") if "=" in p)
-        with LOCK, db() as c:
-            row = c.execute("select v from kv where k='login'").fetchone()
-        return bool(row and jar.get("lp") and secrets.compare_digest(jar["lp"], row[0]))
+        return self.at_home() and (opening or self.headers.get("Sec-Fetch-Site") in (None, "same-origin", "none"))
 
     def ours(self) -> bool:
         """A change must come from this page itself, never from another site open in the same browser."""
@@ -1575,17 +1567,6 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(403, {"error": self.access_error})
         url = urllib.parse.urlsplit(self.path)
         q = urllib.parse.parse_qs(url.query, keep_blank_values=True)
-        if "k" in q and self.passed_on():  # the one-time link is this computer's door only
-            return self.answer(403, {"error": "the one-time link opens the phone on its own computer only"})
-        if url.path == "/" and q.get("k"):
-            with LOCK, db() as c:
-                row = c.execute("select v from kv where k='code'").fetchone()
-                if not (row and secrets.compare_digest(q["k"][0], row[0])):
-                    return self.answer(403, b"That link was used already, or is not this phone's. Ask for a new one.", "text/plain")
-                token = secrets.token_urlsafe(32)
-                c.execute("delete from kv where k='code'")
-                c.execute("insert into kv(k, v) values('login', ?) on conflict(k) do update set v=excluded.v", (token,))
-            return self.answer(303, b"", "text/plain", {"Location": "/", "Set-Cookie": f"lp={token}; Path=/; HttpOnly; SameSite=Strict"})
         if url.path == "/sw.js":
             return self.answer(200, Path(__file__).with_name("sw.js").read_bytes(), "text/javascript")
         if url.path == "/sealed.html":
@@ -1595,7 +1576,7 @@ class Page(http.server.BaseHTTPRequestHandler):
                                {"Content-Security-Policy": SEALED_POLICY})
         if url.path.startswith(("/files/", "/voice/")):
             if not self.known():
-                return self.answer(403, {"error": "not logged in"})
+                return self.answer(403, {"error": "only the phone's own page may ask for this"})
             key = url.path.split("/", 2)[2]
             if not FILE_ID.fullmatch(key) or not (DATA / "uploads" / key).is_file():
                 return self.answer(404, {"error": "file unavailable"})
@@ -1612,7 +1593,7 @@ class Page(http.server.BaseHTTPRequestHandler):
                                 "Content-Security-Policy": "sandbox; default-src 'none'"})
         if url.path.startswith("/api/"):
             if not self.known():
-                return self.answer(403, {"error": "not logged in"})
+                return self.answer(403, {"error": "only the phone's own page may ask for this"})
             if url.path == "/api/page":
                 try:
                     after, have = (int(q.get(key,["0"])[0]) for key in ("after","v"))
@@ -1663,7 +1644,7 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(200, app_manifest(page), "application/manifest+json")
         if file.resolve() == (DIST / "index.html").resolve():
             page = with_icon(page)
-        if file.resolve() == (DIST / "index.html").resolve() and self.known() and (origin := lodge_origin()):
+        if file.resolve() == (DIST / "index.html").resolve() and self.known(opening=True) and (origin := lodge_origin()):
             locked = b"content=\"frame-src 'none'\""
             if page.count(locked) == 1:
                 page = page.replace(locked, f"content=\"frame-src 'self' {origin}\"".encode())
@@ -1673,7 +1654,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if not self.at_home():
             return self.answer(403, {"error": self.access_error})
         if not (self.known() and self.ours()):
-            return self.answer(403, {"error": "not logged in on this computer"})
+            return self.answer(403, {"error": "only the phone's own page may change things"})
         url = urllib.parse.urlsplit(self.path)
         if url.path in ("/api/files", "/api/voice"):
             q = urllib.parse.parse_qs(url.query, keep_blank_values=True)
@@ -1823,7 +1804,4 @@ async def main() -> None:
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:2] == ["link"]:
-        print(f"http://{APP}.localhost:{urllib.parse.urlsplit(LODGE_API).port or 80}/?k={login_code()}")
-    else:
-        asyncio.run(main())
+    asyncio.run(main())
