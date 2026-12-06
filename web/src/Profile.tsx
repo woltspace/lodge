@@ -7,7 +7,7 @@ import { HatGrid, putFace, putLook } from "./HatShop";
 import { mix, woltColor, woltFace } from "./Message";
 import type { Msg, State } from "./room";
 import { personAvatar, verbs } from "./sprites";
-import { HATS, NO_HAT, hatSrc, woltHat, worn } from "./hats";
+import { NO_HAT, woltHat, worn } from "./hats";
 import { mood, type Who } from "./WoltStrip";
 import { ago, threadTitle, ThreadHat } from "./Threads";
 
@@ -169,13 +169,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
         </button>)}
         {lodge && mayHat && <>
           <div className={sec}>Hat</div>
-          <button type="button" onClick={() => setHats(!hats)} aria-expanded={hats}
-            className="w-full flex items-center gap-2.5 py-2 border-0 border-t border-line bg-transparent text-left cursor-pointer">
-            <span className="flex-none w-6 h-6 grid place-items-center">{hatSrc(hatNow) ? <img src={hatSrc(hatNow)} alt="" className="pixel w-6 h-6 object-contain" /> : <Shirt size={16} className="text-dim" />}</span>
-            <span className="flex-1 min-w-0 font-mono text-[13px] font-semibold">{HATS.find((h) => h.id === hatNow)?.name || "no hat"}</span>
-            <span className="flex-none font-mono text-[11px] text-acc">{hats ? "done" : "change"}</span>
-          </button>
-          {hats && <div className="-mx-4"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
+          <div className="-mx-4"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>
         </>}
       </div>
     </div>
