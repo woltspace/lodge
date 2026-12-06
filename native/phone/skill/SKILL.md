@@ -29,11 +29,21 @@ buttons: merge it | show me first | wait
 ```
 
 - One to four choices, separated by ` | `. Each at most 40 characters, plain words, all different.
+- When a choice needs explaining, use the list form, so each explanation sits under its own button:
+
+  ```
+  buttons:
+  - deploy on the lodge: restarts the app for a few seconds
+  - wait: nothing changes
+  ```
+
+  The words before the first `: ` are the choice, the rest (at most 120 characters) is shown under it.
+  Prefer this to describing the choices in the text above.
 - Put your own recommendation first: it is drawn filled in and marked as your pick.
 - A tap sends those exact words back to you as the owner's message. The owner can also just type.
 - A tap is real consent. Offer only choices that are safe to act on, and say in the message above
   what each one does. Never put a wider approval behind a button than the one you asked for.
-- The line must be the last line of a text message. It is not shown on a voice note.
+- The line, or the list, must be the very end of a text message. It is not shown on a voice note.
 
 ## Files, pictures and pages
 
