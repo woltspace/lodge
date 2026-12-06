@@ -39,7 +39,7 @@ buttons: merge it | show me first | wait
 
   The words before the first `: ` are the choice, the rest (at most 120 characters) is shown under it.
   Prefer this to describing the choices in the text above.
-- Put your own recommendation first: it is drawn filled in and marked as your pick.
+- Put your own recommendation first: it is the one drawn filled in.
 - A tap sends those exact words back to you as the owner's message. The owner can also just type.
 - A tap is real consent. Offer only choices that are safe to act on, and say in the message above
   what each one does. Never put a wider approval behind a button than the one you asked for.
