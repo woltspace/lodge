@@ -2,6 +2,9 @@
 import { becomeGuest, needsName, relayKeyMissing, relayRoom, onRelayState, type PipeState } from "./relay";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "./Composer";
+import { markSentMotion } from "./sentMotion";
+import { phoneMotion } from "./motionStyle";
+import { sendHandoff } from "./sendHandoff";
 import { Listening, type Recording } from "./Listening";
 import { Message, type Ctx, woltFace, roomWolts } from "./Message";
 import { iosApp, say, send, sendWithProgress, useRoom, type Msg } from "./room";
@@ -57,12 +60,24 @@ function useFit() {
 
 // Who's working: a fixed one-line slot under the last message, wolts side by side, chewing on a line of lore.
 // A wolt its connector can't reach shows that instead: its messages wait, in order, and arrive once it's back.
-function Gnaw({ ctx, working, away = {}, place }: { ctx: Ctx; working: Record<string, unknown>; away?: Record<string, number>; place: string }) {
+function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Record<string, unknown>; away?: Record<string, number>; place: string; last?: Msg }) {
   const [tick, setTick] = useState(0);
+  const [handoff, setHandoff] = useState<"sending" | "sent" | "">("");
+  const pendingId = useRef("");
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 2400); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const next = sendHandoff(pendingId.current, last, ctx.me);
+    pendingId.current = next.pendingId;
+    setHandoff(next.phase);
+    if (next.phase !== "sent") return;
+    const t = window.setTimeout(() => setHandoff(""), phoneMotion.sentNoticeMs);
+    return () => clearTimeout(t);
+  }, [place, ctx.me, last?.cid, last?.kind, last?.email, last?.pending, last?.failed]);
   const here = ctx.busy ? ctx.busy(place) : ctx.wolts.filter((w) => working[w.wolt]);  // working in this feed only
   const on = ctx.wolts.filter((w) => here.includes(w) || away[w.wolt]);
-  return <div className="flex items-center gap-1.5 h-[38px] px-3 pb-2 overflow-hidden">
+  return <div className="flex items-center gap-1.5 h-[52px] px-3 pt-3 pb-2 overflow-hidden" aria-live="polite">
+    {!on.length && handoff && <span className="flex items-center gap-1.5 px-2.5 py-1 bg-panel border border-line rounded-lg font-mono text-xs text-dim">
+      {handoff === "sending" ? "Sending…" : "Sent"}</span>}
     {on.map((w) => { const lines = LORE[w.creature] || LORE.beaver;
       // one width whatever the line says, so it stays put under a finger; a tap opens the wolt's terminal where there is one
       const href = ctx.showTerminal ? undefined : ctx.terminals?.[w.wolt], Tag = ctx.showTerminal ? "button" : href ? "a" : "div";
@@ -368,7 +383,7 @@ export function Feed({ list, ctx, working, away, replies, seen, open, divider, s
         out.push(<AgentRun key={"run:" + key} id={key} msgs={runs.get(key)!} ctx={ctx} on={fold} shown={!fold || peek.has(key)} lit={lit === key} toggle={(at) => toggleRun(key, at)}>{nodes}</AgentRun>);
       }
       return out; })()}
-    <Gnaw ctx={ctx} working={working} away={away} place={place} />
+    <Gnaw ctx={ctx} working={working} away={away} place={place} last={list[list.length - 1]} />
     <div ref={pad} aria-hidden style={{ height: 0 }} />
   </div></div>
     {far && <button type="button" aria-label="Jump to the newest" onClick={() => toBottom()}
@@ -888,6 +903,7 @@ export function App() {
   const voiceAt = useRef(new Map<string, { thread?: string; at: number }>());
   function voiceStart(seconds: number) {
     const cid = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t = thread || undefined, at = Date.now() / 1000;
+    markSentMotion(cid);
     voiceAt.current.set(cid, { thread: t, at });
     setListening(false);
     setMsgs((m) => [...m, { id: cid, cid, n: after.current + 0.9, at, kind: "human", email: state.me, text: "", audio: "local", seconds, pending: true, thread: t }]); stick();
@@ -957,6 +973,7 @@ export function App() {
   // shown at once, from the phone's own copies, with how far the upload has got; the room's copy takes its place when it lands
   async function files(list: File[], text: string, at: string = thread) {
     const t = at || undefined, cid = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    markSentMotion(cid);
     const local = list.map((f) => ({ name: f.name, type: (f.name.match(/\.([a-z0-9]{1,8})$/i)?.[1] || f.type.split("/")[1] || "").toLowerCase(), size: f.size, url: URL.createObjectURL(f) }));  // its type as the room says it: the extension
     stick();
     setMsgs((m) => [...m, { id: cid, cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text, files: local, pending: true, progress: "sending", thread: t }]);
@@ -983,6 +1000,7 @@ export function App() {
   async function text(t: string) {
     stick();
     const o: Typed = { cid: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, thread: thread || undefined };
+    markSentMotion(o.cid);
     setMsgs((m) => [...m, { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: t, pending: true, thread: o.thread }]);
     if (chatsHome && !thread && !lobby) setThread(o.cid);  // from home, a message starts a chat: go straight into it
     sendTyped(o);
@@ -1010,6 +1028,7 @@ export function App() {
   // your words, sent in a chat (a tapped answer, a /talk)
   function sayIn(t: string, text: string) {
     const o: Typed = { cid: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, thread: t };
+    markSentMotion(o.cid);
     setMsgs((m) => [...m, { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text, pending: true, thread: t }]);
     sendTyped(o);
   }
@@ -1023,6 +1042,7 @@ export function App() {
     for (const w of state.members.wolts) if (!(w.wolt in who)) who[w.wolt] = agents[w.wolt] ? "in" : "paused";
     const group = !!state.lodge && Object.values(agents).filter(Boolean).length >= 2;  // a lodge phone: you + several wolts
     const o: Typed = { cid: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, ...(title ? { title } : {}), ...(Object.keys(who).length ? { who } : {}), ...(group ? { group: true } : {}) };
+    markSentMotion(o.cid);
     setMsgs((m) => [...m, { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: t, pending: true, ...(title ? { title } : {}) }]);
     setThread(o.cid);
     await sendTyped(o);
