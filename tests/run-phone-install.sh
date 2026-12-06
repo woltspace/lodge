@@ -25,6 +25,10 @@ native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail
     --access-team fixture.cloudflareaccess.com --access-aud test-aud
 active="$WOLTSPACE_WOLTS_DIR/.space/connectors/phone"
 before=$(stat -c '%i:%Y:%s' "$cfg")
+# The skill for wolts ships beside the connector, where the phone points each session once.
+cmp -s native/phone/skill/SKILL.md "$active/skill/SKILL.md"
+shared="$WOLTSPACE_WOLTS_DIR/.space/shared-skills/lodge-app/SKILL.md"
+cmp -s native/phone/skill/SKILL.md "$shared"
 release=$(readlink "$active")
 SSL_CERT_FILE=/tmp/issuer.pem /opt/woltspace/tools/woltspace/bin/woltspace serve --no-doctor > /tmp/test-lodge.log 2>&1 &
 lodge=$!
@@ -74,6 +78,24 @@ curl -fsS -H "$host" -H "$out" -H "$jwt" "$app/api/state" > /tmp/state
 python3 -c 'import json; s=json.load(open("/tmp/state")); assert s["me"]=="test.owner@gmail.com" and not s.get("messages")'
 native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com
 test "$release" = "$(readlink "$active")"
+# A skill someone else put under that name is left as it is.
+cp "$shared" /tmp/ours.md
+echo "the owner's own" > "$shared"
+native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com | grep -q 'lodge-app left alone'
+grep -qx "the owner's own" "$shared"
+# The lodge's notice inside our copy is not a change; an older copy of ours is replaced.
+python3 - "$shared" /tmp/ours.md <<'SK'
+import sys
+ours = open(sys.argv[2]).read()
+head, body = ours.split("\n---\n", 1)
+open(sys.argv[1], "w").write(head + "\n---\n<!-- WOLTSPACE:LODGE-SKILL-NOTICE:BEGIN -->\nnotice\n<!-- WOLTSPACE:LODGE-SKILL-NOTICE:END -->\n" + body)
+SK
+cp "$shared" /tmp/noticed.md
+native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com | grep -q 'lodge-app unchanged'
+cmp -s "$shared" /tmp/noticed.md
+echo "older text" >> "$shared"
+native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com | grep -q 'lodge-app written'
+cmp -s "$shared" /tmp/ours.md
 test "$before" = "$(stat -c '%i:%Y:%s' "$cfg")"
 kill -0 "$oldpid"
 curl -fsS http://127.0.0.1:4391/ | grep -qx legacy

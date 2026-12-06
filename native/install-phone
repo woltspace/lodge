@@ -8,6 +8,7 @@ import getpass
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,6 +29,31 @@ def runtime_lib():
         root = Path(os.environ.get("WOLTSPACE_DIR") or "/workspace/woltspace")
         return root / "container/lib"
     return RuntimeLayout.from_env().runtime_lib
+
+
+SHIPPED = "<!-- Shipped with the Lodge app."
+NOTICE = re.compile(r"<!-- WOLTSPACE:LODGE-SKILL-NOTICE:BEGIN -->.*?<!-- WOLTSPACE:LODGE-SKILL-NOTICE:END -->\n*", re.S)
+
+
+def share_skill(area):
+    """The app's skill for wolts, as the lodge skill lodge-app: the lodge links it into every wolt at its next session.
+    Only a copy this installer wrote is ever replaced."""
+    ours = (SOURCE / "phone/skill/SKILL.md").read_text()
+    folder = area / "shared-skills/lodge-app"
+    target = folder / "SKILL.md"
+    if folder.is_symlink() or target.is_symlink() or (folder.exists() and not folder.is_dir()):
+        return f"Lodge skill lodge-app left alone: {folder} is not a plain folder."
+    if target.exists():
+        has = target.read_text()
+        if SHIPPED not in has:
+            return f"Lodge skill lodge-app left alone: {target} was not written by this installer."
+        if NOTICE.sub("", has).split() == ours.split():  # the lodge adds its own notice under the heading lines
+            return f"Lodge skill lodge-app unchanged at {target}."
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / ".SKILL.md.new"
+    tmp.write_text(ours)
+    os.replace(tmp, target)
+    return f"Lodge skill lodge-app written at {target}: wolts have it from their next session."
 
 
 def install(args):
@@ -96,6 +122,7 @@ def install(args):
         # The supervisor treats every declared config key as required.
         manifest["secrets"] = [pair for pair in manifest["secrets"] if settings.get(pair[1])]
         files = {name: SOURCE / "phone" / name for name in ("phone_connector.py", "app.py", "access_login.py", "sw.js", "requirements.txt")}
+        files["skill/SKILL.md"] = SOURCE / "phone/skill/SKILL.md"  # how wolts write in the app; the phone points sessions at it
         files.update({str(path.relative_to(ROOT)):path for path in (ROOT / "dist").rglob("*") if path.is_file()})
         for name in ("icon-180.png", "icon-512.png", "room-icon.png", "manifest.webmanifest"):
             files["dist/" + name] = ROOT / name
@@ -129,6 +156,7 @@ def install(args):
             channels["phone"] = settings
             config.parent.mkdir(parents=True, exist_ok=True)
             write_json_atomic(config, cfg)
+        print(share_skill(area))
         app.mkdir(parents=True, exist_ok=True)
         if not app_manifest.exists() or json.loads(app_manifest.read_text()) != registration:
             write_json_atomic(app_manifest, registration)
