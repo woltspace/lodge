@@ -1001,6 +1001,22 @@ def test_through_the_tunnel_the_edges_sign_in_is_the_door(door, edge):
     assert phone.after(0) == []
 
 
+def test_the_lodge_keeps_the_sign_in_and_hands_the_owner_over(door, edge, monkeypatch):
+    """Core's app proxy drops Cloudflare's token: what passed Access at the edge comes in with no token, from the
+    lodge on this computer, under a local name. In only while Access really stands in front of the address."""
+    phone, ask = door
+    import access_login
+    front = {"team": "jerpint.cloudflareaccess.com"}
+    monkeypatch.setattr(access_login, "discover", lambda origin: (front["team"], "aud" if front["team"] else ""))
+    proxied = {"Cf-Connecting-Ip": "203.0.113.9", "X-Forwarded-For": "203.0.113.9"}
+    assert ask("GET", "/api/state", **proxied)[0] == 200  # Host is 127.0.0.1:<port>, as the lodge's proxy sends it
+    assert ask("GET", "/api/state", Host="native-phone.example.com", **proxied)[0] == 403  # not handed over locally
+    assert ask("GET", "/api/state", **{"X-Forwarded-For": "203.0.113.9"})[0] == 403  # not brought by Cloudflare
+    front["team"] = ""
+    status, _, body = ask("GET", "/api/state", **proxied)
+    assert status == 403 and json.loads(body)["error"].startswith("open the phone at the lodge's own address")
+
+
 def test_no_key_on_its_own_computer_opens_nothing_through_the_tunnel(door, edge):
     phone, ask = door
     assert ask("GET", "/api/state")[0] == 200  # this computer
