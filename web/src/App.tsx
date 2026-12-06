@@ -1186,6 +1186,8 @@ export function App() {
         hasChat={(w) => chatsByWolt(roots, replies, state, seen).some((c) => c.wolt === w)}
         onOpen={(w) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); setStarting(false); setOnly(""); if (dm) open(dm.id); }} onStart={startChat} onClose={() => { setStarting(false); setOnly(""); }} />}
   </>;
+  // a picture opened full size: drawn over the phone's page and over the dock alike
+  const viewer = viewing && <Viewer urls={viewing.urls} names={viewing.names} at={viewing.at} close={() => setViewing(null)} />;
   const voiceUi = <>
       {error && <div onClick={() => setError("")} className="absolute left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[1600] font-mono text-xs bg-panel text-acc border border-acc px-3 py-1.5 rounded-lg cursor-pointer shadow-[0_2px_10px_#18100a1f]">&gt; {error}</div>}
       {listening !== false && <Listening sprite={woltFace(me?.wolt, me?.creature)} audio={listening} onSend={voiceStart} onDone={voice} onBlocked={() => setMicBlocked(true)} />}
@@ -1295,7 +1297,7 @@ export function App() {
           <button type="button" aria-label="Close" onClick={() => setMicBlocked(false)} className="w-9 rounded-lg border border-line bg-transparent text-dim cursor-pointer">✕</button>
         </div>
       </div>}
-      {viewing && <Viewer urls={viewing.urls} names={viewing.names} at={viewing.at} close={() => setViewing(null)} />}
+      {viewer}
       {!beside && boardView}
       {!beside && pageView(false)}
     </div>
@@ -1304,7 +1306,7 @@ export function App() {
   // the dock: a lodge phone on a wide screen. ?dock=0 gives the desk as it was before the dock (kept while the dock settles in).
   const undocked = new URLSearchParams(location.search).get("dock") === "0";
   if (solo && wide && !pageTab && !undocked) return <div className="h-full">{!loading && <Suspense fallback={null}>
-    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}</>} first={deskTabs.map((c) => c.id)} exit={() => { location.href = location.pathname + "?dock=0"; }} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} lodgeBase={wrapper.on ? elsewhere(state.lodge_url) : ""}
+    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} exit={() => { location.href = location.pathname + "?dock=0"; }} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} lodgeBase={wrapper.on ? elsewhere(state.lodge_url) : ""}
       site={(w) => (wrapper.on && elsewhere(state.lodge_url) ? <TrustedSite key={w} base={elsewhere(state.lodge_url)} wolt={w} /> : <SiteView key={w} wolt={w} />)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
   if (!desk) return solo && wide && undocked ? <>{room}<a href={location.pathname} className="fixed left-[68px] bottom-3 z-[3000] px-2.5 py-1 rounded-lg border border-line bg-panel font-mono text-[12px] text-acc no-underline shadow-[0_2px_10px_#18100a1f]">← back to the dock</a></> : room;
