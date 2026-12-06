@@ -7,34 +7,44 @@ import { UPPER } from "./Sky";
 
 const FAR = UPPER * 0.45;  // let go with the list this close to the very top: refresh
 const WHIRL = 1100;        // the beaver's turn in the sky lasts at least this long
+const REFRESH_LIMIT = 8000; // a stalled request must not leave the pull interaction holding forever
 
 export function PullHome({ onRefresh, children }: { onRefresh?: () => Promise<unknown>; children: ReactNode }) {
   const el = useRef<HTMLDivElement | null>(null), touching = useRef(false), springing = useRef<{ stop: () => void } | null>(null), deepest = useRef(UPPER), holding = useRef(false);
+  const springTimeout = useRef(0);
+  const refreshTimeout = useRef(0), settleTimeout = useRef(0), mounted = useRef(true);
   const [busy, setBusy] = useState(false);
   const stopSpring = () => {
+    clearTimeout(springTimeout.current); springTimeout.current = 0;
     springing.current?.stop(); springing.current = null;
-    if (el.current) el.current.style.overflowY = "";
   };
   const spring = () => {
     const l = el.current; if (!l || touching.current || holding.current || springing.current || l.scrollTop >= UPPER) return;
-    l.style.overflowY = "hidden";  // stops a fling's momentum where it is
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      l.scrollTop = UPPER; l.style.overflowY = ""; return;
+      l.scrollTop = UPPER; return;
     }
     springing.current = animate(l.scrollTop, UPPER, {
       type: "spring", stiffness: 260, damping: 32,
       onUpdate: (position) => { l.scrollTop = position; },
-      onComplete: () => { springing.current = null; l.style.overflowY = ""; },
+      onComplete: () => { clearTimeout(springTimeout.current); springTimeout.current = 0; springing.current = null; },
     });
+    // A suspended animation must never leave the list locked against later pulls.
+    springTimeout.current = window.setTimeout(() => { stopSpring(); if (!touching.current && !holding.current) l.scrollTop = UPPER; }, 1400);
   };
   const refresh = () => {
     if (holding.current || !onRefresh) return spring();
     holding.current = true; setBusy(true);
-    const l = el.current; if (l) l.style.overflowY = "hidden";  // the sky holds still while the beaver whirls
     const t0 = Date.now();
-    onRefresh().catch(() => {}).finally(() => setTimeout(() => {
-      holding.current = false; setBusy(false); if (el.current) el.current.style.overflowY = ""; spring();
-    }, Math.max(0, WHIRL - (Date.now() - t0))));
+    let finished = false;
+    const finish = () => {
+      if (finished || !mounted.current) return;
+      finished = true; clearTimeout(refreshTimeout.current); clearTimeout(settleTimeout.current);
+      holding.current = false; setBusy(false); spring();
+    };
+    refreshTimeout.current = window.setTimeout(finish, REFRESH_LIMIT);
+    Promise.resolve().then(onRefresh).catch(() => {}).finally(() => {
+      if (!finished && mounted.current) settleTimeout.current = window.setTimeout(finish, Math.max(0, WHIRL - (Date.now() - t0)));
+    });
   };
   // no rubber band past the top of the sky: Safari bounces anyway unless the drag itself is stopped there
   useEffect(() => {
@@ -50,12 +60,16 @@ export function PullHome({ onRefresh, children }: { onRefresh?: () => Promise<un
     l.addEventListener("touchmove", move, { passive: false });
     return () => { l.removeEventListener("touchstart", start); l.removeEventListener("touchmove", move); };
   }, []);
-  useEffect(() => () => stopSpring(), []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; holding.current = false; clearTimeout(refreshTimeout.current); clearTimeout(settleTimeout.current); stopSpring(); };
+  }, []);
   return <div className="flex-1 min-h-0 relative flex flex-col">
     {busy && <img src="/room-icon.png" alt="" aria-label="Refreshing" className="pointer-events-none absolute left-1/2 top-16 z-10 -ml-7 w-14 h-14 rounded-full ring-2 ring-white/80 shadow-[0_4px_14px_#18100a40] animate-[whirl_1.1s_cubic-bezier(.3,.7,.3,1)_both]" />}
     <div ref={(l) => { el.current = l; if (l && !l.dataset.tucked) { l.scrollTop = UPPER; l.dataset.tucked = "1"; } }}
       onTouchStart={() => { if (holding.current) return; touching.current = true; deepest.current = UPPER; stopSpring(); }}
       onTouchEnd={() => { if (!touching.current) return; touching.current = false; if (deepest.current <= FAR) refresh(); else spring(); }}
+      onTouchCancel={() => { if (!touching.current) return; touching.current = false; spring(); }}
       onScroll={() => { const l = el.current; if (!l) return; if (touching.current) deepest.current = Math.min(deepest.current, l.scrollTop); else spring(); }}
       className="flex-1 min-h-0 overflow-y-auto [overscroll-behavior-y:none]"><div style={{ minHeight: `calc(100% + ${UPPER}px)` }}>{children}</div></div>
   </div>;
