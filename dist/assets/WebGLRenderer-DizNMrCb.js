@@ -1,1 +1,0 @@
-export{n as WebGLRenderer}from"./world-DD0Uhgji.js";
