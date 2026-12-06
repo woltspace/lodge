@@ -42,7 +42,9 @@ export function PageTile({ m, ctx }: { m: Msg; ctx: Ctx }) {
 }
 
 // mark: where the room says this page stands ({v, n} from /api/state); when it moves, the viewer asks for what's new
-export function PageViewer({ id, mark, ctx, close, tab, docked }: { id: string; mark?: { v: number; n: number }; ctx: Ctx; close: () => void; tab?: boolean; docked?: boolean }) {  // docked: beside the chat on a wide screen, filling the pane it's put in
+export function PageViewer({ id, mark, ctx, close, tab, docked, bare }: { id: string; mark?: { v: number; n: number }; ctx: Ctx; close: () => void; tab?: boolean; docked?: boolean;
+  bare?: boolean }) {  // bare: only the page, edge to edge: what holds it already says its name (a tab), so no title bar and no frame within a frame
+   // docked: beside the chat on a wide screen, filling the pane it's put in
    // tab: the page alone in a browser tab of its own
   const frame = useRef<HTMLIFrameElement>(null);
   const [page, setPage] = useState<{ title?: string; by?: string; v: number; html: string } | null>(null);
@@ -111,7 +113,7 @@ export function PageViewer({ id, mark, ctx, close, tab, docked }: { id: string; 
   const wide = !tab && !docked && typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
   const sheet = <div className={wide ? "relative z-[1] flex flex-col bg-paper w-[min(1100px,92vw)] h-[88vh] rounded-2xl overflow-hidden shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)]" : "fixed inset-0 z-[2900] flex flex-col bg-paper"} role="dialog" aria-label={page?.title || "Page"}
     style={wide ? undefined : { transform: dy ? `translateY(${dy}px)` : undefined, transition: from.current === null ? "transform .2s" : "none" }}>
-    <div {...(wide || tab || docked ? {} : pull)} className="flex-none touch-none border-b border-line bg-panel pt-[env(safe-area-inset-top)]">
+    {!bare && <div {...(wide || tab || docked ? {} : pull)} className="flex-none touch-none border-b border-line bg-panel pt-[env(safe-area-inset-top)]">
       {wide || tab || docked ? <div className="h-2" /> : <div className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-line" />}
       <div className="flex items-center gap-2 px-4 pb-2 pt-1">
         <div className="min-w-0 flex-1">
@@ -122,12 +124,12 @@ export function PageViewer({ id, mark, ctx, close, tab, docked }: { id: string; 
           className="grid h-10 w-10 flex-none place-items-center text-dim hover:text-ink"><ExternalLink size={19} /></a>}
         {!tab && <button type="button" aria-label="Close the page" onClick={close} className="grid h-10 w-10 flex-none place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={22} /></button>}
       </div>
-    </div>
+    </div>}
     {page ? <SealedFrame ref={frame} key={page.v} title={page.title || "Page"} html={page.html}
-      className="m-2.5 min-h-0 flex-1 rounded-xl border border-line bg-white" />
+      className={bare ? "min-h-0 flex-1 border-0 bg-white" : "m-2.5 min-h-0 flex-1 rounded-xl border border-line bg-white"} />
       : <div className="flex-1 grid place-items-center font-mono text-sm text-dim">{trouble === "missing" ? "The room doesn't have this page anymore." : trouble ? "Can't reach the room, trying again…" : "…"}</div>}
     {page && trouble === "unreachable" && <div className="flex-none text-center font-mono text-[11px] text-acc">Can't reach the room, trying again…</div>}
-    <div className="flex-none px-4 pb-[max(10px,env(safe-area-inset-bottom))] text-center font-mono text-[10.5px] text-dim">
+    <div data-seal-note className="flex-none px-4 pb-[max(10px,env(safe-area-inset-bottom))] text-center font-mono text-[10.5px] text-dim">
       🔒 Sealed: it can only save this board. It can't read the chat, your phone or the internet.</div>
   </div>;
   const asking = ask ? <LinkAsk url={ask} close={() => setAsk("")} /> : null;

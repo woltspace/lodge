@@ -116,3 +116,42 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
 @keyframes ls-cloud { from { transform: translateX(calc(100cqw + 400px)); } to { transform: translateX(-400px); } }
 .ls-cloud { position: absolute; left: 0; opacity: .88; animation: ls-cloud linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ls-scene *, .ls-shimmer { animation: none !important; } .ls-cloud, .ls-leaf { display: none; } }
+
+/* The dock trial: dockview's light theme, with the lodge's colours put on its own variables (nothing of its layout is touched). */
+.lodge-dock .dockview-theme-light {
+  --dv-group-view-background-color: var(--color-paper);
+  --dv-tabs-and-actions-container-background-color: #d9d0c0;
+  --dv-tabs-and-actions-container-height: 40px;
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--color-paper);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-paper);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--color-ink);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-ink);
+  --dv-activegroup-hiddenpanel-tab-color: #5c4d3c;
+  --dv-inactivegroup-hiddenpanel-tab-color: #5c4d3c;
+  --dv-tab-divider-color: #18100a26;
+  --dv-separator-border: #c4b89e;
+  --dv-tab-border-radius: 8px 8px 0 0;
+  --dv-drag-over-background-color: #c4531e2e;
+  --dv-drag-over-border-color: var(--color-acc);
+  --dv-edge-dock-indicator-color: var(--color-acc);
+  --dv-active-sash-color: var(--color-acc);
+  --dv-icon-hover-background-color: #18100a14;
+  --dv-paneview-active-outline-color: var(--color-acc);
+}
+.lodge-dock .dv-tabs-and-actions-container { border-bottom: 1px solid #c4b89e; padding: 0 8px; align-items: flex-end; }
+.lodge-dock .dv-tab { padding: 0; height: 34px; overflow: visible; }
+.lodge-dock .dv-tab.dv-active-tab { box-shadow: inset 0 2px 0 var(--color-acc); border: 1px solid #c4b89e; border-bottom: 0; height: 35px; margin-bottom: -1px; }
+.lodge-dock .dv-tab.dv-inactive-tab:hover { background: #f5f1e866; }
+
+/* Inside a chat's tab, the strip over what the wolt shows you is a step lighter than the dock's own tab strip,
+   so the two read as two levels: tabs of the dock above, tabs of this chat's side below. */
+.lodge-side [role="tablist"] { background: #ece6d9; border-bottom-color: var(--color-line); }
+
+/* In the lodge's dock the notes under a sealed page, site or board are not shown: they speak of pages from outside
+   agents, and here everything shown is from your own wolts. The seal itself is unchanged. */
+.lodge-dock [data-seal-note] { display: none; }
+/* nor the bar over a wolt's site (its name, reload, new tab): the tab already says whose site it is */
+.lodge-dock [data-site-bar] { display: none; }
