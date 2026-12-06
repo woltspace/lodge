@@ -21,7 +21,7 @@ From this checkout, with the lodge's Python launcher and `uv` on PATH:
 Then start the lodge. There is nothing to choose and nothing to type about addresses or sign-ins: the Lodge is a lodge app like any other.
 
 - **A lodge with a named tunnel** serves it at `native-phone.<the lodge's domain>`, behind the same Cloudflare Access sign-in as the lodge's other apps. Whoever the owner lets in there is let in here. The Lodge finds out by itself which sign-in protects its address, and lets a request from outside in only when it carries a real one. An address with no sign-in in front of it stays closed to the outside.
-- **A lodge without a tunnel** serves it on its own computer only, at `http://native-phone.localhost:7777`. The installer prints the command that gives a one-time link to open it.
+- **A lodge without a tunnel** serves it on its own computer only, at `http://native-phone.localhost:7777`. A browser on that computer opens it with no key, like the lodge's own page.
 
 `--owner NAME` sets the name the owner's messages carry (default: the computer's user name). The other options are for tests and unusual setups; see `native/install-phone --help`.
 

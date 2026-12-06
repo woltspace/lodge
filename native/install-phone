@@ -133,9 +133,8 @@ def install(args):
         if not app_manifest.exists() or json.loads(app_manifest.read_text()) != registration:
             write_json_atomic(app_manifest, registration)
         print(f"App native-phone registered, port {settings['app_port']}: the lodge serves it like its other apps.")
-        print(f"On this computer, once the lodge runs it, a one-time link opens it:\n  "
-              f"WOLTSPACE_CONNECTOR_DATA={shlex.quote(str(area / 'phone'))} {shlex.quote(sys.executable)} "
-              f"{shlex.quote(str(active / 'phone_connector.py'))} link")
+        print("On this computer, once the lodge runs it, open it at the app's name on the lodge's own address, "
+              "for example http://native-phone.localhost:7777. No key is needed there.")
         print(f"Connector {'already installed' if current else 'installed'} at {active}.")
         print(f"Phone settings {'unchanged' if settings == old else 'written'} in {config}. Port {settings['port']}.")
         print("The lodge loads this configuration on startup.")

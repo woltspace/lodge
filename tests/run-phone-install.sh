@@ -39,9 +39,10 @@ app=http://127.0.0.1:4399
 for i in $(seq 1 30); do if curl -s -o /dev/null "$app/"; then break; fi; sleep 1; done
 host='Host: native-phone.localhost'
 out='Cf-Connecting-Ip: 203.0.113.9'  # as every request through the tunnel arrives
-# On its own computer the page is served, and the chats wait for the one-time link.
+# On its own computer the phone opens with no key; another site open in the same browser is given nothing.
 test "$(curl -s -o /dev/null -w '%{http_code}' "$app/")" = 200
-test "$(curl -s -o /dev/null -w '%{http_code}' "$app/api/state")" = 403
+test "$(curl -s -o /dev/null -w '%{http_code}' "$app/api/state")" = 200
+test "$(curl -s -H 'Sec-Fetch-Site: cross-site' -o /dev/null -w '%{http_code}' "$app/api/state")" = 403
 # From outside: nothing without a real sign-in for this address.
 test "$(curl -s -H "$out" -o /dev/null -w '%{http_code}' "$app/")" = 403
 test "$(curl -s -H "$host" -H "$out" -H 'Cf-Access-Authenticated-User-Email: test.owner@gmail.com' -o /dev/null -w '%{http_code}' "$app/api/state")" = 403
@@ -71,7 +72,6 @@ assert b'href="data:image/png;base64,' in served[len(head):len(served) - len(tai
 PAGE
 curl -fsS -H "$host" -H "$out" -H "$jwt" "$app/api/state" > /tmp/state
 python3 -c 'import json; s=json.load(open("/tmp/state")); assert s["me"]=="test.owner@gmail.com" and not s.get("messages")'
-test "$(curl -s -H "$host" -H "$out" -H "$jwt" -o /dev/null -w '%{http_code}' "$app/?k=x")" = 403
 native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com
 test "$release" = "$(readlink "$active")"
 test "$before" = "$(stat -c '%i:%Y:%s' "$cfg")"

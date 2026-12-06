@@ -280,24 +280,28 @@ def door(phone, tmp_path):
     loop.call_soon_threadsafe(loop.stop)
 
 
+OTHER_SITE = {"Sec-Fetch-Site": "cross-site"}  # how a browser marks what another site's page asks for
+
+
 def log_in(phone, ask):
-    status, headers, _ = ask("GET", "/?k=" + phone.login_code())
-    assert status == 303
-    return headers["Set-Cookie"].split(";")[0]
+    """Nothing to do on the phone's own computer any more: no key, no cookie. The tests below still pass what this
+    returns as their cookie, which shows a cookie plays no part."""
+    return "lp=unused"
 
 
-def test_the_page_is_served_but_the_chats_need_the_one_time_link(door):
+def test_on_its_own_computer_the_phone_opens_with_no_key(door):
     phone, ask = door
     assert ask("GET", "/")[0] == 200
-    assert ask("GET", "/api/state")[0] == 403
-    assert ask("GET", "/?k=wrong")[0] == 403
-    code = phone.login_code()
-    status, headers, _ = ask("GET", "/?k=" + code)
-    cookie = headers["Set-Cookie"]
-    assert status == 303 and "HttpOnly" in cookie and "SameSite=Strict" in cookie
-    assert ask("GET", "/?k=" + code)[0] == 403  # a link works once
-    status, _, body = ask("GET", "/api/state", Cookie=cookie.split(";")[0])
+    status, _, body = ask("GET", "/api/state")
     assert status == 200 and json.loads(body)["lodge"] is True
+    assert ask("GET", "/api/state", **{"Sec-Fetch-Site": "same-origin"})[0] == 200
+    # another site open in the same browser is not the phone: it is given nothing, and can change nothing
+    for other in ("cross-site", "same-site"):
+        assert ask("GET", "/api/state", **{"Sec-Fetch-Site": other})[0] == 403
+        assert ask("POST", "/api/messages", {"text": "hi", "who": {"softie": "in"}}, **{"Sec-Fetch-Site": other})[0] == 403
+        assert ask("GET", "/", **{"Sec-Fetch-Site": other})[0] == 200  # a link from anywhere still opens the page
+    assert ask("GET", "/api/state", Host="phone.example.com")[0] == 403  # only under this computer's own name
+    assert phone.after(0) == []
 
 
 def test_anything_passed_on_by_a_proxy_or_under_another_name_is_not_at_home(door):
@@ -313,7 +317,7 @@ def test_another_site_in_the_same_browser_cannot_write(door):
     body = {"text": "hi", "who": {"softie": "in"}}
     assert ask("POST", "/api/messages", body, Cookie=cookie, Origin="https://evil.example")[0] == 403
     assert ask("POST", "/api/messages", body, Cookie=cookie, **{"Sec-Fetch-Site": "cross-site"})[0] == 403
-    assert ask("POST", "/api/messages", body)[0] == 403
+    assert ask("POST", "/api/messages", body, **OTHER_SITE)[0] == 403
     assert phone.after(0) == []
 
 
@@ -369,7 +373,7 @@ def test_phone_upload_and_document_reply(door):
     assert status == 200
     files = json.loads(body)["files"]
     for f, content in zip(files, (b"img", b"ok")):
-        assert ask("GET", f["url"])[0] == 403
+        assert ask("GET", f["url"], **OTHER_SITE)[0] == 403
         assert ask("GET", f["url"], Cookie=cookie)[2] == content
     asyncio.run_coroutine_threadsafe(phone.drain_thread(c["thread"]), phone.LOOP).result(5)
     assert [(b["media"], b["caption"]) for k, r, _, b in phone.CLIENT.events if k == "attachment" and r == route] == [
@@ -450,22 +454,22 @@ def test_board_and_site_contract(door, monkeypatch):
     cookie = log_in(phone, ask)
     for endpoint, content in (("board", "my board"), ("site", "my site")):
         path = "/api/" + endpoint + "?wolt=softie"
-        assert ask("GET", path)[0] == 403
+        assert ask("GET", path, **OTHER_SITE)[0] == 403
         assert json.loads(ask("GET", path, Cookie=cookie)[2]) == {"html": content}
         assert ask("GET", path.replace("softie", "unknown"), Cookie=cookie)[0] == 404
     assert phone.state(0)["status"]["softie"]["board"] == "board.html"
     assert ask("GET", "/api/site?wolt=softie&page=../x.html", Cookie=cookie)[0] == 404
 
 
-def test_only_owner_index_gets_lodge_frame_policy(door, monkeypatch):
+def test_the_index_gets_the_lodge_frame_policy_and_other_sites_no_wrapper(door, monkeypatch):
     phone, ask = door
     cookie = log_in(phone, ask)
     page = phone.DIST / "index.html"
     locked = b"""<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">"""
     page.write_bytes(locked)
     monkeypatch.setattr(phone, "LODGE_URL", "https://lodge.example")
-    assert ask("GET", "/")[2] == locked
-    assert ask("GET", "/sealed.html")[0] == 404
+    assert ask("GET", "/", Host="phone.example.com")[0] == 403  # never served under another name
+    assert ask("GET", "/sealed.html", **OTHER_SITE)[0] == 404
     assert b"frame-src 'self' https://lodge.example" in ask("GET", "/", Cookie=cookie)[2]
     status, headers, body = ask("GET", "/sealed.html", Cookie=cookie)
     assert status == 200 and b'inner.setAttribute("sandbox", "allow-scripts")' in body
@@ -573,7 +577,7 @@ def test_voice_upload_and_playback(door):
     frame = dict(notification(route, "spoken", session), method="voice", filename="voice.ogg", path=body["path"])
     assert asyncio.run(phone.on_send(frame))["status"] == "delivered"
     url = "/voice/" + phone.after(0)[-1]["audio"]
-    assert ask("GET", url)[0] == 403
+    assert ask("GET", url, **OTHER_SITE)[0] == 403
     status, headers, data = ask("GET", url, Cookie=cookie)
     assert (status, headers["Content-Type"], data) == (200, "audio/ogg", b"OggS-note")
 
@@ -592,7 +596,7 @@ def test_sessions_apps_status_history_routes(door, monkeypatch):
         return io.BytesIO(json.dumps(data).encode())
     monkeypatch.setattr(phone.urllib.request, "urlopen", fetch)
     def read(path):
-        assert ask("GET", path)[0] == 403
+        assert ask("GET", path, **OTHER_SITE)[0] == 403
         code, _, body = ask("GET", path, Cookie=cookie)
         assert code == 200
         return json.loads(body)
@@ -607,7 +611,7 @@ def test_phone_push_subscription_and_closed_page_delivery(door, monkeypatch):
     import pywebpush
     phone, ask = door
     cookie = log_in(phone, ask)
-    assert ask("GET", "/api/push")[0] == 403
+    assert ask("GET", "/api/push", **OTHER_SITE)[0] == 403
     first = json.loads(ask("GET", "/api/push", Cookie=cookie)[2])
     assert len(first["key"]) == 87 and first == json.loads(ask("GET", "/api/push", Cookie=cookie)[2])
     from cryptography.hazmat.primitives import serialization
@@ -879,12 +883,12 @@ def test_sent_pages_version_and_board_roundtrip(door, tmp_path):
     Path(frame["path"]).write_text("<title>Plan</title><p>First</p>")
     pid = asyncio.run(phone.on_send(frame))["message_id"]
     path = "/api/page?id=" + pid
-    assert ask("GET", path)[0] == 403
+    assert ask("GET", path, **OTHER_SITE)[0] == 403
     def read(query=""):
         return json.loads(ask("GET", path + query, Cookie=cookie)[2])
     assert read()["title"] == "Plan"
     change = {"id":pid, "op":{"value":3}, "by":{"kind":"wolt"}}
-    assert ask("POST", "/api/page", change)[0] == 403
+    assert ask("POST", "/api/page", change, **OTHER_SITE)[0] == 403
     assert ask("POST", "/api/page", change, Cookie=cookie)[0] == 200
     cmd = notification(phone.route_of(c), '/page-change ' + pid + ' {"value":5}', writer)
     assert asyncio.run(phone.on_send(dict(cmd, sender_session="softie-other-chat-222222")))["status"] == "refused"
@@ -955,13 +959,12 @@ def test_through_the_tunnel_the_edges_sign_in_is_the_door(door, edge):
     assert phone.after(0) == []
 
 
-def test_the_one_time_link_and_its_cookie_do_nothing_through_the_tunnel(door, edge):
+def test_no_key_on_its_own_computer_opens_nothing_through_the_tunnel(door, edge):
     phone, ask = door
-    cookie = log_in(phone, ask)
-    assert ask("GET", "/api/state", Cookie=cookie, **{"Cf-Connecting-Ip": "203.0.113.9"})[0] == 403
-    code = phone.login_code()
-    assert ask("GET", "/?k=" + code, **THROUGH)[0] == 403
-    assert ask("GET", "/?k=" + code)[0] == 303  # still good on its own computer
+    assert ask("GET", "/api/state")[0] == 200  # this computer
+    assert ask("GET", "/api/state", **{"Cf-Connecting-Ip": "203.0.113.9"})[0] == 403  # passed on, no sign-in
+    assert ask("GET", "/api/state", **{**THROUGH, "Cf-Access-Jwt-Assertion": "x.y.z"})[0] == 403  # a sign-in the edge does not vouch for
+    assert ask("GET", "/api/state", **THROUGH)[0] == 200  # the edge's sign-in is still the way in from outside
 
 
 def test_through_the_tunnel_only_the_phones_own_page_can_write(door, edge):
