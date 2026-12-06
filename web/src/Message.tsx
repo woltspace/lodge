@@ -167,7 +167,7 @@ function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
 
 // a lodge phone: this line came from another session of the wolt than the one this chat talks to. Said on the line,
 // because an answer typed under it goes to the chat's session, not to the one that wrote this
-// The choices a wolt offers under its words (asks.js): rows inside its bubble, in its own colour, the first one its pick.
+// The choices a wolt offers under its words (asks.js): rows inside its bubble, in its own colour, the first one (its pick) filled in.
 // A tap says those words for you in that chat. Once you have answered, by a tap or in your own words, they are spent.
 function Asks({ m, ctx, options, notes, color }: { m: Msg; ctx: Ctx; options: string[]; notes: string[]; color: string }) {
   const thread = m.thread || m.id;
@@ -183,7 +183,6 @@ function Asks({ m, ctx, options, notes, color }: { m: Msg; ctx: Ctx; options: st
           : { background: "transparent", borderColor: "#18100a18", color: "#8a7b6a" }}>
         <span className="min-w-0 break-words">{on ? "✓ " : ""}{o}
           {notes[i] && <span className="block mt-0.5 font-sans font-normal text-[12.5px] leading-snug" style={{ opacity: first ? 0.9 : 0.75, color: first ? "#fff" : live || on ? "#1d1611" : undefined }}>{notes[i]}</span>}</span>
-        {first && options.length > 1 && <small className="flex-none font-normal text-[11.5px] opacity-80">my pick</small>}
       </button>; })}
   </div>;
 }
