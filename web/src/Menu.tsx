@@ -1,6 +1,6 @@
 // The ☰ menu: this room's settings (people and agents live on their own cards, pulled down on the chats). It slides in from the left, like Slack's.
 import { useState } from "react";
-import { Bell, BellOff, BellRing, Check, ChevronRight, Squirrel, UserPlus } from "lucide-react";
+import { Bell, BellOff, BellRing, Check, ChevronRight, Hammer, Home as HomeIcon, Map as MapIcon, MessageCircle, PawPrint, Squirrel, UserPlus } from "lucide-react";
 import { call, relayHost, relayRoom } from "./relay";
 import { LinkModal, roomInvite } from "./InviteModal";
 import { LinkRoom } from "./LinkRoom";
@@ -9,7 +9,9 @@ import type { Person, Wolt } from "./room";
 const row = "flex items-center gap-3 w-full px-4 py-2.5 border-0 bg-transparent text-left text-[15px] text-ink no-underline cursor-pointer active:bg-panel";
 const sec = "px-4 pt-4 pb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
 
-export function Menu({ open, panel, scrim, touch, close, title, me, host, wolts, people, push, freshCount, onThreads, onAgent, onEveryone, guestAgents }: {
+export type MenuPlace = "chats" | "home" | "wolts" | "map" | "apps";
+export function Menu({ open, panel, scrim, touch, close, title, me, host, wolts, people, push, freshCount, onThreads, onAgent, onEveryone, guestAgents, nav }: {
+  nav?: { at: string; go: (to: Exclude<MenuPlace, "map" | "apps"> | "map" | "apps") => void; waiting: number };  // a lodge phone on a phone: the rail's places
   open: boolean; panel: React.RefObject<HTMLElement | null>; scrim: React.RefObject<HTMLDivElement | null>; touch: React.DOMAttributes<HTMLElement>; close: () => void; title: string; me: string; host?: string; wolts: Wolt[]; people: Person[];
   push: { state: "ask" | "on" | "off" | "none"; turnOn: () => void }; freshCount: number; onThreads: () => void; onAgent: () => void; onEveryone: () => void; main?: string | null;
   looks?: Record<string, Record<string, string>>; faces?: Record<string, string>; guestAgents?: boolean;  // undefined: a host from before 0.0.7, which can't take agents through the relay
@@ -23,6 +25,12 @@ export function Menu({ open, panel, scrim, touch, close, title, me, host, wolts,
         <div className="min-w-0"><div className="font-mono font-semibold text-acc">shellphone</div><div className="font-mono text-[11px] text-dim truncate">{me}</div></div>
       </div>
       <div className="flex-1 overflow-y-auto overscroll-contain pb-5">
+        {nav && <><div className={sec}>The lodge</div>
+          {([["chats", "Messages", MessageCircle], ["home", "Home", HomeIcon], ["wolts", "Wolts", PawPrint], ["map", "The lodge map", MapIcon], ["apps", "Apps", Hammer]] as const).map(([k, label, Icon]) =>
+            <button key={k} type="button" onClick={() => nav.go(k)} className={`${row} ${nav.at === k ? "bg-[#f6e2d6]" : ""}`}>
+              <Icon size={20} className="text-acc" /><span className="flex-1">{label}</span>
+              {k === "chats" && nav.waiting > 0 && <span className="min-w-5 h-5 px-1.5 grid place-items-center rounded-full bg-acc text-white font-mono text-[11px]">{nav.waiting}</span>}
+              {nav.at === k && <Check size={20} className="text-acc" />}</button>)}</>}
         <div className={sec}>Your rooms</div>
         <button type="button" onClick={close} className={`${row} bg-[#f6e2d6]`}>
           <img src="/room-icon.png" alt="" className="w-[30px] h-[30px] rounded-full" />

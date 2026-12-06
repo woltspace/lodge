@@ -1,0 +1,1 @@
+export{t as WebGPURenderer}from"./world-CmFBSNH0.js";

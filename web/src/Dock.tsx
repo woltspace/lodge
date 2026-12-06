@@ -143,7 +143,7 @@ function PageTab({ params, api }: IDockviewPanelProps<{ page: string }>) {
 // The lodge's home and the page of your wolts, as tabs: the rail opens them here, among the chats.
 function HomeTab() {
   const d = useContext(Live)!, to = useContext(Open)!;
-  return <div className="h-full min-h-0 flex overflow-hidden bg-paper"><LodgeHome state={d.state} chats={d.chats} onOpen={to.chat} /></div>;
+  return <div className="h-full min-h-0 flex overflow-hidden bg-paper"><LodgeHome state={d.state} chats={d.chats} onOpen={to.chat} onWolt={d.toWolt} /></div>;
 }
 function WoltsTab() {
   const d = useContext(Live)!;

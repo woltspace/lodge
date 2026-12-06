@@ -110,7 +110,7 @@ export function Home({ layout, state, ctx, chats, strip, onWolt, onOpen }: {
   };
   const found = query ? recent.filter((w) => w.toLowerCase().includes(query.trim().toLowerCase())) : [];
   return <div className="pb-28">
-    {layout.map(draw)}
+{layout.map(draw)}
     {query && (found.length
       ? found.map((w) => { const c = chats.find((x) => x.wolt === w); return c ? row(c) : <button key={w} type="button" onClick={() => onWolt(w)}
           className="w-full flex items-center gap-3 px-4 py-2.5 border-0 border-b border-line bg-transparent text-left cursor-pointer active:bg-[#18100a0d]">
