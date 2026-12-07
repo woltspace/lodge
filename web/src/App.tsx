@@ -10,7 +10,8 @@ import { Listening, type Recording } from "./Listening";
 import { Message, type Ctx, woltFace, roomWolts } from "./Message";
 import { iosApp, say, send, sendWithProgress, useRoom, type Msg } from "./room";
 import { drop, keep, waiting, type Outgoing } from "./outbox";
-import { LORE, woltAvatar } from "./sprites";
+import { woltAvatar } from "./sprites";
+import { WorkingLore } from "./WorkingLore";
 import { wear, worn } from "./hats";
 import { WoltStrip, usePullDown, type Who } from "./WoltStrip";
 import { Sidebar } from "./Sidebar";
@@ -63,11 +64,9 @@ function useFit() {
 // Who's working: a fixed one-line slot under the last message, wolts side by side, chewing on a line of lore.
 // A wolt its connector can't reach shows that instead: its messages wait, in order, and arrive once it's back.
 function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Record<string, unknown>; away?: Record<string, number>; place: string; last?: Msg }) {
-  const [tick, setTick] = useState(0);
   const reduced = useReducedMotion();
   const [handoff, setHandoff] = useState<"sending" | "sent" | "">("");
   const pendingId = useRef("");
-  useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 2400); return () => clearInterval(t); }, []);
   useEffect(() => {
     const next = sendHandoff(pendingId.current, last, ctx.me);
     pendingId.current = next.pendingId;
@@ -85,15 +84,13 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
       {handoff === "sent" && <motion.span aria-hidden="true" initial={reduced ? false : { scale: 0.65, rotate: -15 }}
         animate={{ scale: 1, rotate: 0 }} transition={reduced ? { duration: 0 } : phoneMotion.spring} className="inline-flex text-acc"><Check size={14} /></motion.span>}
       {handoff === "sending" ? "Sending…" : "Sent"}</motion.span>}
-    {on.map((w) => { const lines = LORE[w.creature] || LORE.beaver;
+    {on.map((w) => {
       // one width whatever the line says, so it stays put under a finger; a tap opens the wolt's terminal where there is one
       const href = ctx.showTerminal ? undefined : ctx.terminals?.[w.wolt], Tag = ctx.showTerminal ? "button" : href ? "a" : "div";
       return <Tag key={w.wolt} {...(Tag === "button" ? { type: "button" as const, onClick: () => ctx.showTerminal!(w.wolt) } : Tag === "a" ? { href, target: "_blank", rel: "noopener noreferrer" } : {})}
         {...(Tag === "div" ? {} : { "data-tap": true, title: `${w.wolt}'s terminal`, "aria-label": `${w.wolt} is working: open its terminal` })}
         className={`gnaw-row flex-[0_1_300px] min-w-0 flex items-center gap-1.5 pl-[3px] pr-[9px] py-[3px] bg-[#fffdf6ee] border border-line rounded-lg font-mono font-semibold text-xs text-left whitespace-nowrap no-underline ${Tag === "div" ? "" : "cursor-pointer hover:border-acc"}`}>
-        <img src={woltFace(w.wolt, w.creature)} alt="" className="gnaw-img pixel flex-none w-6 h-6" />
-        {away[w.wolt] ? <span className="overflow-hidden text-ellipsis text-dim">can't reach {w.wolt} · messages wait</span>
-          : <span key={tick} className="lore new min-w-0 flex-1 overflow-hidden text-ellipsis">{w.wolt}: {lines[(tick + w.wolt.length) % lines.length]}</span>}
+        <WorkingLore wolt={w.wolt} creature={w.creature} away={!!away[w.wolt]} />
       </Tag>; })}
   </div>;
 }
