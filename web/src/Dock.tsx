@@ -13,6 +13,7 @@ import { LiveGroup, LiveWolt } from "./LiveWolt";
 import * as Popover from "@radix-ui/react-popover";
 import { PageViewer } from "./Page";
 import { StatusBoard, WoltBoard } from "./Status";
+import { Profile } from "./Profile";
 import type { Chat } from "./Home";
 import { woltColor, woltFace, type Ctx } from "./Message";
 import type { Msg, State } from "./room";
@@ -22,7 +23,7 @@ type Data = { state: State; ctx: Ctx; chats: Chat[]; replies: Map<string, Msg[]>
   lodgeBase: string;  // the lodge's own address, when this page may frame it (the room says so, as for a wolt's site): else ""
   toWolt: (wolt: string) => void;  // a wolt picked on the Wolts page: its chat, or a new one with it
   onActive: (thread: string) => void };  // onActive: the chat in use (it is read, and the sheets and the recorder act on it)
-const Live = createContext<Data | null>(null);  // what the tabs draw from: the same state the rest of the page has
+const Live = createContext<(Data & { card: (wolt: string) => void }) | null>(null);  // what the tabs draw from: the same state the rest of the page has
 const SAVED = "lodge-dock-layout", LIST_W = "lodge-dock-list";  // remembered on this computer: the tabs' layout, and how wide you set the chat list
 // The chat list and the tabs sit in a split (dockview's Splitview): the line between them drags, like the lines between
 // panes. Each side is a slot the dock fills, so the split itself knows nothing of what is in it.
@@ -143,11 +144,11 @@ function PageTab({ params, api }: IDockviewPanelProps<{ page: string }>) {
 // The lodge's home and the page of your wolts, as tabs: the rail opens them here, among the chats.
 function HomeTab() {
   const d = useContext(Live)!, to = useContext(Open)!;
-  return <div className="h-full min-h-0 flex overflow-hidden bg-paper"><LodgeHome state={d.state} chats={d.chats} onOpen={to.chat} onWolt={d.toWolt} /></div>;
+  return <div className="h-full min-h-0 flex overflow-hidden bg-paper"><LodgeHome state={d.state} chats={d.chats} onOpen={to.chat} onWolt={d.card} /></div>;
 }
 function WoltsTab() {
   const d = useContext(Live)!;
-  return <div className="h-full min-h-0 flex overflow-hidden bg-paper"><WoltsPage state={d.state} ctx={d.ctx} chats={d.chats} strip={null} onWolt={d.toWolt} /></div>;
+  return <div className="h-full min-h-0 flex overflow-hidden bg-paper"><WoltsPage state={d.state} ctx={d.ctx} chats={d.chats} strip={null} onWolt={d.card} /></div>;
 }
 
 const KINDS = { chat: ChatTab, site: SiteTab, board: BoardTab, page: PageTab, home: HomeTab, wolts: WoltsTab };
@@ -344,10 +345,17 @@ export default function Dock({ first, exit, overlays, bridge, thread, newChat, a
   };
   // a wolt picked on the Wolts page: the tab of your chat with it, or the new-chat sheet when there is none yet
   const toWolt = (w: string) => { const dm = data.chats.find((c) => c.wolt === w && !c.group); if (dm) openChat(dm.id); else data.toWolt(w); };
-  return <Live.Provider value={{ ...data, toWolt }}><Open.Provider value={opens}><div className="lodge-dock relative h-full w-full flex bg-paper text-ink">
+  // a wolt tapped on Home, Wolts or the map: its card (Profile.tsx, the same card the phone shows), and the card leads on
+  const [who, setWho] = useState("");
+  const card = (w: string) => setWho("w:" + w);
+  const talk = (w: string, name: string) => { const dm = data.chats.find((c) => c.wolt === w && !c.group); if (dm) { openChat(dm.id); data.ctx.talkTo?.(dm.id, name); } else data.toWolt(w); };
+  return <Live.Provider value={{ ...data, toWolt, card }}><Open.Provider value={opens}><div className="lodge-dock relative h-full w-full flex bg-paper text-ink">
     {/* the rail is the desk's own: Home and Wolts open as tabs here, Messages folds the chat list, the last button opens the command menu */}
     <Rail at={spot} waiting={data.chats.filter(waits).length} onHome={() => place("home", "Home")} onMessages={() => setList(!list)} onWolts={() => place("wolts", "Wolts")} onApps={apps} onMenu={() => setPalette(true)} />
     {overlays}
+    {who && <Profile who={who as `w:${string}`} state={data.state} person={(e) => data.ctx.person(e)} msgs={data.ctx.all} onPick={setWho} onClose={() => setWho("")}
+      onSession={(w, name) => { setWho(""); talk(w, name); }} onMessage={(w) => { setWho(""); toWolt(w); }}
+      onNewChat={(w) => { setWho(""); data.toWolt(w); }} onOpen={(t) => { setWho(""); openChat(t); }} />}
     <Palette open={palette} onOpen={setPalette} api={api.current} to={opens} openChat={openChat} toggleList={() => setList((on) => !on)} exit={exit} newChat={newChat} push={push} reset={reset} />
     <Slots.Provider value={{
       list: <DeskList state={data.state} ctx={data.ctx} chats={data.chats} current={current} onCollapse={() => setList(false)} onOpen={openChat} onNew={newChat} onWolt={openSite} noSearch fill />,
