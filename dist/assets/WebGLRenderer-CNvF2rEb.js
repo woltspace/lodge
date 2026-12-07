@@ -1,1 +1,0 @@
-export{n as WebGLRenderer}from"./world-CBiw_sJN.js";

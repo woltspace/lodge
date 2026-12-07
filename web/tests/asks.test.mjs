@@ -35,6 +35,12 @@ test("a list at the end offers choices with a note under each", () => {
 });
 
 test("a list that is not short plain choices, or not at the end, stays text", () => {
-  for (const t of ["buttons:\n- a\n- b\nmore words", "buttons:\n- a: " + "x".repeat(121), "buttons:\n- a: `rm -rf`", "buttons:\n- a\n- A", "buttons:\n- 1\n- 2\n- 3\n- 4\n- 5", "buttons:\n\n- a", "buttons:"])
+  for (const t of ["buttons:\n- a\n- b\nmore words", "buttons:\n- a: " + "x".repeat(121), "buttons:\n- a\n- A", "buttons:\n- 1\n- 2\n- 3\n- 4\n- 5", "buttons:\n\n- a", "buttons:"])
     assert.deepEqual(splitAsk("words\n" + t), { text: "words\n" + t, options: [], notes: [] });
+});
+
+test("a note can hold any text: it is shown as it is, never sent", () => {
+  assert.deepEqual(splitAsk("Ready.\nbuttons:\n- open the PR: push as woltspace[bot] + `draft` <PR>\n- wait"),
+    { text: "Ready.", options: ["open the PR", "wait"], notes: ["push as woltspace[bot] + `draft` <PR>", ""] });
+  assert.deepEqual(splitAsk("buttons:\n- [bot]: a choice still has to be plain"), { text: "buttons:\n- [bot]: a choice still has to be plain", options: [], notes: [] });
 });

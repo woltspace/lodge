@@ -5,8 +5,8 @@
 //   - merge deploy: goes to main and onto your lodge
 //   - wait: nothing changes
 // The lines are taken off the words shown, and each choice becomes a button that says exactly its own words for you
-// (never the note under it). A choice is short plain words only; anything else (too many, too long, empty) and the
-// lines stay ordinary text.
+// (never the note under it). A choice is short plain words only; a note can hold any text. Anything else (too many,
+// too long, empty) and the lines stay ordinary text.
 const LINE = /(?:^|\n)[ \t]*buttons:[ \t]*([^\n]+?)[ \t]*$/i;
 const LIST = /(?:^|\n)[ \t]*buttons:[ \t]*((?:\n[ \t]*[-*][ \t]+[^\n]+)+)$/i;
 const plain = (o) => !/[`*_<>\[\]]/.test(o);
@@ -22,7 +22,7 @@ export function splitAsk(text) {
   const cut = rows.map((r) => { const at = list ? r.indexOf(": ") : -1; return at < 0 ? [r, ""] : [r.slice(0, at).trim(), r.slice(at + 2).trim()]; });
   const options = cut.map((c) => c[0]), notes = cut.map((c) => c[1]);
   const ok = options.length >= 1 && options.length <= 4 && options.every((o) => o && o.length <= 40 && plain(o))
-    && notes.every((n) => n.length <= 120 && plain(n))
+    && notes.every((n) => n.length <= 120)  // a note is only shown (as plain text, no markdown), never sent: any characters
     && new Set(options.map((o) => o.toLowerCase())).size === options.length;
   if (!ok) return none(text);
   return { text: s.slice(0, found.index).replace(/\s+$/, ""), options, notes };
