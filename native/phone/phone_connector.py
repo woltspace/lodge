@@ -204,7 +204,9 @@ def wolts() -> list[dict]:
     except (OSError, ValueError):
         listed = []
     me = (owners() or [""])[0]
-    return [{"wolt": w["name"], "owner": me, "creature": w.get("base_type") or w.get("type") or "raccoon",
+    # the wolt card shows what drives it and what it says it is (short strings from its wolt.json, nothing else)
+    about = lambda w: {k: str(w[k])[:240] for k in ("harness", "model", "role", "description", "emoji") if isinstance(w.get(k), str) and w[k]}
+    return [{"wolt": w["name"], "owner": me, "creature": w.get("base_type") or w.get("type") or "raccoon", **about(w),
              **({"look": w["look"]} if isinstance(w.get("look"), dict) else {})}
             for w in listed if isinstance(w, dict) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,28}", str(w.get("name", "")))]
 

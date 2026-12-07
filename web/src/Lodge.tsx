@@ -1,6 +1,6 @@
 // A lodge phone on a wide screen: the lodge's dark rail down the left, and a home to land on when no chat is open.
 // The same panes as on a phone (chats, a chat, a board or page), only more of them side by side.
-import { ChevronLeft, ExternalLink, RotateCw, Home as HomeIcon, Hammer, Menu as MenuIcon, List, MessageCircle, PanelLeftClose, PanelRightClose, PanelRightOpen, PawPrint, Search, SquarePen, X } from "lucide-react";
+import { ChevronLeft, ExternalLink, RotateCw, Home as HomeIcon, Hammer, Menu as MenuIcon, List, MessageCircle, PanelLeftClose, PanelRightClose, PanelRightOpen, PawPrint, Search, SquarePen, X , Map as MapIcon } from "lucide-react";
 import { woltColor, woltFace, type Ctx } from "./Message";
 import { GentleButton } from "./GentleButton";
 import { mood } from "./WoltStrip";
@@ -16,9 +16,9 @@ import { goOf, linkOf, sealedSite } from "./pages";
 import { LinkAsk } from "./Page";
 import { SealedFrame } from "./Sealed";
 
-export type Spot = "home" | "messages" | "wolts";
+export type Spot = "home" | "messages" | "wolts" | "map";
 
-export function Rail({ at, waiting, onHome, onMessages, onWolts, onApps, onMenu }: { at: Spot; waiting: number; onHome: () => void; onMessages: () => void; onWolts: () => void; onApps: () => void; onMenu: () => void }) {
+export function Rail({ at, waiting, onHome, onMessages, onWolts, onMap, onApps, onMenu }: { at: Spot; waiting: number; onHome: () => void; onMessages: () => void; onWolts: () => void; onMap?: () => void; onApps: () => void; onMenu: () => void }) {
   const b = (on: boolean) => `relative w-11 h-11 grid place-items-center rounded-[10px] border-0 cursor-pointer text-[#e9dfcf] hover:bg-[#3a2a1d] transition-colors ${on ? "bg-[#2a1d13]" : "bg-transparent"}`;
   const here = (on: boolean) => on ? "page" as const : undefined;
   return <nav aria-label="Lodge" className="flex-none w-[60px] h-full flex flex-col items-center gap-1.5 py-3 bg-[#18100a]">
@@ -27,6 +27,7 @@ export function Rail({ at, waiting, onHome, onMessages, onWolts, onApps, onMenu 
     <button type="button" aria-label={waiting ? `Messages: ${waiting} waiting on you` : "Messages"} title="Messages" aria-current={here(at === "messages")} onClick={onMessages} className={b(at === "messages")}>
       <MessageCircle size={20} />{waiting > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-acc text-white font-mono font-semibold text-[10px] leading-4 text-center">{waiting}</span>}</button>
     <button type="button" aria-label="Wolts" title="Your wolts" aria-current={here(at === "wolts")} onClick={onWolts} className={b(at === "wolts")}><PawPrint size={20} /></button>
+    {onMap && <button type="button" aria-label="The lodge map" title="The lodge map" aria-current={here(at === "map")} onClick={onMap} className={b(at === "map")}><MapIcon size={20} /></button>}
     <button type="button" aria-label="Apps" title="Apps" onClick={onApps} className={b(false)}><Hammer size={19} /></button>
     <GentleButton type="button" aria-label="Menu" title="Menu and settings" onClick={onMenu} className={`${b(false)} mt-auto`}><MenuIcon size={20} /></GentleButton>
   </nav>;

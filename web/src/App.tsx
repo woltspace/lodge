@@ -23,7 +23,7 @@ import { AddAgentSheet } from "./AddAgent";
 import { ThreadWho } from "./ThreadWho";
 import { NewChatSheet, ToSheet } from "./NewChat";
 import { Home, chatsByWolt, type Chat } from "./Home";
-import { LodgeMap, openLodgeMap } from "./LodgeMap";
+import { closeLodgeMap, LodgeMap, openLodgeMap } from "./LodgeMap";
 import { ChatTabs, DeskList, LodgeHome, Rail, SiteView, TrayRail, TrayTabs, TrustedSite, WoltsPage, deskOrder, type Spot } from "./Lodge";
 import { StatusBoard, StatusLine, WoltBoard, type Event as StatusEvent } from "./Status";
 import { InboxSheet, ThreadFooter, chatRows, threadColor, threadTitle, threadWallpaper, ThreadHat, nameChats, named, useChatsHome, unread, rootFresh, useSeen } from "./Threads";
@@ -794,13 +794,14 @@ export function App() {
   const lobbyList = chatsHome ? main.filter((m) => !roots.includes(m)) : main;
   const [only, setOnly] = useState("");  // a lodge phone: the new chat is a DM with this wolt
   const toWolt = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) open(dm.id); else { setOnly(w); setStarting(true); } };
+  const card = (w: string) => setWho("w:" + w);  // a lodge phone: a tap on a wolt anywhere opens its card (Profile.tsx), and the card leads on
   // a lodge phone on a phone: the ☰ menu goes to the same places as the rail on a wide screen (chats, home, wolts, map, apps)
   const [mob, setMob] = useState<"chats" | "home" | "wolts">("chats");
   const backBar = (t: string) => <div className="sticky top-0 z-[2] flex items-center gap-1 px-2 pb-1.5 pt-[calc(6px+env(safe-area-inset-top))] bg-paper border-b border-line">
     <button type="button" onClick={() => setMob("chats")} className="flex items-center gap-0.5 h-9 px-2 rounded-lg border-0 bg-transparent font-mono text-[13px] text-acc cursor-pointer active:bg-panel"><ChevronLeft size={18} />Messages</button>
     <b className="ml-auto mr-2 font-mono text-[13px] text-dim">{t}</b></div>;
-  const mobPage = !state.lodge ? null : mob === "home" ? <div key="home">{backBar("Home")}<LodgeHome narrow state={state} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open} onWolt={toWolt} /></div>
-    : mob === "wolts" ? <div key="wolts">{backBar("Wolts")}<WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={toWolt} strip={null} /></div> : null;
+  const mobPage = !state.lodge ? null : mob === "home" ? <div key="home">{backBar("Home")}<LodgeHome narrow state={state} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open} onWolt={card} /></div>
+    : mob === "wolts" ? <div key="wolts">{backBar("Wolts")}<WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={card} strip={null} /></div> : null;
   const homeView = (state.lodge && state.layout ? <Home layout={state.layout} state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open}
     strip={<WoltStrip inline left only={state.active} state={state} person={person} open onClose={() => {}} onPick={setWho} />}
     onWolt={(w) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) open(dm.id); else { setOnly(w); setStarting(true); } }} /> : null);
@@ -1306,8 +1307,8 @@ export function App() {
       </div>}
       {twoPane && <div className="flex-1 min-w-0 relative flex">{thread ? <>{lodgeDesk ? <div className="flex-1 min-w-0 flex flex-col"><ChatTabs tabs={deskTabs} current={thread} state={state} ctx={ctx} onOpen={open} onClose={closeTab} /><div className="flex-1 min-h-0 relative">{chatSheet(true)}</div></div>
         : <div className="flex-1 min-w-0 relative">{chatSheet(true)}</div>}
-        {sideOn && !solo && <ChatSide key={thread} thread={thread} list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={ctx} room={state.who ? state.who[thread] || {} : undefined} fallback={state.who_default} host={state.host} main={state.main} />}</> : lodgeDesk && spot === "home" ? <LodgeHome state={state} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open} onWolt={toWolt} />
-        : lodgeDesk && spot === "wolts" ? <WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={toWolt}
+        {sideOn && !solo && <ChatSide key={thread} thread={thread} list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={ctx} room={state.who ? state.who[thread] || {} : undefined} fallback={state.who_default} host={state.host} main={state.main} />}</> : lodgeDesk && spot === "home" ? <LodgeHome state={state} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open} onWolt={card} />
+        : lodgeDesk && spot === "wolts" ? <WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={card}
             strip={<WoltStrip inline left only={state.members.wolts.map((w) => w.wolt)} state={state} person={person} open onClose={() => {}} onPick={setWho} />} /> : <div className="flex-1 h-full grid place-items-center text-center px-8">
         <div><div className="font-mono text-acc font-semibold">Pick a chat</div><div className="text-dim text-[13px] mt-1">or start a new one.</div></div></div>}</div>}
       {/* its own box for what a board or page fixes to the screen, so on a wide screen they fill this pane beside the chat */}
@@ -1335,7 +1336,7 @@ export function App() {
         onMain={() => { setListOpen(false); setThread(""); stickMain.current(); }} onOpen={(id) => { setListOpen(false); open(id); }} onClose={() => setListOpen(false)} />}
       {thread && !oneUI && chatSheet(false)}
       {mobPage && !twoPane && !thread && <div className="fixed inset-0 z-[1500] overflow-y-auto overscroll-contain bg-paper">{mobPage}</div>}
-      {state.lodge && !twoPane && <LodgeMap overlay state={state} chats={chatsByWolt(roots, replies, state, seen)} onWolt={toWolt} />}
+      {state.lodge && !twoPane && <LodgeMap overlay state={state} chats={chatsByWolt(roots, replies, state, seen)} onWolt={toWolt} onCard={card} />}
       <Menu open={menu} panel={menuSwipe.panel} scrim={menuSwipe.scrim} touch={menuSwipe.menu} close={() => setMenu(false)} title={state.title || "shell"} me={state.me} host={state.host} wolts={state.members.wolts} people={state.members.people} push={push} freshCount={inboxCount} onThreads={() => { if (chatsHome) { setThread(""); setLobby(false); } else setListOpen(true); }} onAgent={() => setAdding(true)} onEveryone={() => { setThread(""); setLobby(false); setStrip(true); }}
         nav={state.lodge && !twoPane ? { at: thread ? "" : mob, go: (to) => { setMenu(false); if (to === "map") { openLodgeMap(); return; } if (to === "apps") { setAppsOpen(true); return; } setThread(""); setLobby(false); setMob(to); }, waiting: chatsByWolt(roots, replies, state, seen).filter((c) => c.fresh && c.last.kind === "wolt").length } : undefined} main={state.main} looks={state.looks} faces={state.faces} guestAgents={state.guest_agents} />
       {inviting && <LinkModal title="Invite humans" sub="Anyone with this link comes in and picks a name" get={roomInvite} onClose={() => setInviting(false)} />}
@@ -1347,8 +1348,10 @@ export function App() {
       {/* An app on the home screen can lose the mic and never ask again until it starts over. A tap asks again;
           if the phone still says no, reloading starts the page over, which brings its question back without quitting the app. */}
       {who && <Profile who={who} state={state} person={person} msgs={msgs} onPick={setWho} onClose={() => setWho("")}
-        onSession={state.lodge ? (wolt, name) => { setWho(""); talkTo(wolt, name); } : undefined}
-        onOpen={(t) => { setWho(""); setStrip(false); setLobby(false); setThread(t); }} />}
+        onSession={state.lodge ? (wolt, name) => { setWho(""); closeLodgeMap(); talkTo(wolt, name); } : undefined}
+        onMessage={state.lodge ? (wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); toWolt(wolt); } : undefined}
+        onNewChat={state.lodge ? (wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); setOnly(wolt); setStarting(true); } : undefined}
+        onOpen={(t) => { setWho(""); closeLodgeMap(); setStrip(false); setLobby(false); setThread(t); }} />}
       {micBlocked && <div role="alert" className="absolute inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[1600] max-w-[480px] mx-auto rounded-xl border-2 border-acc bg-panel p-3 shadow-[0_4px_14px_#18100a33]">
         <div className="font-mono text-[13px] font-semibold text-acc">The mic isn't allowed right now</div>
         <div className="text-[13px] text-dim mt-0.5">Ask again, or reload the app so your phone asks you. If it still says no, allow the microphone for this site in your phone's settings.</div>
@@ -1367,7 +1370,7 @@ export function App() {
   // the dock: a lodge phone on a wide screen. ?dock=0 gives the desk as it was before the dock (kept while the dock settles in).
   const undocked = new URLSearchParams(location.search).get("dock") === "0";
   if (solo && wide && !pageTab && !undocked) return <div className="h-full">{!loading && <Suspense fallback={null}>
-    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} exit={() => { location.href = location.pathname + "?dock=0"; }} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} lodgeBase={wrapper.on ? elsewhere(state.lodge_url) : ""}
+    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} exit={() => { location.href = location.pathname + "?dock=0"; }} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => { setOnly(w); setStarting(true); }} lodgeBase={wrapper.on ? elsewhere(state.lodge_url) : ""}
       site={(w) => (wrapper.on && elsewhere(state.lodge_url) ? <TrustedSite key={w} base={elsewhere(state.lodge_url)} wolt={w} /> : <SiteView key={w} wolt={w} />)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
   if (!desk) return solo && wide && undocked ? <>{room}<a href={location.pathname} className="fixed left-[68px] bottom-3 z-[3000] px-2.5 py-1 rounded-lg border border-line bg-panel font-mono text-[12px] text-acc no-underline shadow-[0_2px_10px_#18100a1f]">← back to the dock</a></> : room;

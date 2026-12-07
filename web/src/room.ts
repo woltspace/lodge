@@ -4,7 +4,8 @@ import { call, needsName, onRelayNews, relayRoom } from "./relay";
 import { incomingMotionEligible, markSentMotion } from "./sentMotion";
 
 export type Person = { email: string; name: string; color: string; guest?: boolean };  // guest: came in with the invite link, name not checked
-export type Wolt = { wolt: string; owner: string; creature: string; voice?: string | null; paused?: boolean };  // paused: off, the room hands it nothing
+export type Wolt = { wolt: string; owner: string; creature: string; voice?: string | null; paused?: boolean;
+  harness?: string; model?: string; role?: string; description?: string; emoji?: string };  // a lodge phone: from the wolt's wolt.json  // paused: off, the room hands it nothing
 export type FileInfo = { name: string; type: string; url: string; size: number };
 export type CardNode = { type: string; props?: Record<string, any>; children?: CardNode[] };
 export type PageRef = { id: string; title: string; line?: string; v: number };  // a page an agent posted (Page.tsx)
@@ -122,7 +123,9 @@ export function useRoom() {
     const kick = () => { if (busy) again = true; else { clearTimeout(timer); poll(); } };
     let waiting: (() => void)[] = [];
     ask.current = () => new Promise<void>((res) => { waiting.push(res); kick(); });
-    const off = relayRoom ? onRelayNews(kick) : () => {};
+    const off0 = relayRoom ? onRelayNews(kick) : () => {};
+    // a change made from this page (a hat, say) asks the room right away instead of waiting for the next slow poll
+    window.addEventListener("room:refresh", kick); const off = () => { off0(); window.removeEventListener("room:refresh", kick); };
     const shown = () => { if (document.visibilityState === "visible") kick(); };
     if (relayRoom) document.addEventListener("visibilitychange", shown);
     async function poll() {

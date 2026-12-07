@@ -245,8 +245,16 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
   const TEX = new Map<string, Texture>();
   let wolts: W[] = [];
   function rays(col: number, alpha: number) { const g = new Graphics(); for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; g.moveTo(0, 0).arc(0, 0, 40, a, a + 0.3).lineTo(0, 0).fill({ color: col, alpha }); } return g; }
+  // the wolt under a point on the screen: inside its box, the nearest body centre wins
+  function pick(g: { x: number; y: number }): W | null {
+    const p = vp.toWorld(g.x, g.y); let best: W | null = null, bd = Infinity;
+    for (const w of wolts) { if (w.px == null) continue; const dx = p.x - w.px, dy = p.y - (w.py! - 25);
+      if (Math.abs(dx) > 22 || p.y < w.py! - 52 || p.y > w.py! + 18) continue;
+      const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = w; } }
+    return best;
+  }
   function draw(w: W) {
-    const c = new Container(); c.eventMode = "static"; c.cursor = "pointer"; c.hitArea = new Rectangle(-24, -50, 48, 68);
+    const c = new Container(); c.eventMode = "none";  // the map itself finds the wolt under the pointer (pick), so a redraw never drops a hover
     const win = new Container(), blob = new Graphics(), inner = new Container(); win.addChild(inner); inner.mask = blob; win.addChild(blob); win.y = -20;
     const col = w.st === "waiting" ? AMBER : hex(w.color); w.rays = undefined;
     if (w.st !== "idle") { inner.addChild(new Graphics().rect(-30, -30, 60, 60).fill({ color: col, alpha: 0.2 })); w.rays = rays(col, 0.45); inner.addChild(w.rays); }
@@ -255,10 +263,6 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
     const nameBox = new Container(); nameBox.addChild(tag, name); nameBox.y = 2;
     c.addChild(new Graphics().ellipse(0, 0, 15, 4).fill({ color: 0, alpha: 0.18 }), win, body, nameBox);
     if (w.unread) { const b = new Container(), n = txt(String(w.unread), { size: 10, fill: 0xffffff, ay: 0.5 }); b.addChild(new Graphics().circle(0, 0, 8).fill(0xc4531e).stroke({ color: 0xffffff, width: 1.5 }), n); b.position.set(-19, -46); c.addChild(b); }
-    let down: { x: number; y: number } | null = null;
-    c.on("pointerdown", (e) => { down = { x: e.global.x, y: e.global.y }; });
-    c.on("pointerup", (e) => { if (down && Math.hypot(e.global.x - down.x, e.global.y - down.y) < 6) { hideTip(); onWolt(w.name); } down = null; });
-    if (!touch) { c.on("pointerover", (e) => { w.hover = true; showTip(w, e.client.x, e.client.y); }); c.on("pointermove", (e) => { if (w.hover) showTip(w, e.client.x, e.client.y); }); c.on("pointerout", () => { w.hover = false; hideTip(); }); }
     Object.assign(w, { c, win, blob, body, nameBox, ph: w.ph ?? Math.random() * 10 });
     Lr.hallW.addChild(c);
   }
@@ -320,7 +324,23 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
   const fit = () => flyTo(0, 0, WW, WH);
   // double tap (or double click): zoom in on that spot, twice as close; already as close as it goes, back out
   let lastTap = { t: 0, x: 0, y: 0 };
+  // hover (a mouse): the wolt under the pointer gets its card of a tip. Plain DOM events on the canvas, by the wolt's
+  // place in the world, so wolts being redrawn as the lodge changes can't drop it
+  if (!touch) {
+    const at = (e: PointerEvent) => { const r = app.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    let held = false;
+    app.canvas.addEventListener("pointerdown", () => { held = true; hideTip(); });
+    addEventListener("pointerup", () => { held = false; });
+    app.canvas.addEventListener("pointermove", (e) => {
+      if (held || e.pointerType !== "mouse") return;
+      const b = pick(at(e)); wolts.forEach((x) => (x.hover = x === b));
+      app.canvas.style.cursor = b ? "pointer" : "";
+      if (b) showTip(b, e.clientX, e.clientY); else hideTip();
+    });
+    app.canvas.addEventListener("pointerleave", () => { wolts.forEach((x) => (x.hover = false)); app.canvas.style.cursor = ""; hideTip(); });
+  }
   vp.on("clicked", (e) => {
+    const hit = pick(e.screen); if (hit) { hideTip(); lastTap = { t: 0, x: 0, y: 0 }; onWolt(hit.name); return; }  // a tap on a wolt: its card
     const now = performance.now(), { x, y } = e.screen;
     if (now - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
       const max = 3, z = vp.scale.x >= max * 0.95 ? Math.max(zoomMin(), vp.scale.x / 3) : Math.min(max, vp.scale.x * 2);
