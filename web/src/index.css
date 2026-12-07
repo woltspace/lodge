@@ -155,3 +155,9 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
 .lodge-dock [data-seal-note] { display: none; }
 /* nor the bar over a wolt's site (its name, reload, new tab): the tab already says whose site it is */
 .lodge-dock [data-site-bar] { display: none; }
+
+/* A Lodge-shaped activity cue changes shape only while squeezed to a point. */
+.chat-working-glyph { position:absolute; left:50%; bottom:-12px; transform:translateX(-50%); display:grid; place-items:center; width:17px; height:14px; border-radius:7px; background:var(--color-paper); }
+.chat-working-glyph-icon { animation:chat-glyph 2.4s ease-in-out infinite; transform-origin:center; }
+@keyframes chat-glyph { 0%,100% { transform:scale(.1); } 50% { transform:scale(1); } }
+@media (prefers-reduced-motion:reduce) { .chat-working-glyph-icon { animation:none; transform:none; } }

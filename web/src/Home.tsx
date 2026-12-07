@@ -1,6 +1,7 @@
 // A lodge phone's home: your wolts, not a room. It's drawn from a layout (blocks, in order) that the room keeps and any
 // of your wolts can rearrange (room.py layout set FILE). A block is data: its type picks one of the drawings below, and
 // nothing a wolt writes is ever drawn as HTML. Tap a wolt: its DM (its own chat with you), or a new one.
+import { WorkingGlyph } from "./WorkingGlyph";
 import { splitAsk } from "./asks.js";
 import { useMemo, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
@@ -66,14 +67,14 @@ export function Home({ layout, state, ctx, chats, strip, onWolt, onOpen }: {
     className="w-full flex items-center gap-3 px-4 py-2.5 border-0 border-b border-line bg-transparent text-left cursor-pointer active:bg-[#18100a0d]">
     {c.group ? <span className="relative flex-none w-12 h-12">{c.group.slice(0, 3).map((w, i) => <img key={w} src={woltFace(w)} alt=""
         className={`pixel absolute w-8 h-8 rounded-full bg-paper ring-2 ring-paper ${["left-0 top-0", "right-0 top-2", "left-2 bottom-0"][i]}`} />)}</span>
-      : face(c.wolt, working(c.wolt) ? "work" : undefined)}
+      : <span className="relative flex-none w-12 h-12">{face(c.wolt)}{!note && working(c.wolt) && <WorkingGlyph wolt={c.wolt} />}</span>}
     <span className="flex-1 min-w-0">
       <span className="flex items-baseline gap-2">{c.group ? <b className="font-mono text-[15px] truncate">{c.group.join(", ")}</b>
         : <b className="font-mono text-[15px] truncate" style={{ color: woltColor(c.wolt, ctx.wolts) }}>{c.wolt}</b>}
         {c.tag && <span className="flex-none font-mono text-[12px] text-dim">{c.tag}</span>}
         <small className="ml-auto flex-none text-dim text-[12px]">{ago(c.last.at)}</small></span>
       <span className={`block truncate text-[14px] ${c.fresh ? "text-ink font-medium" : "text-dim"}`}>
-        {note ? <span className="text-[#b9800f]">{note} · </span> : c.wolt && working(c.wolt) ? <span className="text-[#2f9e5b]">working · </span> : null}
+        {note ? <span className="text-[#b9800f]">{note} · </span> : null}
         {c.last.kind === "human" ? "You: " : c.group && c.last.kind === "wolt" ? c.last.wolt + ": " : ""}{preview(c.last)}</span>
     </span>
     {c.fresh && <span className="flex-none w-2.5 h-2.5 rounded-full bg-acc" />}
