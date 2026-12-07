@@ -1,5 +1,5 @@
 // The lodge map, under the lodge's home on a wide screen: the lodge as a place (map/world.ts), with your wolts walking in
-// its hall. A tap on a wolt opens its chat. ⤢ makes it fill the window; Esc or ⤡ brings it back. Pixi only loads
+// its hall. A tap on a wolt opens its card (or its chat, without onCard). ⤢ makes it fill the window; Esc or ⤡ brings it back. Pixi only loads
 // when the map is first scrolled near, so the home opens as fast as before.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Maximize2, Minimize2, Home as HomeIcon, Scan } from "lucide-react";
@@ -11,16 +11,20 @@ import type { Chat } from "./Home";
 import type { MapWolt, World } from "./map/world";
 
 export const openLodgeMap = () => dispatchEvent(new Event("lodge-map:open"));
+// leave the full-screen map from elsewhere (the wolt card opened over it took you to a chat)
+export const closeLodgeMap = () => dispatchEvent(new Event("lodge-map:close"));
 
 // overlay: nothing on the page until openLodgeMap() (the phone's ☰ menu), then the whole screen, with a way back
-export function LodgeMap({ state, chats, onWolt, compact, overlay }: { state: State; chats: Chat[]; onWolt: (wolt: string) => void; compact?: boolean; overlay?: boolean }) {
+export function LodgeMap({ state, chats, onWolt, onCard, compact, overlay }: { state: State; chats: Chat[]; onWolt: (wolt: string) => void; onCard?: (wolt: string) => void; compact?: boolean; overlay?: boolean }) {
   const box = useRef<HTMLDivElement>(null), world = useRef<World | null>(null), pick = useRef(onWolt);
   const [full, setFull] = useState(false), [near, setNear] = useState(false), [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
 
   // leaving the map: the button, Esc, the phone's own back (a history step), or a tap on a wolt (its chat opens)
   const leave = () => { if (history.state?.lodgeMap) history.back(); else { setFull(false); if (overlay) setNear(false); } };
   // a wolt picked: its chat opens over where the map was (the map's history step is kept as a plain one, so the chat's own back still works)
-  pick.current = (name: string) => { if (overlay) { if (history.state?.lodgeMap) history.replaceState({ ...history.state, lodgeMap: 0 }, ""); setFull(false); setNear(false); } onWolt(name); };
+  const away = () => { if (overlay) { if (history.state?.lodgeMap) history.replaceState({ ...history.state, lodgeMap: 0 }, ""); setFull(false); setNear(false); } };
+  // with onCard, a tap opens the wolt's card over the map and the map stays; the card's way out calls closeLodgeMap()
+  pick.current = (name: string) => { if (onCard) { onCard(name); return; } away(); onWolt(name); };
   const wolts: MapWolt[] = useMemo(() => state.members.wolts.filter((w) => !w.paused).map((w) => {
     const mine = chats.filter((c) => c.wolt === w.wolt), waiting = mine.some((c) => c.fresh && c.last.kind === "wolt");
     return { name: w.wolt, sprite: woltSprite(w.creature || "raccoon", worn.wolts[w.wolt]), color: woltColor(w.wolt),
@@ -51,7 +55,8 @@ export function LodgeMap({ state, chats, onWolt, compact, overlay }: { state: St
     const go = () => { setNear(true); setFull(true); if (!iosApp) history.pushState({ ...(history.state || {}), lodgeMap: 1 }, ""); };
     const pop = () => { if (!history.state?.lodgeMap) { setFull(false); setNear(false); } };
     addEventListener("popstate", pop);
-    addEventListener("lodge-map:open", go); return () => { removeEventListener("lodge-map:open", go); removeEventListener("popstate", pop); };
+    addEventListener("lodge-map:open", go); addEventListener("lodge-map:close", away);
+    return () => { removeEventListener("lodge-map:open", go); removeEventListener("lodge-map:close", away); removeEventListener("popstate", pop); };
   }, [overlay]);
   useEffect(() => {
     if (!full) return;
