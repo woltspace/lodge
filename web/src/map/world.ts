@@ -245,6 +245,14 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
   const TEX = new Map<string, Texture>();
   let wolts: W[] = [];
   function rays(col: number, alpha: number) { const g = new Graphics(); for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; g.moveTo(0, 0).arc(0, 0, 40, a, a + 0.3).lineTo(0, 0).fill({ color: col, alpha }); } return g; }
+  // the wolt under a point on the screen: inside its box, the nearest body centre wins
+  function pick(g: Point): W | null {
+    const p = vp.toWorld(g.x, g.y); let best: W | null = null, bd = Infinity;
+    for (const w of wolts) { if (w.px == null) continue; const dx = p.x - w.px, dy = p.y - (w.py! - 25);
+      if (Math.abs(dx) > 22 || p.y < w.py! - 52 || p.y > w.py! + 18) continue;
+      const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = w; } }
+    return best;
+  }
   function draw(w: W) {
     const c = new Container(); c.eventMode = "static"; c.cursor = "pointer"; c.hitArea = new Rectangle(-24, -50, 48, 68);
     const win = new Container(), blob = new Graphics(), inner = new Container(); win.addChild(inner); inner.mask = blob; win.addChild(blob); win.y = -20;
@@ -257,8 +265,11 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
     if (w.unread) { const b = new Container(), n = txt(String(w.unread), { size: 10, fill: 0xffffff, ay: 0.5 }); b.addChild(new Graphics().circle(0, 0, 8).fill(0xc4531e).stroke({ color: 0xffffff, width: 1.5 }), n); b.position.set(-19, -46); c.addChild(b); }
     let down: { x: number; y: number } | null = null;
     c.on("pointerdown", (e) => { down = { x: e.global.x, y: e.global.y }; });
-    c.on("pointerup", (e) => { if (down && Math.hypot(e.global.x - down.x, e.global.y - down.y) < 6) { hideTip(); onWolt(w.name); } down = null; });
-    if (!touch) { c.on("pointerover", (e) => { w.hover = true; showTip(w, e.client.x, e.client.y); }); c.on("pointermove", (e) => { if (w.hover) showTip(w, e.client.x, e.client.y); }); c.on("pointerout", () => { w.hover = false; hideTip(); }); }
+    // wolts overlap in a crowded hall, and the one drawn in front would take every pointer over its neighbours: the wolt
+    // meant is the one whose body is closest to the pointer, among those under it
+    c.on("pointerup", (e) => { if (down && Math.hypot(e.global.x - down.x, e.global.y - down.y) < 6) { hideTip(); onWolt((pick(e.global) || w).name); } down = null; });
+    if (!touch) { const over = (e: { global: Point; client: Point }) => { const b = pick(e.global) || w; wolts.forEach((x) => (x.hover = x === b)); showTip(b, e.client.x, e.client.y); };
+      c.on("pointerover", over); c.on("pointermove", over); c.on("pointerout", (e) => { if (!pick(e.global)) { wolts.forEach((x) => (x.hover = false)); hideTip(); } }); }
     Object.assign(w, { c, win, blob, body, nameBox, ph: w.ph ?? Math.random() * 10 });
     Lr.hallW.addChild(c);
   }
