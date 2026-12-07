@@ -12,6 +12,7 @@ import { iosApp, say, send, sendWithProgress, useRoom, type Msg } from "./room";
 import { drop, keep, waiting, type Outgoing } from "./outbox";
 import { woltAvatar } from "./sprites";
 import { WorkingLore } from "./WorkingLore";
+import { chatTerminal } from "./chatTerminal";
 import { wear, worn } from "./hats";
 import { WoltStrip, usePullDown, type Who } from "./WoltStrip";
 import { Sidebar } from "./Sidebar";
@@ -86,7 +87,8 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
       {handoff === "sending" ? "Sending…" : "Sent"}</motion.span>}
     {on.map((w) => {
       // one width whatever the line says, so it stays put under a finger; a tap opens the wolt's terminal where there is one
-      const href = ctx.showTerminal ? undefined : ctx.terminals?.[w.wolt], Tag = ctx.showTerminal ? "button" : href ? "a" : "div";
+      const href = ctx.chatTerminal ? ctx.chatTerminal(place, w.wolt) : ctx.showTerminal ? undefined : ctx.terminals?.[w.wolt];
+      const Tag = href ? "a" : !ctx.chatTerminal && ctx.showTerminal ? "button" : "div";
       return <Tag key={w.wolt} {...(Tag === "button" ? { type: "button" as const, onClick: () => ctx.showTerminal!(w.wolt) } : Tag === "a" ? { href, target: "_blank", rel: "noopener noreferrer" } : {})}
         {...(Tag === "div" ? {} : { "data-tap": true, title: `${w.wolt}'s terminal`, "aria-label": `${w.wolt} is working: open its terminal` })}
         className={`gnaw-row flex-[0_1_300px] min-w-0 flex items-center gap-1.5 pl-[3px] pr-[9px] py-[3px] bg-[#fffdf6ee] border border-line rounded-lg font-mono font-semibold text-xs text-left whitespace-nowrap no-underline ${Tag === "div" ? "" : "cursor-pointer hover:border-acc"}`}>
@@ -688,6 +690,14 @@ export function App() {
   };
   const ctx: Ctx = { openWho: (w: string) => setWho(w), sayIn: state.lodge ? (t: string, text: string) => sayIn(t, text) : undefined, talkTo: state.lodge ? (t: string, name: string) => sessionAct("talk", t, name) : undefined,
     openSessions: state.lodge ? () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); } : undefined, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: (id: string) => (dockRef.current ? dockRef.current.page(id) : setPaging(id)), showTerminal: desk ? (wolt: string) => setFocus({ wolt, at: Date.now() }) : undefined, terminals: state.terminals, pages: roomPages,
+    chatTerminal: state.lodge ? (place, wolt) => {
+      if (!place || state.groups?.[place]) return undefined;
+      const root = msgs.find((m) => m.id === place);
+      if (!root) return undefined;
+      const chat = chatsByWolt([root], replies, state, seen)[0];
+      if (!chat || chat.group || chat.wolt !== wolt) return undefined;
+      return chatTerminal([root, ...(replies.get(place) || [])], wolt);
+    } : undefined,
     // who's working where ("" the main chat, else a thread); a room that doesn't say where: everywhere, as before
     busy: (place: string) => state.members.wolts.filter((w) => state.working_in ? (state.working_in[w.wolt] || []).includes(place) : !!state.working?.[w.wolt]),
     reactions, myReaction: (id: string) => reactions(id).find((r) => r.who === "p:" + state.me)?.emoji, react };
