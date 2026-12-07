@@ -123,7 +123,9 @@ export function useRoom() {
     const kick = () => { if (busy) again = true; else { clearTimeout(timer); poll(); } };
     let waiting: (() => void)[] = [];
     ask.current = () => new Promise<void>((res) => { waiting.push(res); kick(); });
-    const off = relayRoom ? onRelayNews(kick) : () => {};
+    const off0 = relayRoom ? onRelayNews(kick) : () => {};
+    // a change made from this page (a hat, say) asks the room right away instead of waiting for the next slow poll
+    window.addEventListener("room:refresh", kick); const off = () => { off0(); window.removeEventListener("room:refresh", kick); };
     const shown = () => { if (document.visibilityState === "visible") kick(); };
     if (relayRoom) document.addEventListener("visibilitychange", shown);
     async function poll() {
