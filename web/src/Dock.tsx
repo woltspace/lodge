@@ -23,6 +23,7 @@ type Data = { state: State; ctx: Ctx; chats: Chat[]; replies: Map<string, Msg[]>
   composer: (chat: Chat) => ReactNode;  // the desk's real message box, for one chat
   lodgeBase: string;  // the lodge's own address, when this page may frame it (the room says so, as for a wolt's site): else ""
   toWolt: (wolt: string) => void;  // a wolt picked on the Wolts page: its chat, or a new one with it
+  newWith?: (wolt: string) => void;  // a new chat with this wolt, even when there is one already (the wolt card's New chat)
   onActive: (thread: string) => void };  // onActive: the chat in use (it is read, and the sheets and the recorder act on it)
 const Live = createContext<(Data & { card: (wolt: string) => void }) | null>(null);  // what the tabs draw from: the same state the rest of the page has
 const SAVED = "lodge-dock-layout", LIST_W = "lodge-dock-list";  // remembered on this computer: the tabs' layout, and how wide you set the chat list
@@ -361,7 +362,7 @@ export default function Dock({ first, exit, overlays, bridge, thread, newChat, a
     {overlays}
     {who && <Profile who={who as `w:${string}`} state={data.state} person={(e) => data.ctx.person(e)} msgs={data.ctx.all} onPick={setWho} onClose={() => setWho("")}
       onSession={(w, name) => { setWho(""); talk(w, name); }} onMessage={(w) => { setWho(""); toWolt(w); }}
-      onNewChat={(w) => { setWho(""); data.toWolt(w); }} onOpen={(t) => { setWho(""); openChat(t); }} />}
+      onNewChat={(w) => { setWho(""); (data.newWith || data.toWolt)(w); }} onOpen={(t) => { setWho(""); openChat(t); }} />}
     <Palette open={palette} onOpen={setPalette} api={api.current} to={opens} openChat={openChat} toggleList={() => setList((on) => !on)} exit={exit} newChat={newChat} push={push} reset={reset} />
     <Slots.Provider value={{
       list: <DeskList state={data.state} ctx={data.ctx} chats={data.chats} current={current} onCollapse={() => setList(false)} onOpen={openChat} onNew={newChat} onWolt={openSite} noSearch fill />,
