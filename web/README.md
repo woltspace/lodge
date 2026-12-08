@@ -157,6 +157,11 @@ of animation callbacks, and keep anything a theme may override to colours, type,
 - `tests/*.test.mjs` include `node:test` logic tests. Put logic worth testing in a plain module and test it there.
 - A change that should not alter what people see says how that was checked: build the branch and its base, serve
   both with the same made-up lodge state, and compare screenshots at phone, medium and wide widths.
+- `npm run smoke` builds to a temporary directory and drives the phone layout in headless Chromium against the
+  synthetic server in `tests/smoke/mock.mjs`. It needs the browser matching the pinned Playwright version. Install the smoke-only dependencies once
+  with `npm ci --prefix tests/smoke`, then use `(cd tests/smoke && npx playwright install chromium)` or the
+  matching Playwright container image. Playwright is separate so the normal `npm ci` does not install it. It uses only loopback and blocks
+  external browser requests. It does not need a running lodge.
 - A test never writes to a real lodge: no sending, no session changes, no saved pages.
 
 ## The built page
