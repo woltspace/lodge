@@ -23,3 +23,34 @@ test("no name is both a colour and a shadow", () => {
   const colors = of("color");
   assert.deepEqual([...of("shadow")].filter((n) => colors.has(n)), []);
 });
+
+test("theme-tokens.json is the @theme list (run node scripts/theme-tokens.mjs after changing a token)", async () => {
+  const { themeTokens } = await import("../scripts/theme-tokens.mjs");
+  const committed = JSON.parse(readFileSync(new URL("../public/theme-tokens.json", import.meta.url), "utf8"));
+  assert.deepEqual(committed, themeTokens(css));
+});
+
+test("every themeable default fits its own kind", async () => {
+  const { themeTokens } = await import("../scripts/theme-tokens.mjs");
+  const { kinds, tokens } = themeTokens(css);
+  for (const [name, t] of Object.entries(tokens)) {
+    if (t.kind === "color") assert.match(t.default, /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/, name);
+    else {
+      const m = t.default.match(/^(\d+(?:\.\d)?)px$/); assert.ok(m, name);
+      assert.ok(+m[1] >= kinds[t.kind].min && +m[1] <= kinds[t.kind].max, name);
+    }
+  }
+});
+
+test("the mixed see-through tokens render as their hex fallback", () => {
+  const hex = Object.fromEntries([...theme.matchAll(/--color-([\w-]+):\s*(#[0-9a-f]+);/g)].map((m) => [m[1], m[2]]));
+  const mixes = [...css.matchAll(/--color-([\w-]+):\s*color-mix\(in srgb, var\(--color-(ink|acc)\) ([\d.]+)%, transparent\);/g)];
+  assert.ok(mixes.length >= 14);
+  for (const [, name, base, pct] of mixes) {
+    const want = hex[name]; assert.ok(want && want.length === 9, name);
+    assert.equal(want.slice(0, 7), hex[base], `${name} keeps ${base}'s colour`);
+    assert.equal(Math.round((+pct / 100) * 255), parseInt(want.slice(7), 16), `${name} alpha`);
+  }
+  const derived = css.match(/derived from ink \/ acc[\s\S]*?\n\n/)?.[0] ?? "";
+  assert.deepEqual(mixes.map((m) => m[1]).sort(), [...derived.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]).sort());
+});
