@@ -41,10 +41,3 @@ export function Row({ lead, title, line, aside, onClick }: { lead?: ReactNode; t
   const cls = "w-full flex items-center gap-2.5 py-2 border-0 border-t first:border-t-0 border-line bg-transparent text-left";
   return onClick ? <button type="button" onClick={onClick} className={`${cls} cursor-pointer active:opacity-60`}>{body}</button> : <div className={cls}>{body}</div>;
 }
-
-// a number with a word under it, in a row of three
-export function Stat({ n, label, color }: { n: ReactNode; label: string; color?: string }) {
-  return <div className="rounded-xl border border-line bg-white px-2 py-2 text-center">
-    <div className="font-mono font-bold text-[17px]" style={{ color }}>{n}</div>
-    <div className="font-mono text-[10.5px] text-dim">{label}</div></div>;
-}

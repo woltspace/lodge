@@ -6,6 +6,7 @@ import { ChevronLeft, Maximize2, Minimize2, Home as HomeIcon, Scan } from "lucid
 import { woltColor } from "./Message";
 import { worn } from "./hats";
 import { woltSprite } from "./sprites";
+import { HARNESS, MODEL } from "./Profile";
 import { iosApp, type State } from "./room";
 import type { Chat } from "./Home";
 import type { MapWolt, World } from "./map/world";
@@ -16,7 +17,7 @@ export const closeLodgeMap = () => dispatchEvent(new Event("lodge-map:close"));
 
 // overlay: nothing on the page until openLodgeMap() (the phone's ☰ menu), then the whole screen, with a way back
 // tab: the map fills a tab of the desktop dock (the rail's map button), with no heading and no full-screen button
-export function LodgeMap({ state, chats, onWolt, onCard, compact, overlay, tab }: { state: State; chats: Chat[]; onWolt: (wolt: string) => void; onCard?: (wolt: string) => void; compact?: boolean; overlay?: boolean; tab?: boolean }) {
+export function LodgeMap({ state, chats, onWolt, onCard, onGone, compact, overlay, tab }: { state: State; chats: Chat[]; onWolt: (wolt: string) => void; onCard?: (wolt: string) => void; onGone?: () => void; compact?: boolean; overlay?: boolean; tab?: boolean }) {
   const box = useRef<HTMLDivElement>(null), world = useRef<World | null>(null), pick = useRef(onWolt);
   const [full, setFull] = useState(false), [near, setNear] = useState(!!tab), [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
 
@@ -28,7 +29,8 @@ export function LodgeMap({ state, chats, onWolt, onCard, compact, overlay, tab }
   pick.current = (name: string) => { if (onCard) { onCard(name); return; } away(); onWolt(name); };
   const wolts: MapWolt[] = useMemo(() => state.members.wolts.filter((w) => !w.paused).map((w) => {
     const mine = chats.filter((c) => c.wolt === w.wolt), waiting = mine.some((c) => c.fresh && c.last.kind === "wolt");
-    return { name: w.wolt, sprite: woltSprite(w.creature || "raccoon", worn.wolts[w.wolt]), color: woltColor(w.wolt),
+    const drive = [w.harness ? HARNESS[w.harness] || w.harness : "", w.model ? MODEL[w.model] || w.model : ""].filter(Boolean).join(" · ");
+    return { name: w.wolt, sprite: woltSprite(w.creature || "raccoon", worn.wolts[w.wolt]), color: woltColor(w.wolt), kind: w.creature || "raccoon", drive: drive || undefined,
       st: (state.working?.[w.wolt] ? "working" : waiting ? "waiting" : "idle") as MapWolt["st"], line: state.status?.[w.wolt]?.now?.slice(0, 120),
       unread: mine.filter((c) => c.fresh).length || undefined };
   }).map((w, _i, all) => ({ ...w, inside: w.st !== "idle" || !!state.active?.includes(w.name) || all.length <= 12 })), [state, chats]);
@@ -59,6 +61,7 @@ export function LodgeMap({ state, chats, onWolt, onCard, compact, overlay, tab }
     addEventListener("lodge-map:open", go); addEventListener("lodge-map:close", away);
     return () => { removeEventListener("lodge-map:open", go); removeEventListener("lodge-map:close", away); removeEventListener("popstate", pop); };
   }, [overlay]);
+  useEffect(() => { if (overlay && !full) onGone?.(); }, [full]);  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!full) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") leave(); };

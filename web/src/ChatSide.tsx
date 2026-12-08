@@ -28,7 +28,7 @@ export function ChatSide({ thread, list, ctx, room, fallback, host, main }: {
           <img src={personAvatar(p.name, p.color, worn.people[e])} alt="" className="pixel w-[30px] h-[30px]" />{p.name}{e === ctx.me && <span className="text-dim">· you</span>}</div>; })
           : <p className="m-0 text-[12px] text-dim">No one has written here yet.</p>}
         <div className="mt-4" />{head("Agents")}
-        <ThreadWho inline thread={thread} list={list} ctx={ctx} room={room} fallback={fallback} host={host} main={main} />
+        <ThreadWho inline thread={thread} ctx={ctx} room={room} fallback={fallback} host={host} main={main} />
       </>}
       {tab === "pages" && (pages.length ? pages.map((m) => <button key={m.id} type="button" onClick={() => ctx.openPage?.(m.page!.id)}
         className="block w-full text-left mb-2 rounded-[10px] border border-line bg-white px-3 py-2.5 cursor-pointer hover:border-acc">

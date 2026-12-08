@@ -1,1 +1,0 @@
-export{t as WebGPURenderer}from"./world-D9kvdCs4.js";

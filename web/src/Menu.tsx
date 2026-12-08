@@ -1,6 +1,6 @@
 // The ☰ menu: this room's settings (people and agents live on their own cards, pulled down on the chats). It slides in from the left, like Slack's.
-import { useState } from "react";
-import { Bell, BellOff, BellRing, Check, ChevronRight, Hammer, Home as HomeIcon, Map as MapIcon, MessageCircle, PawPrint, Squirrel, UserPlus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, BellOff, BellRing, Check, ChevronRight, Hammer, Plus, X, Home as HomeIcon, Map as MapIcon, MessageCircle, PawPrint, Squirrel, UserPlus } from "lucide-react";
 import { call, relayHost, relayRoom } from "./relay";
 import { LinkModal, roomInvite } from "./InviteModal";
 import { LinkRoom } from "./LinkRoom";
@@ -37,6 +37,7 @@ export function Menu({ open, panel, scrim, touch, close, title, me, host, wolts,
           <span className="flex-1 min-w-0 truncate font-mono font-semibold text-sm"><span className="text-dim font-normal">~/</span>{title}</span>
           <Check size={20} className="text-acc" />
         </button>
+        <OtherRooms row={row} />
         <div className={sec}>This room</div>
         {!relayRoom && <button type="button" onClick={push.state === "ask" ? push.turnOn : undefined} className={row}>
           {push.state === "on" ? <BellRing size={20} className="text-acc" /> : push.state === "ask" ? <Bell size={20} className="text-acc" /> : <BellOff size={20} className="text-dim" />}
@@ -75,3 +76,63 @@ function GuestAgents({ row, on }: { row: string; on: boolean }) {
     <span className={`font-mono font-semibold text-xs rounded-lg px-2.5 py-1 ${on ? "text-white bg-acc" : "text-dim bg-panel border border-line"}`}>{on ? "on" : "off"}</span></button>;
 }
 
+
+// Other shellphone rooms, kept on this phone only (localStorage): the lodge never sees their links or keys,
+// and nothing from those rooms reaches the lodge or its wolts. Each is a plain link out.
+type OtherRoom = { name: string; url: string };
+const ROOMS_KEY = "lodge.rooms";
+function loadRooms(): OtherRoom[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(ROOMS_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((r) => r && typeof r.name === "string" && typeof r.url === "string" && r.url.startsWith("https://")) : [];
+  } catch { return []; }
+}
+// One-tap add: a link to this app ending in #addroom=NAME&url=ENCODED_LINK saves that room on this phone,
+// then the address is cleaned. The part after # never reaches any server, so the lodge still never sees it.
+if (typeof location !== "undefined" && location.hash.startsWith("#addroom=")) {
+  try {
+    const q = new URLSearchParams(location.hash.slice(1)), name = (q.get("addroom") || "").trim().slice(0, 40), url = new URL(q.get("url") || "");
+    if (name && url.protocol === "https:") {
+      const rooms = loadRooms().filter((r) => r.name !== name);
+      localStorage.setItem(ROOMS_KEY, JSON.stringify([...rooms, { name, url: url.toString() }]));
+    }
+  } catch { /* a bad link adds nothing */ }
+  history.replaceState(history.state, "", location.pathname + location.search);
+}
+function OtherRooms({ row }: { row: string }) {
+  const [rooms, setRooms] = useState<OtherRoom[]>(loadRooms);
+  // rooms the lodge keeps for its owner (rooms.json beside the page, behind the lodge's own login): no tap needed
+  const [lodgeRooms, setLodgeRooms] = useState<OtherRoom[]>([]);
+  useEffect(() => {
+    if (relayRoom) return;
+    fetch("/rooms.json", { cache: "no-store", credentials: "same-origin" }).then((r) => r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : [])
+      .then((v) => setLodgeRooms(Array.isArray(v) ? v.filter((r) => r && typeof r.name === "string" && typeof r.url === "string" && r.url.startsWith("https://")) : []))
+      .catch(() => {});
+  }, []);
+  const save = (next: OtherRoom[]) => { setRooms(next); try { localStorage.setItem(ROOMS_KEY, JSON.stringify(next)); } catch { /* private mode */ } };
+  const add = () => {
+    const url = (window.prompt("Paste the room's link (https://…)") || "").trim();
+    if (!url) return;
+    let u: URL;
+    try { u = new URL(url); } catch { window.alert("That isn't a link."); return; }
+    if (u.protocol !== "https:") { window.alert("Only https links."); return; }
+    const name = (window.prompt("A name for this room", u.hostname.split(".")[0]) || "").trim().slice(0, 40);
+    if (!name) return;
+    save([...rooms.filter((r) => r.name !== name), { name, url: u.toString() }]);
+  };
+  const remove = (name: string) => { if (window.confirm(`Remove ${name} from this phone?`)) save(rooms.filter((r) => r.name !== name)); };
+  return <>
+    {lodgeRooms.filter((l) => !rooms.some((r) => r.name === l.name)).map((r) => <a key={"lodge-" + r.name} href={r.url} target="_blank" rel="noopener noreferrer" className={row}>
+      <img src="/room-icon.png" alt="" className="w-[30px] h-[30px] rounded-full" />
+      <span className="flex-1 min-w-0 truncate font-mono font-semibold text-sm"><span className="text-dim font-normal">~/</span>{r.name}</span>
+      <ChevronRight size={20} className="text-acc" /></a>)}
+    {rooms.map((r) => <div key={r.name} className={row}>
+      <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 flex-1 min-w-0 no-underline text-ink">
+        <img src="/room-icon.png" alt="" className="w-[30px] h-[30px] rounded-full" />
+        <span className="flex-1 min-w-0 truncate font-mono font-semibold text-sm"><span className="text-dim font-normal">~/</span>{r.name}</span>
+        <ChevronRight size={20} className="text-acc" /></a>
+      <button type="button" aria-label={`Remove ${r.name}`} onClick={() => remove(r.name)} className="border-0 bg-transparent p-1 text-dim cursor-pointer"><X size={16} /></button>
+    </div>)}
+    <button type="button" onClick={add} className={row}><Plus size={20} className="text-acc" /><span className="flex-1 text-dim">Add a room<small className="block text-xs">A link to another shellphone room, kept on this phone only</small></span></button>
+  </>;
+}
