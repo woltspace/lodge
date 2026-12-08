@@ -56,7 +56,8 @@ session, at https, framed only at the lodge's own address) and the one memory of
 (`lodge-side`, which reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and `lodge-tray-off`).
 
 The screens are being moved onto it one kind at a time; until a kind is moved, its old path in `App.tsx` and
-`Dock.tsx` still decides.
+`Dock.tsx` still decides. Moved so far: the terminal (`/terminal`, ⌘K, the dock chat's chat/terminal switch, the map
+popup, the session sheet's link); `TerminalFrame` and `FaceSwitch` in `Dock.tsx` are its one frame and one switch.
 
 ## Talking to the lodge
 

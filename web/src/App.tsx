@@ -13,6 +13,7 @@ import { drop, keep, waiting, type Outgoing } from "./outbox";
 import { woltAvatar } from "./sprites";
 import { WorkingLore } from "./WorkingLore";
 import { chatTerminal } from "./chatTerminal";
+import { place as placeOf, terminalFor, type From } from "./opener";
 import { wear, worn } from "./hats";
 import { WoltStrip, type Who } from "./WoltStrip";
 import { Sidebar } from "./Sidebar";
@@ -609,7 +610,7 @@ function NameFirst({ done }: { done: () => void }) {
 }
 
 export function App() {
-  const dockRef = useRef<{ board: (wolt: string) => void; page: (id: string) => void } | null>(null);  // set while the dock is up: boards and pages open as its tabs
+  const dockRef = useRef<{ board: (wolt: string) => void; page: (id: string) => void; terminal: (thread: string, from: From) => void } | null>(null);  // set while the dock is up: boards and pages open as its tabs
   useFit();
   const { state, msgs, setMsgs, error, setError, person, after, refresh } = useRoom();
   wear(state.looks, state.faces, state.members.wolts.map((w) => w.wolt));  // every face drawn below wears its hat
@@ -1018,8 +1019,17 @@ export function App() {
   const me = state.members.wolts.find((w) => w.owner === state.me);
   // a lodge phone: the open chat's wolt, the session it talks to now (the one its connector last named), its terminal
   const chatNow = () => {
-    const list = root ? [root, ...(replies.get(thread) || [])] : [];
-    return { w: chatsByWolt(root ? [root] : [], replies, state, seen)[0]?.wolt || "", ses: list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "", term: list.filter((m) => m.terminal).at(-1)?.terminal };
+    const list = root ? [root, ...(replies.get(thread) || [])] : [], w = chatsByWolt(root ? [root] : [], replies, state, seen)[0]?.wolt || "";
+    return { w, ses: list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "", term: (w && chatTerm(thread, w).link) || undefined };
+  };
+  // a chat's terminal, by the one rule (opener.ts terminalFor), and opened where opener.ts says: framed in its dock tab
+  // when the lodge allows it, else in the browser (medium and phone always)
+  const lodgeBase = wrapper.on ? elsewhere(state.lodge_url) : "";
+  const chatTerm = (id: string, wolt: string) => terminalFor(msgs.filter((m) => m.id === id || m.thread === id), wolt, lodgeBase);
+  const openTerminal = (id: string, wolt: string, from: From) => {
+    if (dockRef.current) return dockRef.current.terminal(id, from);
+    const p = placeOf({ kind: "terminal", wolt, thread: id }, { layout: roomy ? "medium" : "phone", from, terminal: chatTerm(id, wolt) });
+    if (p.at === "window") window.open(p.url, "_blank", "noopener");
   };
   // Execute native shortcuts without putting a command message into the conversation.
   function runLodgeCommand(action: "new" | "sessions" | "kill" | "apps" | "board" | "terminal" | "site", id: string, wolt: string) {
@@ -1030,7 +1040,7 @@ export function App() {
     if (action === "board") { if (state.status?.[wolt]) openBoard(wolt); return; }
     const list = msgs.filter((m) => m.id === id || m.thread === id);
     const current = list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "";
-    const terminal = list.filter((m) => m.terminal).at(-1)?.terminal;
+    const terminal = list.filter((m) => m.terminal).at(-1)?.terminal;  // only for the lodge's address, below
     if (action === "site") {
       // Open the lodge's site in its own tab, using the same HTTPS origin as the existing site link.
       try {
@@ -1041,8 +1051,8 @@ export function App() {
       } catch { report("Site link is unavailable for this chat."); }
       return;
     }
-    if (action === "terminal") { if (terminal) window.open(terminal, "_blank", "noopener"); return; }
-    setSessions({ wolt, current, terminal });
+    if (action === "terminal") { openTerminal(id, wolt, "command"); return; }
+    setSessions({ wolt, current, terminal: chatTerm(id, wolt).link || undefined });
   }
   // a lodge phone chat is you and its own wolts: @ offers the group's members, or the one wolt this chat is with. Naming another does nothing there
   const tagWolts = thread ? (() => { const g = state.groups?.[thread], names = g ? g.members : [chatNow().w]; return state.members.wolts.filter((w) => names.includes(w.wolt)); })() : state.members.wolts;
@@ -1139,8 +1149,8 @@ export function App() {
           onNew: go(() => sessionAct("new", t)),
           onSessions: go(() => setSessions({ wolt: w, current: ses, terminal: term })),
           onApps: go(() => setAppsOpen(true)),
-          // the lodge's own pages open in the browser for now: inside the phone they'd need the lodge's login too (AppPanel waits for that)
-          onTerminal: term ? go(() => { window.open(term, "_blank", "noopener"); }) : undefined,
+          // the terminal: framed in its dock tab when the lodge allows it; on a phone in the browser, where the lodge's login is
+          onTerminal: term ? go(() => openTerminal(t, w, "command")) : undefined,
           onBoard: state.status?.[w] ? go(() => openBoard(w)) : undefined,
         }} />; })()}
       {appsOpen && <AppsSheet onClose={() => setAppsOpen(false)} onOpen={(a) => { setAppsOpen(false); window.open(a.url, "_blank", "noopener"); }} />}
@@ -1157,7 +1167,7 @@ export function App() {
   </>;
   // the real message box for one chat, wherever that chat is shown (a dock tab): its words, files, voice and tray go to that chat
   const composerFor = (c: Chat) => <Composer key={c.id} draft={c.id} wolts={state.members.wolts.filter((w) => (c.group || [c.wolt]).includes(w.wolt))} people={state.members.people} working={state.working || {}} host={state.host} me={state.me}
-    onText={(t) => sayIn(c.id, t)} onFiles={(f, t) => files(f, t, c.id)} onMic={() => { setThread(c.id); mic(); }} lodgeCommandsAllowed={!!c.wolt && !c.group} onLodgeCommand={(action) => runLodgeCommand(action, c.id, c.wolt)} boardAvailable={!!state.status?.[c.wolt]} terminalAvailable={msgs.some((m) => (m.id === c.id || m.thread === c.id) && !!m.terminal)}
+    onText={(t) => sayIn(c.id, t)} onFiles={(f, t) => files(f, t, c.id)} onMic={() => { setThread(c.id); mic(); }} lodgeCommandsAllowed={!!c.wolt && !c.group} onLodgeCommand={(action) => runLodgeCommand(action, c.id, c.wolt)} boardAvailable={!!state.status?.[c.wolt]} terminalAvailable={!c.group && !!chatTerm(c.id, c.wolt).link}
     onTray={!c.group ? () => { setThread(c.id); setTray(true); } : undefined} placeholder="$ message this chat" />;
 
   const room = (
@@ -1229,7 +1239,7 @@ export function App() {
   // a page opened in a tab of its own (#page=ID): just the page, sealed as in the chat, its board saved to the room
   // the dock: a lodge phone on a wide screen
   if (!loading && wide && !pageTab) return <div className="h-full">{!loading && <Suspense fallback={null}>
-    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => { setOnly(w); setStarting(true); }} lodgeBase={wrapper.on ? elsewhere(state.lodge_url) : ""}
+    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => { setOnly(w); setStarting(true); }} lodgeBase={lodgeBase}
       site={(w) => (wrapper.on && elsewhere(state.lodge_url) ? <TrustedSite key={w} base={elsewhere(state.lodge_url)} wolt={w} /> : <SiteView key={w} wolt={w} />)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
   return room;
