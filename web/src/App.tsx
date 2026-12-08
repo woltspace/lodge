@@ -253,6 +253,19 @@ function AgentRun({ id, msgs, ctx, on, shown, lit, toggle, children }: { id: str
 // A list of messages that stays at the bottom while you're there, and leaves you alone if you scrolled up to read.
 // Used for the main chat and for a thread alike.
 const FEED_FIRST = 60, FEED_MORE = 120;  // how many of a chat's messages are drawn when it opens, and how many more each time you read back up
+// A chat as it shows wherever it is open (the dock's chat tab, the dock map's popup, the phone's chat sheet): its
+// messages, or its terminal when that face is on, framed only where the lodge lets this page frame it (Dock.tsx).
+// Each place keeps its own header and its message box; this is the body they share.
+export function ChatView({ list, ctx, state, place, stick, need, terminal }: { list: Msg[]; ctx: Ctx; state: { working?: Record<string, unknown>; unreachable?: Record<string, number> }; place: string;
+  stick: React.MutableRefObject<(on?: boolean) => void>; need?: string; terminal?: { url: string; wolt: string } }) {
+  if (terminal) return <TerminalFrame url={terminal.url} wolt={terminal.wolt} />;
+  return <Feed list={list} ctx={ctx} working={state.working || {}} away={state.unreachable} stick={stick} place={place} need={need} />;
+}
+// a chat's terminal, framed
+function TerminalFrame({ url, wolt }: { url: string; wolt: string }) {
+  return <div className="flex-1 min-h-0 relative"><iframe key={url} src={url} title={`${wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-terminal" /></div>;
+}
+
 export function Feed({ list, ctx, working, away, replies, seen, open, divider, stick, place = "", humans, flip, need }: {
   list: Msg[]; ctx: Ctx; working: Record<string, unknown>; away?: Record<string, number>; replies?: Map<string, Msg[]>; seen?: Record<string, number>; place?: string;
   open?: (id: string) => void; divider?: number; stick: React.MutableRefObject<(on?: boolean) => void>;
@@ -749,7 +762,9 @@ export function App() {
   const [only, setOnly] = useState("");  // a lodge phone: the new chat is a DM with this wolt
   const toWolt = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) open(dm.id); else { setOnly(w); setStarting(true); } };
   // a wolt tapped on the lodge map: its chat slides up over the map, which stays; a wolt you have no chat with yet opens its card
-  const chatOnMap = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) { setMapChat(true); setThread(dm.id); } else setWho("w:" + w); };
+  // a wolt tapped on the lodge map: its chat where opener.ts says (a popup over the map on a phone), else its card
+  const chatOnMap = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (!dm) return setWho("w:" + w);
+    setMapChat(placeOf({ kind: "chat", thread: dm.id }, { layout: roomy ? "medium" : "phone", from: "map" }).at === "popup"); setThread(dm.id); };;
   useEffect(() => { if (!thread) setMapChat(false); }, [thread]);
   const card = (w: string) => setWho("w:" + w);  // a lodge phone: a tap on a wolt anywhere opens its card (Profile.tsx), and the card leads on
   // a lodge phone on a phone: the ☰ menu goes to the same places as the rail on a wide screen (chats, home, wolts, map, apps)
@@ -1123,7 +1138,7 @@ export function App() {
   const chatSheet = () => (
 <ThreadSheet key={thread} docked back={!roomy} startFull chat name={threadTitle(root)} onRename={guestMe ? undefined : (n) => renameChat(thread, n)} color={threadColor(thread)} title={<><ThreadHat id={thread} className="w-5 h-5 mr-1.5" />{threadTitle(root)}{!state.groups?.[thread] && chatNow().ses && <span className="font-mono font-normal text-dim text-xs" title={chatNow().ses}> · {chatNow().ses.replace(`${chatNow().w}-`, "").replace(/-[0-9a-f]{6}$/, "")}</span>}</>} count={(replies.get(thread) || []).length} close={() => { const was = thread; setThread((t) => (t === was ? "" : t)); }}
         side={!broad && trayWolt ? { on: sheet, flip: openTray, label: `What ${trayWolt} shows you` } : undefined}>
-        <Feed list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={{ ...ctx, rows: true }} working={state.working || {}} away={state.unreachable} stick={stickThread} place={thread} need={target.current?.t ? target.current.m : undefined} />
+        <ChatView list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={{ ...ctx, rows: true }} state={state} stick={stickThread} place={thread} need={target.current?.t ? target.current.m : undefined} />
         {composer}
       </ThreadSheet>
   );
