@@ -347,6 +347,11 @@ def door(phone, tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def ask(method, path, body=None, **headers):
+        # What a browser on this computer sends with every change; pass "Sec-Fetch-Site": None to send none, as a
+        # script does. A request shaped as through the tunnel gets only what the test gives it.
+        if method == "POST" and "Sec-Fetch-Site" not in headers and "Cf-Connecting-Ip" not in headers:
+            headers["Sec-Fetch-Site"] = "same-origin"
+        headers = {k: v for k, v in headers.items() if v is not None}
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
         conn.request(method, path, body if isinstance(body, bytes) else json.dumps(body) if body is not None else None, headers)
         r = conn.getresponse()
@@ -1477,6 +1482,36 @@ def test_no_key_on_its_own_computer_opens_nothing_through_the_tunnel(door, edge)
     assert ask("GET", "/api/state", **{"Cf-Connecting-Ip": "203.0.113.9"})[0] == 403  # passed on, no sign-in
     assert ask("GET", "/api/state", **{**THROUGH, "Cf-Access-Jwt-Assertion": "x.y.z"})[0] == 403  # a sign-in the edge does not vouch for
     assert ask("GET", "/api/state", **THROUGH)[0] == 200  # the edge's sign-in is still the way in from outside
+
+
+def test_on_this_computer_a_write_without_the_browsers_word_is_refused(door):
+    phone, ask = door
+    c, _ = new_chat(phone)
+    writes = [("/api/messages", {"text": "hi", "who": {"softie": "in"}}), ("/api/rename", {"thread": c["thread"], "name": "x"}),
+              ("/api/react", {"id": c["thread"], "emoji": "👍"}),
+              (f"/api/files?thread={c['thread']}&name=a.txt&size=3", b"abc"), (f"/api/voice?thread={c['thread']}", b"ogg")]
+    before = len(phone.after(0))
+    for path, body in writes:
+        status, _, raw = ask("POST", path, body, **{"Sec-Fetch-Site": None})  # curl, a script, a wolt posting as the owner
+        assert status == 403 and "A wolt: use your own lines" in json.loads(raw)["error"], path
+    assert len(phone.after(0)) == before and phone.state(0)["names"] == {}
+    assert ask("GET", "/api/state", **{"Sec-Fetch-Site": None})[0] == 200  # reads are unchanged
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "x"}, **{"Sec-Fetch-Site": "same-origin"})[0] == 200
+    assert ask("POST", "/api/messages", {"text": "hi", "who": {"softie": "in"}, "cid": "s1"}, **{"Sec-Fetch-Site": "same-origin"})[0] == 200
+    files = ask("POST", f"/api/files?thread={c['thread']}&name=a.txt&size=3", b"abc", **{"Sec-Fetch-Site": "same-origin"})
+    assert files[0] == 200
+
+
+def test_through_the_tunnel_writes_are_as_before_with_or_without_the_header(door, edge):
+    phone, ask = door
+    own = {"Origin": "https://native-phone.example.com", **THROUGH}
+    c, _ = new_chat(phone)
+    for extra in ({}, {"Sec-Fetch-Site": "same-origin"}):
+        assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "n" + str(len(extra))}, **own, **extra)[0] == 200
+        assert ask("POST", f"/api/files?thread={c['thread']}&name=a.txt&size=3", b"abc", **own, **extra)[0] == 200
+        assert ask("POST", "/api/messages", {"text": "hi", "who": {"softie": "in"}, "cid": "t" + str(len(extra))}, **own, **extra)[0] == 200
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "z"}, **THROUGH)[0] == 200  # no Origin, no header: as before
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "z"}, **{**own, "Sec-Fetch-Site": "cross-site"})[0] == 403
 
 
 def test_through_the_tunnel_only_the_phones_own_page_can_write(door, edge):

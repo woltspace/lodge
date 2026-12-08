@@ -2225,6 +2225,14 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(403, {"error": self.access_error})
         if not (self.known() and self.ours()):
             return self.answer(403, {"error": "only the phone's own page may change things"})
+        if not self.passed_on() and self.headers.get("Sec-Fetch-Site") != "same-origin":
+            # On this computer a change must come from the page in a browser, which always says so. This guards the
+            # page against requests it did not make (CSRF); a local program can still set the header, so it is not a
+            # sign-in. A wolt acts with its own lines instead (/group-open, /rename, /react, /hat through notify);
+            # a script is not the owner.
+            return self.answer(403, {"error": "a change on this computer must come from the phone's own page in a browser. "
+                                     "A wolt: use your own lines through notify (/group-open, /rename, /react, /hat). "
+                                     "A script is not the owner."})
         url = urllib.parse.urlsplit(self.path)
         if url.path in ("/api/files", "/api/voice"):
             q = urllib.parse.parse_qs(url.query, keep_blank_values=True)
