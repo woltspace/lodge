@@ -151,9 +151,10 @@ of animation callbacks, and keep anything a theme may override to colours, type,
     cd web
     npm ci
     npm run build
-    node --test tests/*.test.mjs
+    npm test
 
-- `tests/*.test.mjs` are `node:test` logic tests. Put logic worth testing in a plain module and test it there.
+- `npm test` runs the `node:test` suite; `jsdom` supplies a disposable DOM for the React component tests, and Vite loads the existing TSX source.
+- `tests/*.test.mjs` include `node:test` logic tests. Put logic worth testing in a plain module and test it there.
 - A change that should not alter what people see says how that was checked: build the branch and its base, serve
   both with the same made-up lodge state, and compare screenshots at phone, medium and wide widths.
 - A test never writes to a real lodge: no sending, no session changes, no saved pages.
