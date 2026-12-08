@@ -854,6 +854,20 @@ def page_view(pid, after, have):
                 "changes":[{"n":i,"at":at,"by":json.loads(by),"op":json.loads(op)} for i,at,by,op in rows]}
 
 
+def rename_chat(thread, name):
+    """A chat's name, set after it started (the page shows it instead of its first words). An empty name: back to its
+    first one. Only a chat the page lists, never a group member's slot."""
+    if not isinstance(thread, str) or not isinstance(name, str):
+        return 400, {"error": "a rename needs a chat and a name"}
+    name = " ".join(name.split())[:80]
+    with LOCK:
+        c = chat(thread)
+        if not c or c.get("parent"):
+            return 404, {"error": "no such chat"}
+        keep(thread, c["wolt"], renamed=name or None)
+    return 200, {"ok": True, "name": name}
+
+
 def board_change(pid, by, op, *, thread=None, writer=None):
     raw = json.dumps(op)
     if len(raw) > 4000:
@@ -926,7 +940,8 @@ def state(n: int, rx: int = 0) -> dict:
                     "wolts": [{k: v for k, v in w.items() if k != "look"} for w in listed]},
         # each wolt's look (its hat), kept by the lodge in the wolt's own wolt.json; the page draws what it knows
         "looks": {w["wolt"]: {"hat": w["look"]["hat"]} for w in listed if isinstance(w.get("look", {}).get("hat"), str)},
-        "working": dict.fromkeys(working, True), "working_in": working, "seen": {}, "tabs": [], "who_default": "out", "main": None, "pages": marks, "names": {},
+        "working": dict.fromkeys(working, True), "working_in": working, "seen": {}, "tabs": [], "who_default": "out", "main": None, "pages": marks,
+        "names": {c["thread"]: c["renamed"] for c in all_chats if c.get("renamed") and not c.get("parent")},
         "groups": {c["thread"]: {k: c[k] for k in ("thread", "gid", "lead", "members", "closed")}
                    for c in all_chats if c.get("members")}, "reactions": reactions, "rx": latest, "terminals": {}, "status": wolt_statuses(),
         "layout": [{"type": "strip"}, {"type": "search"}, {"type": "waiting", "title": "Waiting on you"},
@@ -1710,9 +1725,10 @@ async def on_send(frame: dict) -> dict:
         return {"status": "refused", "error": "wrong group member"}
     if not c and named.startswith("c_"):
         return {"status": "refused", "error": "unknown chat route"}
-    if plain(body, wolt or (c or {}).get("wolt", "")).startswith("/group-open") and frame.get("method") == "message":
-        if not session or not wolt:
-            return {"status": "refused", "error": "a group can only be opened by a wolt's named session"}
+    action = plain(body, wolt or (c or {}).get("wolt", "")).split(maxsplit=1)[:1] if frame.get("method") == "message" else []
+    if action in (["/group-open"], ["/rename"]) and (not session or not wolt):
+        return {"status": "refused", "error": f"{action[0]} works only from a wolt's named session"}
+    if action == ["/group-open"]:
         try:
             return {"status": "delivered", "message_id": group_open(plain(body, wolt), wolt, session, c)}
         except GroupRefused as no:
@@ -1793,6 +1809,19 @@ async def on_send(frame: dict) -> dict:
             return {"status":"refused", "error":"a page change needs its chat"}
         code, result = board_change(pid, {"kind":"wolt", "name":wolt}, op, thread=c.get("parent",c["thread"]), writer=session)
         return {"status":"delivered", "message_id":pid} if code == 200 else {"status":"refused", **result}
+    if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/rename"]:
+        name = text[len("/rename"):].strip()
+        if not c or c["wolt"] != wolt or not name:
+            return {"status": "refused", "error": "use /rename NAME (or /rename - for its first name) on your chat route"}
+        root = c.get("parent", c["thread"])
+        code, result = rename_chat(root, "" if name == "-" else name)
+        if code != 200:
+            return {"status": "refused", "error": result["error"]}
+        line = f"{wolt} renamed this chat " + (f"to {result['name']}" if result["name"] else "back to its first name")
+        w = next((x for x in wolts() if x["wolt"] == wolt), {"owner": "", "creature": "raccoon"})
+        note = append("wolt", wolt=wolt, owner=w["owner"], creature=w["creature"], thread=root, text=line,
+                      meta={"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        return {"status": "delivered", "message_id": note["id"]}
     if session and frame.get("method") == "message" and text.startswith("/react "):
         parts = text.split()
         if not c or c["wolt"] != wolt or len(parts) != 3:
@@ -2171,6 +2200,9 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(code, response)
         if url.path == "/api/react" and isinstance(data, dict):
             code, response = react(data.get("id"), data.get("emoji"))
+            return self.answer(code, response)
+        if url.path == "/api/rename" and isinstance(data, dict):
+            code, response = rename_chat(data.get("thread"), data.get("name"))
             return self.answer(code, response)
         if url.path != "/api/messages" or not isinstance(data, dict):
             return self.answer(404, {"error": "not in this proof of concept"})

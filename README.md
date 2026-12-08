@@ -37,7 +37,7 @@ Then start the lodge. There is nothing to choose and nothing to type about addre
     WOLTSPACE_CONNECTOR_LIB=/path/to/woltspace/container/lib \
       uv run --no-project --with pytest --with pywebpush python -m pytest -q tests/test_native_phone.py
 
-Run the connector tests with a throwaway `HOME`, never against a real lodge. `tests/run-native-phone.sh` and `tests/run-phone-install.sh` do it in a container.
+Run the connector tests with a throwaway `HOME`, never against a real lodge. `tests/run-native-phone.sh` does it in a public uv container (`CORE` names a core checkout); `tests/run-phone-install.sh` installs into a lodge image you name with `IMAGE`.
 
 ## License
 

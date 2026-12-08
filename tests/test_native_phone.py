@@ -737,7 +737,7 @@ def test_a_group_open_fails_closed_without_from_wolt_a_named_session_or_from_a_g
     phone.CLIENT.welcome = {"features": ["fresh_chat"]}  # an older lodge
     assert "cannot hand a wolt's words" in asyncio.run(phone.on_send(opener(line)))["error"]
     phone.CLIENT.welcome = {"features": ["from_wolt"]}
-    assert asyncio.run(phone.on_send(opener(line, session="")))["error"] == "a group can only be opened by a wolt's named session"
+    assert asyncio.run(phone.on_send(opener(line, session="")))["error"] == "/group-open works only from a wolt's named session"
     own, _ = new_chat(phone)  # no session: the fallback that posts unnamed words never takes an action line
     assert asyncio.run(phone.on_send(notification(phone.route_of(own), "🦝 softie: " + line)))["status"] == "refused"
     group, member, _ = removed_member(phone)
@@ -872,6 +872,45 @@ def test_a_claimed_session_through_the_real_broker_is_attribution_only(phone):
         await broker.stop()
         short.cleanup()
     asyncio.run(run())
+
+
+def test_the_owner_renames_a_chat_and_clears_the_name(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "  Dam   plans "}, Cookie=cookie)[0] == 200
+    assert phone.state(0)["names"] == {c["thread"]: "Dam plans"}
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "x" * 200}, Cookie=cookie)[0] == 200
+    assert phone.state(0)["names"][c["thread"]] == "x" * 80
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": ""}, Cookie=cookie)[0] == 200
+    assert phone.state(0)["names"] == {}
+    assert ask("POST", "/api/rename", {"thread": "f" * 32, "name": "a"}, Cookie=cookie)[0] == 404
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": 3}, Cookie=cookie)[0] == 400
+    assert not [m for m in phone.after(0) if "renamed" in m.get("text", "")]  # the owner's own rename needs no notice
+
+
+def test_a_wolt_renames_a_chat_it_is_in_under_its_own_name(phone):
+    own, _ = new_chat(phone)
+    session = "softie-name-chat-123456"
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/rename Dam plans", session)))
+    assert got["status"] == "delivered"
+    assert phone.state(0)["names"] == {own["thread"]: "Dam plans"}
+    note = phone.after(0)[-1]
+    assert note["text"] == "softie renamed this chat to Dam plans" and note["meta"]["via"] == "softie (softie-name-chat-123456)"
+    asyncio.run(phone.on_send(notification(phone.route_of(own), "/rename -", session)))
+    assert phone.state(0)["names"] == {} and phone.after(0)[-1]["text"] == "softie renamed this chat back to its first name"
+    other, _ = new_chat(phone, wolt="commie")
+    for frame in (notification(phone.route_of(other), "/rename Mine now", session),  # not its chat
+                  notification(phone.route_of(own), "/rename", session),  # no name
+                  notification(phone.route_of(own), "🦝 softie: /rename Unnamed")):  # no session
+        assert asyncio.run(phone.on_send(frame))["status"] == "refused"
+    group, member, _ = removed_member(phone)  # in a group: through its member route, while it is a member
+    assert asyncio.run(phone.on_send(notification(phone.route_of(member), "/rename Group name", "commie-test-chat-123456")))["status"] == "delivered"
+    assert phone.state(0)["names"] == {group["thread"]: "Group name"}
+    phone.keep(group["thread"], "softie", members=["softie"])
+    got = asyncio.run(phone.on_send(notification(phone.route_of(member), "/rename Taken back", "commie-test-chat-123456")))
+    assert got == {"status": "refused", "error": "not in this group"}
+    assert phone.state(0)["names"] == {group["thread"]: "Group name"}
 
 
 def test_voice_upload_and_playback(door):
