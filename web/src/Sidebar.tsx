@@ -2,7 +2,7 @@
 // everywhere), then the chats sorted by what they need from you: the ones waiting on you, the ones a wolt is working in,
 // then the rest. The phone keeps its own home; this only shows at 900px and wider.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";  // home: a lodge phone's home (Home.tsx), in place of the room's lists
-import { Menu as MenuIcon, Monitor, Plus, Search } from "lucide-react";
+import { Menu as MenuIcon, Plus, Search } from "lucide-react";
 import { GentleButton } from "./GentleButton";
 import { mix, woltColor, woltFace, type Ctx } from "./Message";
 import type { Msg, State } from "./room";
@@ -18,9 +18,9 @@ type Item = { id: string; r: Msg; list: Msg[]; last: Msg; n: number; why: string
 const preview = (m: Msg) => ((m.text && m.text.replace(/\*\*|`/g, "")) || (m.files?.length ? "📎 " + m.files.map((f) => f.name).join(", ") : m.audio ? "🎤 voice note" : "")).replace(/\s+/g, " ");
 const short = (s: string) => s.replace(/ ago$/, "").replace("just now", "now");
 
-export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, replies, seen, current, title, menu, desk, onMenu, onDesk, onOpen, onNew, onPick, onAgent }: {
+export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, replies, seen, current, title, menu, onMenu, onOpen, onNew, onPick, onAgent }: {
   full?: boolean; home?: ReactNode; onRefresh?: () => Promise<unknown>; onInvite: () => void; state: State; ctx: Ctx; roots: Msg[]; replies: Map<string, Msg[]>; seen: Record<string, number>; current: string; title: string;
-  menu: boolean; desk?: boolean; onMenu: () => void; onDesk?: () => void; onOpen: (id: string) => void; onNew: () => void; onPick: (who: Who) => void; onAgent: () => void;
+  menu: boolean; onMenu: () => void; onOpen: (id: string) => void; onNew: () => void; onPick: (who: Who) => void; onAgent: () => void;
 }) {
   const [q, setQ] = useState("");
   const [crowd, setCrowd] = useState<"humans" | "agents">(() => { try { return localStorage.getItem("crowd") === "agents" ? "agents" : "humans"; } catch { return "humans"; } });
@@ -88,8 +88,6 @@ export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, re
       <GentleButton type="button" aria-label={menu ? "Close menu" : "Menu"} onClick={onMenu} className={`relative ${menu ? "z-[1720]" : ""} w-9 h-9 grid place-items-center border-0 bg-transparent text-acc cursor-pointer rounded-lg hover:bg-[#ffffff80]`}><MenuIcon size={20} /></GentleButton>
       <img src="/room-icon.png" alt="" className="w-8 h-8 rounded-full ring-1 ring-line bg-[#f5f1e8]" />
       <div className="flex-1 min-w-0 font-mono font-semibold text-acc truncate"><span className="text-dim">~/</span>{title}</div>
-      {onDesk && <button type="button" aria-label={desk ? "Hide the terminals" : "Show the terminals"} title="desk: your wolts' terminals" onClick={onDesk}
-        className={`w-9 h-9 grid place-items-center border-0 cursor-pointer rounded-lg ${desk ? "bg-acc text-white" : "bg-transparent text-acc hover:bg-[#ffffff80]"}`}><Monitor size={18} /></button>}
     </div>
     {home ? <PullHome onRefresh={onRefresh}>{home}</PullHome> : <>{/* the sky above the faces stays tucked until you pull down for it */}
     <label className="flex-none mx-3 mb-2.5 flex items-center gap-2 px-2.5 py-1.5 rounded-[9px] bg-white border border-line text-dim focus-within:border-acc">

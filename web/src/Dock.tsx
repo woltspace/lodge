@@ -1,9 +1,9 @@
-// A trial: the desk as dockable tabs (dockview). A tab is a hollow frame; what it holds is picked by name ("chat",
+// The desk as dockable tabs (dockview). A tab is a hollow frame; what it holds is picked by name ("chat",
 // "site"), so anything can become a tab later (a terminal, a board, an app, a page a wolt made).
 // Dockview does the tabs, the drag to reorder, the drop beside another tab, the resizing and the saved layout:
-// none of that is written here. Opened with ?dock=1 on a wide screen; the usual desk is untouched without it.
+// none of that is written here. A lodge on a screen 1100px or wider opens with it.
 import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { Map as MapIcon, Bell, BellOff, BellRing, Columns2, FileText, Home as HomeIcon, PawPrint, Globe, ListChecks, LogOut, MessageSquare, PanelLeft, PanelRight, RotateCcw, Rows2, SquareTerminal, X, XCircle } from "lucide-react";
+import { Map as MapIcon, Bell, BellOff, BellRing, Columns2, FileText, Home as HomeIcon, PawPrint, Globe, ListChecks, MessageSquare, PanelLeft, PanelRight, RotateCcw, Rows2, SquareTerminal, X, XCircle } from "lucide-react";
 import { Command } from "cmdk";
 import { DockviewReact, Orientation, SplitviewReact, themeLight, type ISplitviewPanelProps, type SplitviewApi, type SplitviewReadyEvent, type DockviewApi, type DockviewGroupPanel, type DockviewReadyEvent, type IDockviewPanelHeaderProps, type IDockviewPanelProps } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
@@ -271,7 +271,7 @@ const chatTitle = (c: Chat) => { const about = (c.root.title || c.root.text || "
 
 // ⌘K: one menu for everything in the dock. Type a few letters, arrows, Enter. The menu itself (filtering, keys, focus,
 // screen reader names) is cmdk; what it lists is ours: the chats, each wolt's site, board and terminal, pages, and tab moves.
-function Palette({ open, onOpen, api, to, openChat, toggleList, exit, newChat, push, reset }: { open: boolean; onOpen: (on: boolean) => void; api: DockviewApi | null; to: Opens; openChat: (id: string) => void; toggleList: () => void; exit: () => void; newChat: () => void; push: Push; reset: () => void }) {
+function Palette({ open, onOpen, api, to, openChat, toggleList, newChat, push, reset }: { open: boolean; onOpen: (on: boolean) => void; api: DockviewApi | null; to: Opens; openChat: (id: string) => void; toggleList: () => void; newChat: () => void; push: Push; reset: () => void }) {
   const d = useContext(Live)!;
   const run = (f: () => void) => () => { onOpen(false); f(); };
   const active = api?.activePanel;
@@ -312,13 +312,12 @@ function Palette({ open, onOpen, api, to, openChat, toggleList, exit, newChat, p
         <Command.Item className={item} value="reset layout clean start close all panes tabs" onSelect={run(reset)}><RotateCcw size={15} className="text-dim" />Reset layout<span className="text-dim">one chat, its viewport beside it</span></Command.Item>
         <Command.Item className={item} value="show hide chat list messages" onSelect={run(toggleList)}><PanelLeft size={15} className="text-dim" />Show or hide the chat list</Command.Item>
         <Command.Item className={item} value="new chat" onSelect={run(newChat)}><MessageSquare size={15} className="text-dim" />New chat</Command.Item>
-        <Command.Item className={item} value="leave dock back to usual desk" onSelect={run(exit)}><LogOut size={15} className="text-dim" />The desk as it was before the dock</Command.Item>
       </Command.Group>
     </Command.List>
   </Command.Dialog>;
 }
 
-export default function Dock({ first, exit, overlays, bridge, thread, newChat, apps, push, ...data }: Data & { first: string[]; exit: () => void; overlays: ReactNode; thread: string; newChat: () => void; apps: () => void; push: Push; bridge: MutableRefObject<{ board: (wolt: string) => void; page: (id: string) => void } | null> }) {
+export default function Dock({ first, overlays, bridge, thread, newChat, apps, push, ...data }: Data & { first: string[]; overlays: ReactNode; thread: string; newChat: () => void; apps: () => void; push: Push; bridge: MutableRefObject<{ board: (wolt: string) => void; page: (id: string) => void } | null> }) {
   const api = useRef<DockviewApi | null>(null), live = useRef(data);
   live.current = data;
   const [current, setCurrent] = useState("");
@@ -420,7 +419,7 @@ export default function Dock({ first, exit, overlays, bridge, thread, newChat, a
     {who && <Profile who={who as `w:${string}`} state={data.state} person={(e) => data.ctx.person(e)} msgs={data.ctx.all} onPick={setWho} onClose={() => setWho("")}
       onSession={(w, name) => { setWho(""); talk(w, name); }} onMessage={(w) => { setWho(""); toWolt(w); }}
       onNewChat={(w) => { setWho(""); (data.newWith || data.toWolt)(w); }} onOpen={(t) => { setWho(""); openChat(t); }} />}
-    <Palette open={palette} onOpen={setPalette} api={api.current} to={opens} openChat={openChat} toggleList={() => setList((on) => !on)} exit={exit} newChat={newChat} push={push} reset={reset} />
+    <Palette open={palette} onOpen={setPalette} api={api.current} to={opens} openChat={openChat} toggleList={() => setList((on) => !on)} newChat={newChat} push={push} reset={reset} />
     <Slots.Provider value={{
       list: <DeskList state={data.state} ctx={data.ctx} chats={data.chats} current={current} onCollapse={() => setList(false)} onOpen={openChat} onNew={newChat} onWolt={openSite} noSearch fill />,
       tabs: <div className="flex-1 min-w-0 min-h-0"><DockviewReact components={KINDS} defaultTabComponent={TabLabel} onReady={ready} theme={themeLight} /></div>,
