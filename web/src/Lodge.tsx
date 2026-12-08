@@ -1,5 +1,5 @@
 // A lodge phone on a wide screen: the lodge's dark rail down the left, and a home to land on when no chat is open.
-// The same panes as on a phone (chats, a chat, a board or page), only more of them side by side.
+// The same panes as on a phone (chats, a chat, a page), only more of them side by side.
 import { ChevronLeft, ExternalLink, RotateCw, Home as HomeIcon, Hammer, Menu as MenuIcon, List, MessageCircle, PanelLeftClose, PanelRightClose, PanelRightOpen, PawPrint, Search, SquarePen, X , Map as MapIcon } from "lucide-react";
 import { woltColor, woltFace, type Ctx } from "./Message";
 import { GentleButton } from "./GentleButton";
@@ -12,7 +12,7 @@ import { LodgeScene } from "./LodgeScene";
 import { LodgeMap } from "./LodgeMap";
 import { QUOTES } from "./lodgeArt";
 import { useEffect, useRef, useState } from "react";
-import { goOf, linkOf, sealedSite } from "./pages";
+import { goOf, linkOf, sayOf, sealedSite } from "./pages";
 import { LinkAsk } from "./Page";
 import { SealedFrame } from "./Sealed";
 
@@ -128,7 +128,7 @@ export function ChatTabs({ tabs, current, state, ctx, onOpen, onClose }: { tabs:
   </div>;
 }
 
-// The tray beside a chat: what that wolt has to show you, one tab each. Its board, then the pages it sent in this chat.
+// The tray beside a chat: what that wolt has to show you, one tab each. Its site, then the pages it sent in this chat.
 export type TrayItem = { key: string; label: string };
 // Its controls are its own: one button tucks the tray to the edge (and Alt+\ does too), and with more tabs than fit, a
 // menu lists them all, to pick one or to take one off the tray.
@@ -149,7 +149,7 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
           <img src={woltFace(wolt)} alt="" className="pixel w-5 h-5" />Site</button>
       : <img src={woltFace(wolt)} alt="" className="pixel flex-none w-5 h-5 mx-1" />)}
     <div className="min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-      {/* a page's tab closes with its own ×, like any tab (the wolt's board is not yours to close) */}
+      {/* a page's tab closes with its own ×, like any tab (the wolt's site is not yours to close) */}
       {items.filter((t) => t.key !== "site").map((t) => <span key={t.key} className={`group flex-none max-w-[190px] inline-flex items-center h-7 rounded-md transition-colors ${t.key === at ? "bg-paper shadow-hairline" : "hover:bg-paper-hover"}`}>
         <button type="button" role="tab" aria-selected={t.key === at} title={t.label} onClick={() => onPick(t.key)}
           className={`min-w-0 truncate h-7 pl-2.5 ${t.key.startsWith("p:") ? "pr-1" : "pr-2.5"} border-0 bg-transparent font-mono text-small cursor-pointer ${t.key === at ? "text-ink font-semibold" : "text-ink-soft"}`}>{t.label}</button>
@@ -177,12 +177,36 @@ export function TrayRail({ wolt, onOpen }: { wolt: string; onOpen: () => void })
   </div>;
 }
 
+// Words a wolt's site offers you to send (a button with data-say="the words"): shown here first, and sent into the
+// chat as your message only when you tap Send. A page can never say anything for you by itself.
+export function SayAsk({ wolt, words, send, close }: { wolt: string; words: string; send: (text: string) => void; close: () => void }) {
+  return <div className="fixed inset-0 z-viewer flex items-end justify-center" onClick={close}>
+    <div className="absolute inset-0 bg-scrim-light animate-[fadein_.12s_ease-out]" />
+    <div role="dialog" aria-label="Send this?" onClick={(e) => e.stopPropagation()}
+      className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-lift animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
+      <div className="text-ui text-dim">Send to {wolt}, as your message</div>
+      <div className="mt-1 text-lead font-semibold whitespace-pre-wrap break-words max-h-[40vh] overflow-auto">{words}</div>
+      <div className="flex gap-2 mt-3.5">
+        <button type="button" onClick={close} className="flex-1 h-11 rounded-xl border border-line bg-white text-reading font-semibold cursor-pointer">Cancel</button>
+        <button type="button" onClick={() => { close(); send(words); }} className="flex-1 h-11 rounded-xl border-0 bg-acc text-white text-reading font-semibold cursor-pointer">Send</button>
+      </div>
+    </div>
+  </div>;
+}
+
 // A wolt's site in the tray, as it is: the real pages, live from the host's own lodge, with their styles, scripts and
 // anything else they load, reloading as the wolt edits them. Trusted, as the lodge itself shows a wolt's site: what
 // runs there runs as the host does on their lodge. It keeps its own login there and can't take this page anywhere.
-export function TrustedSite({ base, wolt }: { base: string; wolt: string }) {
-  const [n, setN] = useState(0);
+// answer: where words the site offers to send go (SayAsk); the site asks with parent.postMessage({ shellphone: 1, type: "say", text }).
+export function TrustedSite({ base, wolt, answer }: { base: string; wolt: string; answer?: (text: string) => void }) {
+  const [n, setN] = useState(0), [say, setSay] = useState("");
+  const frame = useRef<HTMLIFrameElement>(null);
   const url = `${base}/wolt/${encodeURIComponent(wolt)}/site/`;
+  useEffect(() => {
+    if (!answer) return;
+    const hear = (e: MessageEvent) => { if (frame.current && e.source === frame.current.contentWindow && e.data?.shellphone === 1) { const words = sayOf(e.data); if (words) setSay(words); } };  // only this site's frame
+    addEventListener("message", hear); return () => removeEventListener("message", hear);
+  }, [!!answer]);
   const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-caption text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
     <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
@@ -190,16 +214,18 @@ export function TrustedSite({ base, wolt }: { base: string; wolt: string }) {
       <button type="button" onClick={() => setN(n + 1)} className={b} title="Back to the site's front page, loaded again"><RotateCw size={13} />reload</button>
       <a href={url} target="_blank" rel="noopener noreferrer" className={b} title="In a tab of its own"><ExternalLink size={13} />new tab</a>
     </div>
-    <iframe key={n} src={url} title={`${wolt}'s site`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" className="min-h-0 flex-1 w-full border-0 bg-white" />
+    <iframe ref={frame} key={n} src={url} title={`${wolt}'s site`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" className="min-h-0 flex-1 w-full border-0 bg-white" />
     <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-label text-dim">Your own wolt's site, shown as your lodge shows it. Blank? Open it in a new tab once, to sign in to your lodge there.</div>
+    {say && answer && <SayAsk wolt={wolt} words={say} send={answer} close={() => setSay("")} />}
   </div>;
 }
 
 // A wolt's site in the tray: one page of it at a time, fetched by the phone's server from the lodge and drawn sealed, like
-// its board. It keeps itself fresh while it is on screen, a link to another page of the same site opens that page here,
-// and the whole site, with everything a sealed page can't load, is one tap away in a tab of its own.
-export function SiteView({ wolt, full }: { wolt: string; full?: string }) {
-  const [page, setPage] = useState("index.html"), [html, setHtml] = useState<string | null>(null), [gone, setGone] = useState(false), [ask, setAsk] = useState("");
+// any page a wolt sends. It keeps itself fresh while it is on screen, a link to another page of the same site opens that page here,
+// and the whole site, with everything a sealed page can't load, is one tap away in a tab of its own. A button with
+// data-say offers words to send (SayAsk).
+export function SiteView({ wolt, full, answer }: { wolt: string; full?: string; answer?: (text: string) => void }) {
+  const [page, setPage] = useState("index.html"), [html, setHtml] = useState<string | null>(null), [gone, setGone] = useState(false), [ask, setAsk] = useState(""), [say, setSay] = useState("");
   const frame = useRef<HTMLIFrameElement>(null), have = useRef<string | null>(null);
   useEffect(() => {
     // one look at a time, and none left over from the page before: an answer that comes late can't redraw what was replaced
@@ -221,8 +247,8 @@ export function SiteView({ wolt, full }: { wolt: string; full?: string }) {
     const hear = (e: MessageEvent) => {
       const d = e.data;
       if (!frame.current || e.source !== frame.current.contentWindow || !d || d.shellphone !== 1) return;  // only this frame
-      const go = goOf(d), link = linkOf(d);
-      if (go) setPage(go); else if (link) setAsk(link);
+      const go = goOf(d), link = linkOf(d), words = sayOf(d);
+      if (go) setPage(go); else if (link) setAsk(link); else if (words) setSay(words);
     };
     addEventListener("message", hear);
     return () => removeEventListener("message", hear);
@@ -238,6 +264,7 @@ export function SiteView({ wolt, full }: { wolt: string; full?: string }) {
       : <div className="flex-1 grid place-items-center px-8 text-center font-mono text-sm text-dim">{gone ? (page === "index.html" ? `${wolt} has no site page to show here yet.` : "That page isn't there.") : "…"}</div>}
     <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-label text-dim">🔒 Sealed copy, with the site's own styles and pictures. Scripts in other files, fonts and anything from another address don't load here.</div>
     {ask && <LinkAsk url={ask} close={() => setAsk("")} />}
+    {say && answer && <SayAsk wolt={wolt} words={say} send={answer} close={() => setSay("")} />}
   </div>;
 }
 

@@ -56,15 +56,12 @@
   --color-working-ink: #3a6644;     /* "working" label */
   --color-waiting: #d99a1e;         /* waiting on you: dots, rings */
   --color-waiting-ink: #b9800f;
-  --color-waiting-deep: #9a6b0c;
   --color-waiting-label: #c98b2a;
-  --color-waiting-bg: #fbf1dc;
   --color-waiting-line: #ecd9a8;
   --color-resting: #c9bfae;         /* presence dot, resting */
   --color-state-waiting: #d9a13a;   /* Face state dot */
   --color-state-resting: #5a6aa8;
   --color-state-off: #c8bba6;
-  --color-shipped: #3b6ea8;         /* board event: shipped */
   --color-person-chip: #efe6f7;     /* a person picked in a new chat */
 
   /* The lodge's dark rail */
@@ -86,7 +83,7 @@
   --color-wash-strong: #18100a14;   /* stronger hover, selected */
   --color-bubble-line: #18100a18;
   --color-line-faint: #18100a26;
-  --color-scrim-light: #18100a40;   /* behind palette, board, page notes */
+  --color-scrim-light: #18100a40;   /* behind palette, page notes */
   --color-scrim: #18100a55;         /* behind phone sheets and menus */
   --color-scrim-deep: #18100a59;    /* behind wide dialogs */
   --color-acc-wash: #c4531e14;
@@ -150,7 +147,6 @@
   --z-index-popover: 2000;       /* listening, dock menus */
   --z-index-palette-scrim: 2400;
   --z-index-palette: 2500;       /* command palette */
-  --z-index-board: 2800;         /* a wolt's board */
   --z-index-dialog: 2900;        /* dialogs and page viewers */
   --z-index-modal: 2950;         /* invites over dialogs */
   --z-index-viewer: 3000;        /* image/file viewer, notes over a page */
@@ -315,7 +311,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
    so the two read as two levels: tabs of the dock above, tabs of this chat's side below. */
 .lodge-side [role="tablist"] { background: var(--color-chrome-raised); border-bottom-color: var(--color-line); }
 
-/* In the lodge's dock the notes under a sealed page, site or board are not shown: they speak of pages from outside
+/* In the lodge's dock the notes under a sealed page or site are not shown: they speak of pages from outside
    agents, and here everything shown is from your own wolts. The seal itself is unchanged. */
 .lodge-dock [data-seal-note] { display: none; }
 /* nor the bar over a wolt's site (its name, reload, new tab): the tab already says whose site it is */

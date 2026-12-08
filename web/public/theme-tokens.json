@@ -195,17 +195,9 @@
    "kind": "color",
    "default": "#b9800f"
   },
-  "color-waiting-deep": {
-   "kind": "color",
-   "default": "#9a6b0c"
-  },
   "color-waiting-label": {
    "kind": "color",
    "default": "#c98b2a"
-  },
-  "color-waiting-bg": {
-   "kind": "color",
-   "default": "#fbf1dc"
   },
   "color-waiting-line": {
    "kind": "color",
@@ -226,10 +218,6 @@
   "color-state-off": {
    "kind": "color",
    "default": "#c8bba6"
-  },
-  "color-shipped": {
-   "kind": "color",
-   "default": "#3b6ea8"
   },
   "color-person-chip": {
    "kind": "color",
