@@ -57,7 +57,9 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   const term = (() => { try { return wolt && d.lodgeBase && termUrl && new URL(termUrl).origin === new URL(d.lodgeBase).origin ? termUrl : ""; } catch { return ""; } })();
   const [off, setOffNow] = useState<string[]>(() => { try { return (JSON.parse(stored(SIDE_OFF, "{}"))[params.thread] || []).filter((x: unknown) => typeof x === "string"); } catch { return []; } });
   const setOff = (f: (was: string[]) => string[]) => setOffNow((was) => { const now = f(was).slice(-200); try { const all = JSON.parse(stored(SIDE_OFF, "{}")); store(SIDE_OFF, JSON.stringify({ ...all, [params.thread]: now })); } catch { /* not remembered */ } return now; });
-  const items = [{ key: "site", label: "Site" }, ...(term ? [{ key: "term", label: "Terminal" }] : []), ...(wolt && d.state.status?.[wolt] ? [{ key: "board", label: "Board" }] : []),
+  // the side: the wolt's site and the pages it sent. Its terminal is the chat's other face (the switch on top), not a side tab
+  const [view, setView] = useState<"chat" | "term">("chat");
+  const items = [{ key: "site", label: "Site" },
     ...[...new Map(pages.filter((x) => !off.includes(x.id)).map((x) => [x.title || x.id, x])).values()].slice(-6).reverse().map((x) => ({ key: "p:" + x.id, label: x.title || "page" }))];  // one tab per title: a page sent again under the same name takes the earlier one's place
   const [open, setOpen] = useState(() => stored(SIDE_ON, "1") === "1");
   // what the side shows, remembered per chat on this computer: a tab that comes back on screen shows what you left it on.
@@ -72,7 +74,7 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
     if (known.current) { const fresh = [...now].filter((id) => !known.current!.has(id)).at(-1); if (fresh) { setAt("p:" + fresh); setOpen(true); } }
     known.current = now;
   }, [pages.map((x) => x.id).join("|")]);
-  const split = useRef<SplitviewApi | null>(null), [plain, setPlain] = useState(false);
+  const split = useRef<SplitviewApi | null>(null);
   const fold = (on: boolean) => { setOpen(on); store(SIDE_ON, on ? "1" : "0"); };
   const box = useRef<HTMLDivElement>(null);
   // how wide the side is: what you last dragged it to, else a little under half; never so wide that the chat is squeezed
@@ -102,21 +104,22 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
     return () => { el.removeEventListener("pointerdown", down, true); window.removeEventListener("pointerup", up, true); };
   }, [!!chat, wolt]);
   if (!chat) return <div className="h-full grid place-items-center bg-paper font-mono text-xs text-dim">This chat is gone.</div>;
+  const seg = (v: "chat" | "term", label: string) => <button type="button" onClick={() => setView(v)} className={`px-2.5 py-0.5 rounded-full border-0 font-mono text-[12px] cursor-pointer ${view === v ? "bg-acc text-white" : "bg-transparent text-ink"}`}>{label}</button>;
+  const toggle = wolt && termUrl ? <div className="flex-none flex justify-end px-3 py-1.5 border-b border-line bg-[#f4ede2]">
+    <span className="inline-flex p-0.5 rounded-full border border-line bg-white">{seg("chat", "chat")}{term ? seg("term", "terminal") : <a href={termUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-0.5 font-mono text-[12px] text-ink no-underline">terminal ↗</a>}</span></div> : null;
+  const showTerm = view === "term" && !!term;
   const talk = <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-paper text-ink">
+    {toggle}
+    {showTerm ? <div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-[#14110e]" /></div> : <>
     {/* a page tapped in this chat opens in this tab's own side (in a group, which has no side, as a tab) */}
-    <Feed list={[chat.root, ...(d.replies.get(chat.id) || [])]} ctx={wolt ? { ...d.ctx, openPage: (id: string) => { setAt("p:" + id); setOff((was) => was.filter((x) => x !== id)); fold(true); } } : d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} />
+    <Feed list={[chat.root, ...(d.replies.get(chat.id) || [])]} ctx={wolt ? { ...d.ctx, openPage: (id: string) => { setAt("p:" + id); setOff((was) => was.filter((x) => x !== id)); fold(true); } } : d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></>}
   </div>;
-  const box2 = <div className="flex-none relative border-t border-line">{d.composer(chat)}</div>;  // the message box, the whole width of the tab: under the chat and under its side
+  const box2 = showTerm ? null : <div className="flex-none relative border-t border-line">{d.composer(chat)}</div>;  // in the terminal you type into the terminal itself  // the message box, the whole width of the tab: under the chat and under its side
   if (!wolt) return <div className="h-full min-h-0 flex flex-col"><div className="flex-1 min-h-0 flex">{talk}</div>{box2}</div>;
-  const face = woltFace(wolt, d.state.members.wolts.find((x) => x.wolt === wolt)?.creature), status = d.state.status?.[wolt];
-  const answer = (text: string) => d.say(chat.id, text);
   const side = !open || !roomy ? <TrayRail wolt={wolt} onOpen={() => fold(true)} /> : <div className="lodge-side flex-1 min-w-0 min-h-0 flex flex-col border-l border-line bg-paper">
-    <TrayTabs items={items} at={here} wolt={wolt} site onPick={(k) => { setAt(k); if (k === "board") setPlain(false); }} onMin={() => fold(false)} onDrop={(k) => { const title = pages.find((x) => x.id === k.slice(2))?.title; setOff((was) => [...was, ...pages.filter((x) => x.id === k.slice(2) || (!!title && x.title === title)).map((x) => x.id)]); }} />
+    <TrayTabs items={items} at={here} wolt={wolt} site onPick={(k) => setAt(k)} onMin={() => fold(false)} onDrop={(k) => { const title = pages.find((x) => x.id === k.slice(2))?.title; setOff((was) => [...was, ...pages.filter((x) => x.id === k.slice(2) || (!!title && x.title === title)).map((x) => x.id)]); }} />
     <div className="flex-1 min-h-0 relative overflow-hidden [transform:translateZ(0)] [&_[aria-label='Close_the_page']]:hidden [&_[aria-label='Close_the_board']]:hidden">
       {here === "site" ? d.site(wolt)
-        : here === "term" && term ? <iframe key={term} src={term} title={`${wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-[#14110e]" />
-        : here === "board" && status ? (status.board && !plain ? <WoltBoard wolt={wolt} face={face} answer={answer} close={() => setAt("site")} fallback={() => setPlain(true)} />
-          : <StatusBoard wolt={wolt} face={face} status={status} history={null} answer={answer} close={() => (status.board ? setPlain(false) : setAt("site"))} />)
         : here.startsWith("p:") ? <PageViewer key={here} docked bare id={here.slice(2)} mark={d.state.pages?.[here.slice(2)]} ctx={d.ctx} close={() => setAt("site")} /> : null}
     </div>
   </div>;
