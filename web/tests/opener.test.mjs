@@ -113,19 +113,19 @@ test('side memory: one shape, reading the keys it replaces', () => {
   assert.deepEqual(got, { c1: { at: 'p:a', off: ['x', 'y', 'z'] }, c2: { at: 'site' }, c3: { off: ['q'] } });
 });
 
-test('side memory: the new key wins over the old ones for what is shown, and pages taken off add up', () => {
-  const got = readSide(store({
-    'lodge-dock-side-at': JSON.stringify({ c1: 'p:a' }),
-    'lodge-tray-off': JSON.stringify({ c1: ['x'] }),
-    [SIDE_KEY]: JSON.stringify({ c1: { at: 'site', off: ['w'] } }),
-  }));
-  assert.deepEqual(got, { c1: { at: 'site', off: ['x', 'w'] } });
+test('side memory: once written, the new key is the whole memory, so a page put back stays back', () => {
+  const old = { 'lodge-dock-side-at': JSON.stringify({ c1: 'p:a', c2: 'site' }), 'lodge-tray-off': JSON.stringify({ c1: ['x'] }) };
+  assert.deepEqual(readSide(store({ ...old, [SIDE_KEY]: JSON.stringify({ c1: { at: 'site', off: ['w'] } }) })), { c1: { at: 'site', off: ['w'] } });
+  // the first write carries what the old keys held: read, changed, written, read again
+  const first = withSide(readSide(store(old)), 'c1', { off: [] });
+  assert.deepEqual(readSide(store({ ...old, [SIDE_KEY]: JSON.stringify(first) })), { c1: { at: 'p:a' }, c2: { at: 'site' } });  // x, put back, stays back
 });
 
 test('side memory: anything malformed is ignored, never thrown', () => {
   assert.deepEqual(readSide(store({})), {});
   assert.deepEqual(readSide(store({ 'lodge-dock-side-at': '{bad', 'lodge-tray-off': '[1,2]', [SIDE_KEY]: 'null' })), {});
-  assert.deepEqual(readSide(store({ 'lodge-tray-off': JSON.stringify({ c1: [1, 'a', null] }), [SIDE_KEY]: JSON.stringify({ c2: 'site', c3: { at: 5 } }) })), { c1: { off: ['a'] }, c2: {}, c3: {} });
+  assert.deepEqual(readSide(store({ 'lodge-tray-off': JSON.stringify({ c1: [1, 'a', null] }), [SIDE_KEY]: JSON.stringify({ c2: 'site', c3: { at: 5 } }) })), { c2: {}, c3: {} });
+  assert.deepEqual(readSide(store({ 'lodge-tray-off': JSON.stringify({ c1: [1, 'a', null] }), [SIDE_KEY]: '[]' })), { c1: { off: ['a'] } });
   assert.deepEqual(readSide(() => { throw new Error('no storage'); }).constructor, Object);
 });
 

@@ -2,6 +2,7 @@
 // Opened, it runs in a sealed frame: its own empty origin, no storage, no way out to the internet (pages.js puts the
 // policy first in it). It reaches the room through one door only: it hands the app changes to its board, and the app
 // hands it back the changes the room confirmed, in order, each stamped by the room with who made it.
+import { IconButton } from "./ui/Button";
 import { SealedFrame } from "./Sealed";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ExternalLink, FileCode2, X } from "lucide-react";
@@ -122,7 +123,7 @@ export function PageViewer({ id, mark, ctx, close, tab, docked, bare }: { id: st
         </div>
         {!tab && <a href={`${location.pathname}#page=${encodeURIComponent(id)}`} target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in a new tab"
           className="grid h-10 w-10 flex-none place-items-center text-dim hover:text-ink"><ExternalLink size={19} /></a>}
-        {!tab && <button type="button" aria-label="Close the page" onClick={close} className="grid h-10 w-10 flex-none place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={22} /></button>}
+        {!tab && <IconButton press="none" label="Close the page" size="lg" onClick={close} icon={<X size={22} />} />}
       </div>
     </div>}
     {page ? <SealedFrame ref={frame} key={page.v} title={page.title || "Page"} html={page.html}
