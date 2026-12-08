@@ -8,12 +8,14 @@ woltspace package supplies its bundled library.
 """
 
 import asyncio
+import gc
 import http.client
 import http.server
 import importlib.util
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -95,6 +97,31 @@ def said_once(phone):
 
 def notification(route, text, session=""):
     return {"method": "message", "sender_session": session, "route": {"chat_id": route}, "text": text + (FOOT + f"session={session}" if session else "")}
+
+
+def test_a_connection_is_closed_when_its_block_ends_not_when_the_collector_comes(phone, tmp_path):
+    def open_on_the_db():
+        n = 0
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                n += os.readlink(f"/proc/self/fd/{fd}").startswith(str(tmp_path / "phone.db"))
+            except OSError:
+                pass
+        return n
+    new_chat(phone)
+    gc.collect()
+    gc.disable()
+    try:
+        before = open_on_the_db()
+        for _ in range(50):
+            phone.after(0)
+            phone.chats()
+        with pytest.raises(sqlite3.OperationalError):
+            with phone.db() as conn:
+                conn.execute("select nothing from nowhere")
+        assert open_on_the_db() <= before
+    finally:
+        gc.enable()
 
 
 # --- your words, to the lodge ------------------------------------------------------------------
