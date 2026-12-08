@@ -1115,8 +1115,9 @@ async def delivery_worker():
                         with LOCK:
                             current = chat(c["thread"])
                             if current and current.get("opener_waiting_wake") and not current.get("opener_wake_warned") and current.get("opener_expected") == c.get("opener_expected"):
-                                keep(c["thread"], c["wolt"], opener_wake_warned=True)
-                                said(chat(c["thread"]), "Your session is still starting; your messages are waiting.", {"via": "lodge phone"})
+                                keep(c["thread"], c["wolt"], opener_waiting_wake=None, opener_wake_started=None,
+                                     opener_wake_warned=True, switch_uncertain=True)
+                                said(chat(c["thread"]), "The session has not confirmed it started. Check Sessions or start a new one; waiting messages can be retried.", {"via": "lodge phone"})
                     if c.get("switch_event") and time.time() - (c.get("switch_started") or 0) >= 30:
                         warn_session_switch(c, c["switch_event"])
                 next_sweep = time.time() + 5
@@ -1297,7 +1298,8 @@ async def _hand_in(c: dict, m: dict) -> None:
             conn.execute("insert or ignore into delivery_routes values(?,?,?)", (n,c["thread"],json.dumps(plan)))
             plan = json.loads(conn.execute("select plan from delivery_routes where n=? and slot=?", (n,c["thread"])).fetchone()[0])
     to = plan["next"] or plan["session"]
-    if to and to != c.get("session") and not switching_input:  # explicit switches must not first select an unstarted session
+    if (to and to != c.get("session") and not switching_input
+            and not (c.get("opener_failed") and to == c.get("opener_expected"))):  # a dead reserved target is routed by reply, not selected
         await send_event("selection", route, sender, {"action": f"stalk:{to}"}, eid + ":talk")
     with LOCK:
         if to and chat(c["thread"]).get("next") == to:
@@ -1395,7 +1397,11 @@ def lodge_line(c: dict, text: str) -> tuple[str, str]:
     t = text.strip()
     if delivery_failed(t):
         if (c.get("opener_pending") or c.get("opener_waiting_wake")) and t.startswith(f"🪵 your mail for {c['wolt']} ") and "can't wake now:" in t:
-            keep(c["thread"], c["wolt"], opener_pending=None, opener_started=None, opener_waiting_wake=None, opener_wake_started=None, chosen=None, switch_uncertain=True, opener_failed=c.get("opener_event"))
+            ended = "the session it was sent to has ended; send it again to the wolt" in t
+            keep(c["thread"], c["wolt"], opener_pending=None, opener_started=None, opener_waiting_wake=None,
+                 opener_wake_started=None, opener_waiting_notice=None, opener_wake_warned=None,
+                 chosen=True if ended else None, switch_uncertain=None if ended else True,
+                 opener_failed=c.get("opener_event"))
         keep(c["thread"], c["wolt"], working_until=None)
     if found := NEW_SESSION.fullmatch(t):
         got = SESSION.search(found.group(2))

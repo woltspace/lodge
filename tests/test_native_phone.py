@@ -1664,3 +1664,44 @@ def test_typed_new_can_pass_followup_awaiting_reserved_session(phone):
     phone.append("human", "b", email=ME, text="/new", thread=c["thread"], deliver=True)
     asyncio.run(phone.drain_thread(c["thread"]))
     assert phone.CLIENT.events[0][0] == "command" and phone.CLIENT.events[0][3]["name"] == "new"
+
+
+def test_ended_reserved_opener_releases_followup_to_core(phone):
+    c, _ = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, next=name, opener_event="open-event",
+               opener_expected=name, opener_waiting_wake=True, opener_wake_started=time.time())
+    line = "🪵 your mail for commie is waiting, but commie can't wake now: the session it was sent to has ended; send it again to the wolt"
+    phone.lodge_line(phone.chat(c["thread"]), line)
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_waiting_wake") and not updated.get("switch_uncertain")
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+    token = phone.DELIVERY_N.set(777777)
+    try:
+        asyncio.run(phone.hand_in(updated, message))
+    finally:
+        phone.DELIVERY_N.reset(token)
+    assert [event[0] for event in phone.CLIENT.events] == ["message"]
+    assert phone.CLIENT.events[0][3]["reply_to"]["text"].endswith("session=" + name)
+
+
+def test_unconfirmed_reserved_session_backstop_releases_queue_to_manual_recovery(phone):
+    c, _ = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, next=name, opener_expected=name,
+               opener_waiting_wake=True, opener_wake_started=time.time()-181)
+    message = phone.append("human", "waiting-backstop", email=ME, text="follow up", thread=c["thread"], deliver=True)
+    async def run():
+        task = asyncio.create_task(phone.delivery_worker())
+        await asyncio.sleep(.15)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    asyncio.run(run())
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_waiting_wake") and updated.get("switch_uncertain")
+    assert any("has not confirmed it started" in t for t in texts(phone, c["thread"]))
+    with phone.db() as conn:
+        assert conn.execute("select 1 from delivery_held where n=?", (message["n"],)).fetchone()
