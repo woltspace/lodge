@@ -189,8 +189,8 @@ export function SayAsk({ wolt, words, send, close }: { wolt: string; words: stri
       <div className="text-ui text-dim">Send to {wolt}, as your message</div>
       <div className="mt-1 text-lead font-semibold whitespace-pre-wrap break-words max-h-[40vh] overflow-auto">{words}</div>
       <div className="flex gap-2 mt-3.5">
-        <Button press="none" size="lg" onClick={close} className="flex-1">Cancel</Button>
-        <Button press="none" size="lg" tone="main" onClick={() => { close(); send(words); }} className="flex-1">Send</Button>
+        <Button size="lg" onClick={close} className="flex-1">Cancel</Button>
+        <Button size="lg" tone="main" onClick={() => { close(); send(words); }} className="flex-1">Send</Button>
       </div>
     </div>
   </div>;

@@ -6,12 +6,12 @@ import { Sheet } from "./ui/Sheet";
 
 // the apps sheet on the kit's Sheet, as it always looked: as tall as its list, a title and a ✕ on top
 function AppsFrame({ label, title, onClose, children }: { label: string; title: string; onClose: () => void; children: ReactNode }) {
-  return <Sheet label={label} onClose={onClose} z="var(--z-index-sheet)" size="fit" bare still>{() => <>
+  return <Sheet label={label} onClose={onClose} z="var(--z-index-sheet)" size="fit" bare>{() => <>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
           <b className="flex-1 font-mono text-ui text-dim tracking-wide">{title}</b>
-          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
+          <IconButton label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">{children}</div>

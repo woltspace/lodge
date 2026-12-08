@@ -40,7 +40,7 @@ export function LinkModal({ title, sub, get, note, onClose }: { title: string; s
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
         <span className="w-9 h-9 rounded-full bg-acc-tint grid place-items-center"><UserPlus size={18} className="text-acc" /></span>
         <div className="flex-1 min-w-0"><div className="font-semibold text-lead">{title}</div><div className="text-note text-dim">{sub}</div></div>
-        <IconButton press="none" label="Close" size="sm" icon={<X size={18} />} onClick={onClose} className="hover:bg-wash" />
+        <IconButton label="Close" size="sm" icon={<X size={18} />} onClick={onClose} className="hover:bg-wash" />
       </div>
       <div className="px-5 pb-5">
         {!got ? <p className="m-0 text-ui text-dim">Getting the link…</p>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { MessageCircle, SquarePen } from "lucide-react";
 import { Sheet, Grabber } from "./ui/Sheet";
 import { Action, Actions, Chip, Row, Section, Dot } from "./ui/parts";
-import { IconButton } from "./ui/Button";
+import { Button, IconButton } from "./ui/Button";
 import { Face } from "./ui/Face";
 import type { Wolt } from "./room";
 import { Plus, Square, SquareTerminal, X } from "lucide-react";
@@ -73,7 +73,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
               {m && last && <span className="text-dim"> · last spoke {ago(last.at)}</span>}
             </div>
           </div>
-          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={bye} className="self-start" />
+          <IconButton label="Close" size="md" icon={<X size={18} />} onClick={bye} className="self-start" />
         </div>
       </div>
     </>}>{() => <>
@@ -162,7 +162,7 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
           className="flex-none w-9 h-9 grid place-items-center rounded-lg border border-line bg-white text-acc no-underline"><SquareTerminal size={17} /></a>}
         {asking === s.name
           ? <button type="button" onClick={() => stop(s.name)} className="flex-none h-9 px-2.5 rounded-lg border border-acc bg-acc text-white font-mono text-small font-semibold cursor-pointer">Stop?</button>
-          : <IconButton press="none" label={`${s.name}: stop`} size="md" tone="outline" disabled={stopping === s.name} onClick={() => setAsking(s.name)} icon={<Square size={15} />} />}
+          : <IconButton label={`${s.name}: stop`} size="md" tone="outline" disabled={stopping === s.name} onClick={() => setAsking(s.name)} icon={<Square size={15} />} />}
       </div>)}
     {note && <p className="mt-1 text-xs text-acc">{note}</p>}
   </div>;
@@ -173,12 +173,12 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
 export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }: {
   wolt: string; current: string; terminal?: string; onPick: (name: string) => void; onNew: () => void; onClose: () => void;
 }) {
-  return <Sheet label="Sessions" onClose={onClose} z="var(--z-index-sheet)" size="fit" bare still>{() => <>
+  return <Sheet label="Sessions" onClose={onClose} z="var(--z-index-sheet)" size="fit" bare>{() => <>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
           <b className="flex-1 font-mono text-ui text-dim tracking-wide">{wolt.toUpperCase()} · SESSIONS</b>
-          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
+          <IconButton label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
@@ -189,7 +189,7 @@ export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }
             {terminal && <a href={terminal} target="_blank" rel="noopener noreferrer" className="flex-none inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-paper text-acc text-ui font-semibold no-underline"><SquareTerminal size={16} />Terminal</a>}
           </div>
         </div>
-        <button type="button" onClick={onNew} className="mt-2 w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border-0 bg-acc text-white font-semibold text-chat cursor-pointer active:opacity-80"><Plus size={18} />New session</button>
+        <Button size="lg" tone="main" onClick={onNew} icon={<Plus size={18} />} className="mt-2 w-full">New session</Button>
         <Sessions wolt={wolt} pick={onPick} current={current} />
       </div>
     </>}</Sheet>;
