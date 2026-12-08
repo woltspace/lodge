@@ -134,8 +134,8 @@ button, a pill, a switch, a tab row or a face.
 - `Tabs`: a row of tabs inside a panel; arrow keys, an optional `count`.
 - `Face`: a wolt's or a person's picture, sizes `xs` to `lg`, framed only with a `ring`.
 - `Sheet`: the one bottom sheet, a centred dialog on a wide screen. Sizes `half` (the default), `tall` and `fit`
-  (as tall as its content); `bare` when the sheet brings its own header and scroller. Do not hand-write another.
-  `still` (no drag, no slide-out) exists only until the phone behaviour of the sheets is unified.
+  (as tall as its content); `bare` when the sheet brings its own header and scroller. Do not hand-write another. On a phone every
+  sheet follows the finger: pulled down far or fast enough, it slides away.
 - Buttons that do something press; a switch and a tab row stay still on purpose: the change of view is the feedback.
 - Motion values are named in `src/motionStyle.ts`. Motion never carries meaning on its own, and everything works
   with reduced motion.
