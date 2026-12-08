@@ -44,6 +44,20 @@ becomes a centred dialog on a wide screen), but it never picks the layout.
 
 The page only serves a lodge: one owner and their wolts. There is no shared-room mode.
 
+### Where things open
+
+`src/opener.ts` decides where a chat, a page a wolt sent, its site, its terminal or the lodge map opens: `place(surface,
+facts)` takes the layout and where the ask came from (a tap in a chat, the tray, the map, ⌘K, a `/` command, a card,
+the chat list) and answers with one place: a dock tab, the dock chat's side, the terminal framed as its chat's other
+face, the chat pane, a popup over the map, the tray sheet, an overlay, or a browser tab of its own. Each place has one
+close rule (`closeOf`). `tests/opener.test.mjs` holds the whole table: read it before changing where something opens,
+and change it there first. The same file holds the one terminal rule (`terminalFor`: the link for the chat's current
+session, at https, framed only at the lodge's own address) and the one memory of what each chat's side or tray shows
+(`lodge-side`, which reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and `lodge-tray-off`).
+
+The screens are being moved onto it one kind at a time; until a kind is moved, its old path in `App.tsx` and
+`Dock.tsx` still decides.
+
 ## Talking to the lodge
 
 - `src/room.ts` is the one door: `useRoom()` for state and messages, `send()` / `say()` for requests, on top of
