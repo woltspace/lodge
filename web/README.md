@@ -124,7 +124,7 @@ button, a pill, a switch, a tab row or a face.
   card's actions), `lg` (the big button of a decision: Cancel / Send).
 - `Pill`: a pill you press, lit when `on`. `Chip` (in `parts`) is the one that does nothing.
 - `Switch`: two to four ways of seeing one thing (chat · terminal); arrow keys move it.
-- `Tabs`: a row of tabs inside a panel; arrow keys, an optional icon, a closable tab with its own ×.
+- `Tabs`: a row of tabs inside a panel; arrow keys, an optional `count`.
 - `Face`: a wolt's or a person's picture, sizes `xs` to `lg`, framed only with a `ring`.
 - `Sheet`: the one bottom sheet, a centred dialog on a wide screen. Sizes `half` (the default), `tall` and `fit`
   (as tall as its content); `bare` when the sheet brings its own header and scroller. Do not hand-write another.
