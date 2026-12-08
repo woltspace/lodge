@@ -23,7 +23,8 @@ Start here before writing a new card, sheet or list. One look, used everywhere.
 - **Switch** (`Switch.tsx`): two to four ways of seeing one thing (chat · terminal). One is always on; arrow keys move it.
 - **What presses and what stays still**: buttons that do something (IconButton, Button, Pill, Action) press with `Press`. Switch segments and Tabs stay still on purpose: they choose a view, and the change of view is the feedback.
 - **Tabs** (`Tabs.tsx`): a row of tabs inside a panel (Info · Pages · Files). Not dockview, which is for the desk's
-  own tabs. Arrow keys move; optional `count`.
+  own tabs. Arrow keys move; optional `count`, an `icon` before a tab's words, and `closable` tabs with their own ×
+  (`onClose`). A long row scrolls sideways. The desk's tray uses it.
 - **Face** (`Face.tsx`): a wolt's sprite or a person's avatar, round, pixel-crisp; `size` xs/sm/md/lg, optional
   `ring` colour and state dot. Pass the picture in (`woltFace` / `personAvatar`).
 - **The wolt card** (`Profile.tsx`) is built from these. Tap a wolt anywhere (map, strip, Home, Wolts, a face in a

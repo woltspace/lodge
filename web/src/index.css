@@ -310,7 +310,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
 
 /* Inside a chat's tab, the strip over what the wolt shows you is a step lighter than the dock's own tab strip,
    so the two read as two levels: tabs of the dock above, tabs of this chat's side below. */
-.lodge-side [role="tablist"] { background: var(--color-chrome-raised); border-bottom-color: var(--color-line); }
+.lodge-side .tray-row { background: var(--color-chrome-raised); border-bottom-color: var(--color-line); }
 
 /* In the lodge's dock the notes under a sealed page or site are not shown: they speak of pages from outside
    agents, and here everything shown is from your own wolts. The seal itself is unchanged. */
