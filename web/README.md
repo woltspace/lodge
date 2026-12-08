@@ -8,13 +8,13 @@ rule, it updates this file in the same pull request.
 
 | Library | What it does here | Why this one |
 |---|---|---|
-| React 19 + TypeScript | every screen | plain function components and hooks; no class components, no state library |
+| React 19 + TypeScript 7 | every screen | plain function components and hooks; no class components, no state library |
 | Vite 8 | dev server and build | `npm run build` is `tsc --noEmit && vite build` |
 | Tailwind CSS 4 | all styling, tokens in `src/index.css` `@theme` | utility classes next to the markup, one token file |
 | `dockview-react` | the dock on a wide screen: tabs, drag to reorder, split, resize, saved layout | none of that is hand-written; a tab is a hollow frame that anything can fill |
 | `cmdk` | the ⌘K palette in the dock | filtering, keys, focus and screen-reader names come with it |
 | `motion` | the press feel and message hand-off | springs with reduced-motion support; tuned in one file, `src/motionStyle.ts` |
-| `@radix-ui/react-popover` | popovers | focus handling and placement done properly |
+| `@radix-ui/react-popover` | the dock's popovers; use it for any new popover | focus handling and placement done properly |
 | `lucide-react` | icons | one icon set |
 | `pixi.js` + `pixi-viewport` | the lodge map | a canvas scene with pan and zoom |
 | `pdfjs-dist` | PDF files opened in a chat | loaded only when a PDF is opened |
@@ -27,10 +27,13 @@ Rules for adding one:
   split library beside dockview).
 - Load heavy pieces lazily (`lazy(() => import(...))`), as the dock and the PDF viewer are.
 - No terminal emulator in the page: a wolt's terminal is the lodge's own page, framed or linked.
+- Several versions are pinned exactly in `package.json` (dockview, cmdk, the popover, pdf.js). That is on purpose:
+  bump one deliberately, in its own change, and look at the screens that use it.
 
 ## Layouts
 
-`src/App.tsx` picks one layout. Nothing else decides this.
+`src/App.tsx` picks one layout. Nothing else decides this. A piece may adapt to the width it is given (the sheet
+becomes a centred dialog on a wide screen), but it never picks the layout.
 
 | When | Layout |
 |---|---|
@@ -44,10 +47,12 @@ The page only serves a lodge: one owner and their wolts. There is no shared-room
 ## Talking to the lodge
 
 - `src/room.ts` is the one door: `useRoom()` for state and messages, `send()` / `say()` for requests, on top of
-  `call()` in `src/relay.ts`, which knows how the page reaches its lodge. A component never calls `fetch()` on its own.
+  `call()` in `src/relay.ts`, which knows how the page reaches its lodge. New code goes through these. Some older
+  components still call `fetch()` directly; they are being moved, so do not copy them.
 - Sending is safe to repeat: every message carries a client id (`cid`) and the room answers with the first copy.
-- What must survive a reload goes in `localStorage` under a `lodge` name, read through a `try`, with a sane default
-  when it is missing or malformed. Nothing that matters for delivery lives only on the device.
+- What must survive a reload goes in `localStorage`, read through a `try`, with a sane default when it is missing
+  or malformed. Name a new key `lodge-<thing>` (lower case, hyphens). Older keys with other spellings keep their
+  names, so nobody loses what they saved. Nothing that matters for delivery lives only on the device.
 
 ## Look: tokens
 
@@ -65,6 +70,8 @@ pill, a switch, a tab row or a face.
 
 - One bottom sheet (`Sheet`). Do not hand-write another.
 - Buttons that do something press with `Press` (the one press feel). An icon-only button must carry a label.
+  A switch and a tab row stay still on purpose: the change of view is the feedback.
+- A wolt's or a person's picture is a `Face`. Do not hand-roll a round pixel image.
 - Motion values are named in `src/motionStyle.ts`. Motion never carries meaning on its own, and everything works
   with reduced motion.
 
@@ -82,10 +89,13 @@ of animation callbacks, and keep anything a theme may override to colours, type,
 
 - `tests/*.test.mjs` are `node:test` logic tests. Put logic worth testing in a plain module and test it there.
 - A change that should not alter what people see says how that was checked: build the branch and its base, serve
-  both against the same fake lodge state, and compare screenshots at phone, medium and wide widths.
-- Never test against a real lodge.
+  both with the same made-up lodge state, and compare screenshots at phone, medium and wide widths.
+- A test never writes to a real lodge: no sending, no session changes, no saved pages.
 
 ## The built page
 
 `dist/` at the top of the repo is the built page the installer ships. Feature pull requests leave it alone; it is
 rebuilt in the change that cuts a release, from the commit being released.
+
+A trial on a running lodge is not a release: build locally and copy the build into that lodge's served folder, after
+backing up what was there. It never touches `dist/` in the repo.
