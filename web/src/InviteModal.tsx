@@ -1,5 +1,6 @@
 // Handing a link over: a small window with the link, Copy, and Share (the phone's own share sheet, where there is one).
 // Used for "Invite humans" from the menu and from the chat list, and for the host's own link.
+import { IconButton } from "./ui/Button";
 import { useEffect, useState } from "react";
 import { Check, Copy, Share, UserPlus, X } from "lucide-react";
 import { inviteLink, relayHost, relayRoom } from "./relay";
@@ -39,7 +40,7 @@ export function LinkModal({ title, sub, get, note, onClose }: { title: string; s
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
         <span className="w-9 h-9 rounded-full bg-acc-tint grid place-items-center"><UserPlus size={18} className="text-acc" /></span>
         <div className="flex-1 min-w-0"><div className="font-semibold text-lead">{title}</div><div className="text-note text-dim">{sub}</div></div>
-        <button type="button" aria-label="Close" onClick={onClose} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer rounded-md hover:bg-wash"><X size={18} /></button>
+        <IconButton press="none" label="Close" size="sm" icon={<X size={18} />} onClick={onClose} className="hover:bg-wash" />
       </div>
       <div className="px-5 pb-5">
         {!got ? <p className="m-0 text-ui text-dim">Getting the link…</p>

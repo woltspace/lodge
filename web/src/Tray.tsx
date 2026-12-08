@@ -1,4 +1,5 @@
 // A lodge phone's apps: the lodge's apps as a sheet, and one opened in a panel.
+import { IconButton } from "./ui/Button";
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ExternalLink, X } from "lucide-react";
 import { Sheet } from "./ui/Sheet";
@@ -10,7 +11,7 @@ function AppsFrame({ label, title, onClose, children }: { label: string; title: 
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
           <b className="flex-1 font-mono text-ui text-dim tracking-wide">{title}</b>
-          <button type="button" aria-label="Close" onClick={onClose} className="w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
+          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">{children}</div>
