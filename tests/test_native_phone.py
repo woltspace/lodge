@@ -1247,13 +1247,37 @@ def test_fresh_chat_hands_first_text_to_capable_lodge_as_one_message(phone):
     assert phone.chat(c["thread"])["chosen"] is True
 
 
-def test_fresh_chat_never_sends_the_opener_to_an_older_lodge(phone):
+def test_fresh_chat_falls_back_to_new_then_text_on_older_lodge(phone):
     phone.CLIENT.welcome = {"features": []}
     c, m = new_chat(phone)
+    asyncio.run(phone.hand_in(c, m))
+    events = phone.CLIENT.events
+    assert [kind for kind, _, _, _ in events] == ["command", "message"]
+    assert events[0][3]["name"] == "new"
+    assert events[1][3]["text"] == "hello"
+    assert "fresh_wolt" not in events[1][3]
+
+
+def test_old_lodge_accepts_existing_direct_text_without_guard(phone):
+    phone.CLIENT.welcome = {"features": []}
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, session="softie-trial-chat-abcdef")
+    message = phone.append("human", None, email=ME, text="hello again", thread=c["thread"])
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    assert phone.CLIENT.events[-1][3]["text"] == "hello again"
+
+
+def test_expired_switch_holds_followup_until_new_selection(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, session="softie-trial-chat-abcdef",
+               switch_event="lost", switch_started=time.time()-31)
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
     with pytest.raises(phone.RefusedDelivery):
-        asyncio.run(phone.hand_in(c, m))
-    assert phone.CLIENT.events == []
-    assert not phone.chat(c["thread"]).get("chosen")
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    updated = phone.chat(c["thread"])
+    assert not updated.get("switch_event") and updated.get("switch_uncertain")
+    assert not phone.CLIENT.events
+    assert any("Check Sessions" in t for t in texts(phone, c["thread"]))
 
 
 def test_full_session_switch_confirmation_with_engine_label_updates_without_ack(phone):
@@ -1318,7 +1342,7 @@ def test_selection_edit_without_route_updates_the_exact_chat(phone):
 
 def test_followup_waits_until_fresh_opener_has_a_session(phone):
     c, _ = new_chat(phone, "commie")
-    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True)
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True, opener_started=time.time())
     message = phone.append("human", None, email=ME, text="and another thing", thread=c["thread"])
     name = "commie-dusty-elm-960cdc"
     async def run():
@@ -1490,3 +1514,52 @@ def test_normal_direct_text_requests_session_follow_guard(phone):
     phone.CLIENT.event = event
     asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
     assert observed[0]["guard_session"] is True
+
+
+def test_accepted_opener_with_no_handler_response_times_out_without_sending_followup(phone, monkeypatch):
+    c, _ = new_chat(phone)
+    event = f"phone:{c['thread']}:{c['thread']}"
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True, opener_event=event)
+    async def no_wait(_):
+        pass
+    monkeypatch.setattr(phone.asyncio, "sleep", no_wait)
+    asyncio.run(phone.watch_opener(c["thread"], event))
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_pending") and updated.get("switch_uncertain")
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+    with pytest.raises(phone.RefusedDelivery):
+        asyncio.run(phone.hand_in(updated, message))
+    assert not phone.CLIENT.events
+    assert any("Check Sessions" in t for t in texts(phone, c["thread"]))
+
+
+def test_untagged_wake_failure_fences_pending_opener(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True, opener_event="opener")
+    phone.lodge_line(phone.chat(c["thread"]),
+                     "🪵 your mail for softie is waiting, but softie can't wake now: earlier start unconfirmed")
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_pending") and updated.get("switch_uncertain")
+
+
+def test_new_command_can_recover_pending_opener_without_waiting(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True,
+               opener_started=time.time(), opener_event="lost")
+    message = phone.append("human", None, email=ME, text="/new", thread=c["thread"])
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    assert phone.CLIENT.events[-1][0] == "command"
+    assert phone.CLIENT.events[-1][3]["name"] == "new"
+    assert not phone.chat(c["thread"]).get("opener_pending")
+
+
+def test_late_switch_answer_does_not_override_a_newer_switch(phone):
+    from connector_contract import Reply
+    c, _ = new_chat(phone, "commie")
+    old = "commie-chunky-birch-123abc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, session=old, switch_event="newer", switch_started=time.time())
+    text = "🪵 new session for commie (claude/opus)\nhttps://lodge.example/tui?session=commie-dusty-elm-960cdc"
+    frame = {"event": "older", "route": {"chat_id": phone.route_of(c)}, "reply": connector_protocol.reply_to_wire(Reply(text))}
+    asyncio.run(phone.on_say(frame))
+    assert phone.chat(c["thread"])["session"] == old
+    assert phone.chat(c["thread"])["switch_event"] == "newer"

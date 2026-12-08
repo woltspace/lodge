@@ -73,8 +73,6 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
     pendingId.current = next.pendingId;
     setHandoff(next.phase);
     if (next.phase !== "sent") return;
-    // A new direct chat is only on the Phone server until the lodge accepts the opener.
-    if (ctx.freshChat?.(place) && last?.id === place && last.kind === "human") return;
     const t = window.setTimeout(() => setHandoff(""), phoneMotion.sentNoticeMs);
     return () => clearTimeout(t);
   }, [place, ctx.me, last?.id, last?.cid, last?.kind, last?.email, last?.pending, last?.failed]);
