@@ -1,5 +1,6 @@
 // A lodge phone on a wide screen: the lodge's dark rail down the left, and a home to land on when no chat is open.
 // The same panes as on a phone (chats, a chat, a page), only more of them side by side.
+import { Face } from "./ui/Face";
 import { Button } from "./ui/Button";
 import { ChevronLeft, ExternalLink, RotateCw, Home as HomeIcon, Hammer, Menu as MenuIcon, List, MessageCircle, PanelLeftClose, PanelRightClose, PanelRightOpen, PawPrint, Search, SquarePen, X , Map as MapIcon } from "lucide-react";
 import { woltColor, woltFace, type Ctx } from "./Message";
@@ -147,8 +148,8 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
     {wolt && (site
       ? <button type="button" role="tab" aria-selected={at === "site"} title={`${wolt}'s site`} onClick={() => onPick("site")}
           className={`flex-none inline-flex items-center gap-1.5 h-7 pl-1 pr-2 mr-0.5 rounded-md border-0 font-mono text-small cursor-pointer transition-colors ${at === "site" ? "bg-paper text-ink font-semibold shadow-hairline" : "bg-transparent text-ink-soft font-semibold hover:bg-paper-hover"}`}>
-          <img src={woltFace(wolt)} alt="" className="pixel w-5 h-5" />Site</button>
-      : <img src={woltFace(wolt)} alt="" className="pixel flex-none w-5 h-5 mx-1" />)}
+          <Face src={woltFace(wolt)} size="xs" />Site</button>
+      : <Face src={woltFace(wolt)} size="xs" className="mx-1" />)}
     <div className="min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
       {/* a page's tab closes with its own ×, like any tab (the wolt's site is not yours to close) */}
       {items.filter((t) => t.key !== "site").map((t) => <span key={t.key} className={`group flex-none max-w-[190px] inline-flex items-center h-7 rounded-md transition-colors ${t.key === at ? "bg-paper shadow-hairline" : "hover:bg-paper-hover"}`}>
@@ -174,7 +175,7 @@ export function TrayRail({ wolt, onOpen }: { wolt: string; onOpen: () => void })
   return <div className="flex-none w-9 h-full flex flex-col items-center gap-2 pt-1 border-l border-line-deep bg-chrome">
     <button type="button" aria-label="Open the tray" title={`What ${wolt || "this wolt"} shows you (Alt+\\)`} onClick={onOpen}
       className="w-7 h-7 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-paper-glass-strong hover:text-ink"><PanelRightOpen size={16} /></button>
-    {wolt && <img src={woltFace(wolt)} alt="" className="pixel w-5 h-5 opacity-70" />}
+    {wolt && <Face src={woltFace(wolt)} size="xs" className="opacity-70" />}
   </div>;
 }
 
