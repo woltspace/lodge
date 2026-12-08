@@ -913,6 +913,60 @@ def test_a_wolt_renames_a_chat_it_is_in_under_its_own_name(phone):
     assert phone.state(0)["names"] == {group["thread"]: "Group name"}
 
 
+def three_wolt_group(phone):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "commie", "astre", "otto")]
+    thread = asyncio.run(phone.on_send(opener("/group-open @commie @otto Dam review\nfirst words")))["message_id"]
+    slot = lambda w: phone.route_of({"thread": uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + w).hex, "wolt": w})
+    for w in ("commie", "otto"):  # their slots, as the first delivery makes them
+        phone.keep(uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + w).hex, w, parent=thread)
+    return thread, slot
+
+
+def test_the_lead_adds_a_wolt_who_reads_nothing_from_before_it_joined(phone):
+    thread, slot = three_wolt_group(phone)
+    S = "softie-open-chat-123456"
+    phone.append("human", email=ME, text="a secret before astre joined", thread=thread)
+    got = asyncio.run(phone.on_send(notification(slot("softie"), "/group-add @astre", S)))
+    assert got["status"] == "delivered"
+    assert group_of(phone, thread)["members"] == ["softie", "commie", "otto", "astre"]
+    note = phone.after(0)[-1]
+    assert note["text"] == "softie added astre" and note["meta"]["via"] == "softie (" + S + ")" and note["thread"] == thread
+    phone.CLIENT.events.clear()
+    m = phone.append("human", email=ME, text="@astre welcome", thread=thread)
+    asyncio.run(phone.group_delivery(phone.chat(thread), m))
+    said = [e[3]["text"] for e in phone.CLIENT.events if e[0] == "message" and e[1] == slot("astre")]
+    assert len(said) == 1 and "softie added astre" in said[0] and "welcome" in said[0]
+    assert "secret before" not in said[0] and "first words" not in said[0]
+    refusals = [(slot("commie"), "/group-add @astre", "commie-x-chat-123456", "only the group's lead adds a wolt"),
+                (slot("softie"), "/group-add @astre", S, "astre is in this group already"),
+                (slot("softie"), "/group-add @stranger", S, "no such wolt here: stranger"),
+                (slot("softie"), "/group-add astre", S, "use /group-add @wolt"),
+                (slot("softie"), "/group-add @astre", "", "/group-add works only from a wolt's named session")]
+    for route, line, session, error in refusals:
+        got = asyncio.run(phone.on_send(notification(route, line, session)))
+        assert got["status"] == "refused" and error in got["error"], (line, got)
+    phone.keep(thread, "softie", members=["softie", "commie", "otto", "astre", *(f"w{i}" for i in range(4))])
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "late")]
+    assert "at most 8" in asyncio.run(phone.on_send(notification(slot("softie"), "/group-add @late", S)))["error"]
+
+
+def test_a_member_leaves_but_never_the_lead_or_below_two(phone):
+    thread, slot = three_wolt_group(phone)
+    got = asyncio.run(phone.on_send(notification(slot("otto"), "/group-leave", "otto-x-chat-123456")))
+    assert got["status"] == "delivered" and phone.after(0)[-1]["text"] == "otto left"
+    assert group_of(phone, thread)["members"] == ["softie", "commie"]
+    after = asyncio.run(phone.on_send(notification(slot("otto"), "@softie still here?", "otto-x-chat-123456")))
+    assert after == {"status": "refused", "error": "not in this group"}  # #69's check: the old route is closed
+    lead = asyncio.run(phone.on_send(notification(slot("softie"), "/group-leave", "softie-open-chat-123456")))
+    assert "the lead cannot leave" in lead["error"]
+    last = asyncio.run(phone.on_send(notification(slot("commie"), "/group-leave", "commie-x-chat-123456")))
+    assert "at least 2 wolts" in last["error"] and group_of(phone, thread)["members"] == ["softie", "commie"]
+    own, _ = new_chat(phone)
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/group-leave", "softie-open-chat-123456")))
+    assert got["status"] == "refused"  # not a group route
+
+
 def test_voice_upload_and_playback(door):
     phone, ask = door
     cookie = log_in(phone, ask)
