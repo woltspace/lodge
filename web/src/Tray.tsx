@@ -1,6 +1,7 @@
-// A lodge phone's apps: the lodge's apps as a sheet, and one opened in a panel.
+// A lodge phone's apps: the lodge's apps as a sheet (a tapped one opens in its own tab).
+import { IconButton } from "./ui/Button";
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronLeft, ExternalLink, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Sheet } from "./ui/Sheet";
 
 // the apps sheet on the kit's Sheet, as it always looked: as tall as its list, a title and a ✕ on top
@@ -10,7 +11,7 @@ function AppsFrame({ label, title, onClose, children }: { label: string; title: 
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
           <b className="flex-1 font-mono text-ui text-dim tracking-wide">{title}</b>
-          <button type="button" aria-label="Close" onClick={onClose} className="w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
+          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">{children}</div>
@@ -38,22 +39,4 @@ export function AppsSheet({ onOpen, onClose }: { onOpen: (a: LodgeApp) => void; 
         <span className="text-small text-dim leading-snug line-clamp-2">{a.description || (a.keeper ? a.keeper + "'s app" : "")}</span>
       </button>)}</div>}
   </AppsFrame>;
-}
-
-// an app opened inside the phone: the lodge's page in a panel over the chat, with a way out to the browser
-export function AppPanel({ app, onClose }: { app: LodgeApp; onClose: () => void }) {
-  const [loaded, setLoaded] = useState(false);
-  return <div role="dialog" aria-label={app.name} className="absolute inset-0 z-menu flex flex-col bg-paper animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
-    <div className="flex-none flex items-center gap-1 px-1.5 pt-[max(6px,env(safe-area-inset-top))] pb-1.5 bg-panel border-b border-line">
-      <button type="button" aria-label="Back" onClick={onClose} className="w-10 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>
-      <span className="text-heading">{app.emoji || "🧩"}</span>
-      <b className="flex-1 min-w-0 truncate font-mono text-body ml-1">{app.name}</b>
-      <a href={app.url} target="_blank" rel="noopener noreferrer" aria-label="Open in browser" className="w-10 h-10 grid place-items-center text-acc"><ExternalLink size={19} /></a>
-    </div>
-    <div className="relative flex-1 min-h-0">
-      {!loaded && <p className="absolute inset-x-0 top-8 text-center text-ui text-dim">Opening {app.name}…<br />If it stays blank, open it with ↗.</p>}
-      <iframe src={app.url} title={app.name} onLoad={() => setLoaded(true)} className="relative w-full h-full border-0 bg-white"
-        allow="microphone; camera; clipboard-write; autoplay" />
-    </div>
-  </div>;
 }

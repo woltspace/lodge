@@ -19,7 +19,7 @@ import { WoltStrip, type Who } from "./WoltStrip";
 import { Sidebar } from "./Sidebar";
 import { LinkModal, roomInvite } from "./InviteModal";
 import { Profile, SessionSheet } from "./Profile";
-import { AppPanel, AppsSheet, type LodgeApp } from "./Tray";
+import { AppsSheet } from "./Tray";
 import { AddAgentSheet } from "./AddAgent";
 import { ToSheet } from "./NewChat";
 import { Home, chatsByWolt, type Chat } from "./Home";
@@ -68,20 +68,21 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
     const next = sendHandoff(pendingId.current, last, ctx.me);
     pendingId.current = next.pendingId;
     setHandoff(next.phase);
-    if (next.phase !== "sent") return;
-    const t = window.setTimeout(() => setHandoff(""), phoneMotion.sentNoticeMs);
+    if (!next.phase) return;
+    const t = window.setTimeout(() => setHandoff(""), next.phase === "sent" ? phoneMotion.sentNoticeMs : 30_000);
     return () => clearTimeout(t);
-  }, [place, ctx.me, last?.cid, last?.kind, last?.email, last?.pending, last?.failed]);
+  }, [place, ctx.me, last?.id, last?.cid, last?.kind, last?.email, last?.pending, last?.failed]);
+  const starting = !!ctx.freshChat?.(place) && last?.id === place && last?.kind === "human" && !!handoff;
   const here = ctx.busy ? ctx.busy(place) : ctx.wolts.filter((w) => working[w.wolt]);  // working in this feed only
   const on = ctx.wolts.filter((w) => here.includes(w) || away[w.wolt]);
   return <div className="flex items-center gap-1.5 h-[52px] px-3 pt-3 pb-2 overflow-hidden" aria-live="polite">
-    {!on.length && handoff && <motion.span key={handoff} initial={reduced ? false : { opacity: 0, y: phoneMotion.statusRise }}
+    {(starting || !on.length) && handoff && <motion.span key={handoff} initial={reduced ? false : { opacity: 0, y: phoneMotion.statusRise }}
       animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : phoneMotion.statusDuration }}
       className="flex items-center gap-1.5 px-2.5 py-1 bg-panel border border-line rounded-lg font-mono text-xs text-dim">
-      {handoff === "sent" && <motion.span aria-hidden="true" initial={reduced ? false : { scale: 0.65, rotate: -15 }}
+      {handoff === "sent" && !starting && <motion.span aria-hidden="true" initial={reduced ? false : { scale: 0.65, rotate: -15 }}
         animate={{ scale: 1, rotate: 0 }} transition={reduced ? { duration: 0 } : phoneMotion.spring} className="inline-flex text-acc"><Check size={14} /></motion.span>}
-      {handoff === "sending" ? "Sending…" : "Sent"}</motion.span>}
-    {on.map((w) => {
+      {handoff === "sending" || starting ? "Sending…" : "Sent"}</motion.span>}
+    {!starting && on.map((w) => {
       // one width whatever the line says, so it stays put under a finger; a tap opens the wolt's terminal where there is one
       const href = ctx.chatTerminal ? ctx.chatTerminal(place, w.wolt) : ctx.terminals?.[w.wolt];
       const Tag = href ? "a" : "div";
@@ -657,6 +658,7 @@ export function App() {
   };
   const ctx: Ctx = { openWho: (w: string) => setWho(w), sayIn: (t: string, text: string) => sayIn(t, text), talkTo: (t: string, name: string) => sessionAct("talk", t, name),
     openSessions: () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); }, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: (id: string) => (dockRef.current ? dockRef.current.page(id) : setPaging(id)), terminals: state.terminals, pages: roomPages,
+    freshChat: (place) => !!place && !state.groups?.[place],
     chatTerminal: (place, wolt) => {
       if (!place || state.groups?.[place]) return undefined;
       const root = msgs.find((m) => m.id === place);
@@ -737,7 +739,7 @@ export function App() {
   // person or a wolt: it starts one, and the answers go under it.
   const [starting, setStarting] = useState(false);
   const [sessions, setSessions] = useState<{ wolt: string; current: string; terminal?: string } | null>(null);  // a lodge phone: the session sheet
-  const [appsOpen, setAppsOpen] = useState(false), [app, setApp] = useState<LodgeApp | null>(null);  // a lodge phone: the ⚡ tray, its apps, an app open
+  const [appsOpen, setAppsOpen] = useState(false);  // a lodge phone: the ⚡ tray's apps (an app opens in its own tab)
   const roots = main.filter((m) => replies.has(m.id) || m.kind === "human" || m.kind === "wolt");
   const [only, setOnly] = useState("");  // a lodge phone: the new chat is a DM with this wolt
   const toWolt = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) open(dm.id); else { setOnly(w); setStarting(true); } };
@@ -1060,12 +1062,12 @@ export function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || viewing) return;  // the picture viewer closes itself
-      if (paging) setPaging(""); else if (app) setApp(null); else if (appsOpen) setAppsOpen(false); else if (sessions) setSessions(null); else if (who) setWho(""); else if (starting) setStarting(false); else if (adding) setAdding(false);
+      if (paging) setPaging(""); else if (appsOpen) setAppsOpen(false); else if (sessions) setSessions(null); else if (who) setWho(""); else if (starting) setStarting(false); else if (adding) setAdding(false);
       else if (menu) setMenu(false); else return;
       e.preventDefault();
     };
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
-  }, [viewing, paging, app, appsOpen, sessions, who, starting, adding, menu]);
+  }, [viewing, paging, appsOpen, sessions, who, starting, adding, menu]);
   const deskChats = chatsByWolt(roots, replies, state, seen), deskTabs = tabs.map((id) => deskChats.find((c) => c.id === id)).filter((c) => !!c);
   keys.current.ids = deskOrder(deskChats).map((c) => c.id); keys.current.tabs = deskTabs.map((c) => c.id); keys.current.list = () => { if (thread) shutList(false); else place("messages"); }; keys.current.on = true;
   const lodgeDesk = twoPane;  // a lodge phone on a wide screen: the rail, a home, and pages beside the chat
@@ -1109,7 +1111,7 @@ export function App() {
     if (trayPages[0]) setPaging(trayPages[0].id); else if (trayWolt) setSiteOn(true);
   }, [sheet, thread, paging, siteOn, trayPages[0]?.id]);
   const chatSheet = () => (
-<ThreadSheet key={thread} docked back={!roomy} startFull chat name={threadTitle(root)} onRename={guestMe ? undefined : (n) => renameChat(thread, n)} color={threadColor(thread)} title={<><ThreadHat id={thread} className="w-5 h-5 mr-1.5" />{threadTitle(root)}</>} count={(replies.get(thread) || []).length} close={() => { const was = thread; setThread((t) => (t === was ? "" : t)); }}
+<ThreadSheet key={thread} docked back={!roomy} startFull chat name={threadTitle(root)} onRename={guestMe ? undefined : (n) => renameChat(thread, n)} color={threadColor(thread)} title={<><ThreadHat id={thread} className="w-5 h-5 mr-1.5" />{threadTitle(root)}{!state.groups?.[thread] && chatNow().ses && <span className="font-mono font-normal text-dim text-xs" title={chatNow().ses}> · {chatNow().ses.replace(`${chatNow().w}-`, "").replace(/-[0-9a-f]{6}$/, "")}</span>}</>} count={(replies.get(thread) || []).length} close={() => { const was = thread; setThread((t) => (t === was ? "" : t)); }}
         side={!broad && trayWolt ? { on: sheet, flip: openTray, label: `What ${trayWolt} shows you` } : undefined}>
         <Feed list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={{ ...ctx, rows: true }} working={state.working || {}} away={state.unreachable} stick={stickThread} place={thread} need={target.current?.t ? target.current.m : undefined} />
         {composer}
@@ -1122,7 +1124,6 @@ export function App() {
         onNew={() => { const t = thread; setSessions(null); if (t) sessionAct("new", t); }}
         onPick={(name) => { const t = thread; setSessions(null); if (name !== sessions.current && t) sessionAct("talk", t, name); }} />}
       {appsOpen && <AppsSheet onClose={() => setAppsOpen(false)} onOpen={(a) => { setAppsOpen(false); window.open(a.url, "_blank", "noopener"); }} />}
-      {app && <AppPanel app={app} onClose={() => setApp(null)} />}
       {starting && <ToSheet ctx={ctx} wolts={state.members.wolts} working={state.working || {}} status={state.status} only={only || undefined}
         hasChat={(w) => chatsByWolt(roots, replies, state, seen).some((c) => c.wolt === w)}
         onOpen={(w) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); setStarting(false); setOnly(""); if (dm) open(dm.id); }} onStart={startChat} onClose={() => { setStarting(false); setOnly(""); }} />}
