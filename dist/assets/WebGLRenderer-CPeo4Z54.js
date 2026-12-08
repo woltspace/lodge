@@ -1,0 +1,1 @@
+export{n as WebGLRenderer}from"./world-D9kvdCs4.js";

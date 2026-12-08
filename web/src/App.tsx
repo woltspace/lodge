@@ -73,19 +73,22 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
     pendingId.current = next.pendingId;
     setHandoff(next.phase);
     if (next.phase !== "sent") return;
+    // A new direct chat is only on the Phone server until the lodge accepts the opener.
+    if (ctx.freshChat?.(place) && last?.id === place && last.kind === "human") return;
     const t = window.setTimeout(() => setHandoff(""), phoneMotion.sentNoticeMs);
     return () => clearTimeout(t);
-  }, [place, ctx.me, last?.cid, last?.kind, last?.email, last?.pending, last?.failed]);
+  }, [place, ctx.me, last?.id, last?.cid, last?.kind, last?.email, last?.pending, last?.failed]);
+  const starting = !!ctx.freshChat?.(place) && last?.id === place && last?.kind === "human" && !!handoff;
   const here = ctx.busy ? ctx.busy(place) : ctx.wolts.filter((w) => working[w.wolt]);  // working in this feed only
   const on = ctx.wolts.filter((w) => here.includes(w) || away[w.wolt]);
   return <div className="flex items-center gap-1.5 h-[52px] px-3 pt-3 pb-2 overflow-hidden" aria-live="polite">
-    {!on.length && handoff && <motion.span key={handoff} initial={reduced ? false : { opacity: 0, y: phoneMotion.statusRise }}
+    {(starting || !on.length) && handoff && <motion.span key={handoff} initial={reduced ? false : { opacity: 0, y: phoneMotion.statusRise }}
       animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : phoneMotion.statusDuration }}
       className="flex items-center gap-1.5 px-2.5 py-1 bg-panel border border-line rounded-lg font-mono text-xs text-dim">
-      {handoff === "sent" && <motion.span aria-hidden="true" initial={reduced ? false : { scale: 0.65, rotate: -15 }}
+      {handoff === "sent" && !starting && <motion.span aria-hidden="true" initial={reduced ? false : { scale: 0.65, rotate: -15 }}
         animate={{ scale: 1, rotate: 0 }} transition={reduced ? { duration: 0 } : phoneMotion.spring} className="inline-flex text-acc"><Check size={14} /></motion.span>}
-      {handoff === "sending" ? "Sending…" : "Sent"}</motion.span>}
-    {on.map((w) => {
+      {handoff === "sending" || starting ? "Sending…" : "Sent"}</motion.span>}
+    {!starting && on.map((w) => {
       // one width whatever the line says, so it stays put under a finger; a tap opens the wolt's terminal where there is one
       const href = ctx.chatTerminal ? ctx.chatTerminal(place, w.wolt) : ctx.showTerminal ? undefined : ctx.terminals?.[w.wolt];
       const Tag = href ? "a" : !ctx.chatTerminal && ctx.showTerminal ? "button" : "div";
@@ -690,6 +693,7 @@ export function App() {
   };
   const ctx: Ctx = { openWho: (w: string) => setWho(w), sayIn: state.lodge ? (t: string, text: string) => sayIn(t, text) : undefined, talkTo: state.lodge ? (t: string, name: string) => sessionAct("talk", t, name) : undefined,
     openSessions: state.lodge ? () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); } : undefined, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: (id: string) => (dockRef.current ? dockRef.current.page(id) : setPaging(id)), showTerminal: desk ? (wolt: string) => setFocus({ wolt, at: Date.now() }) : undefined, terminals: state.terminals, pages: roomPages,
+    freshChat: state.lodge ? (place) => !!place && !state.groups?.[place] : undefined,
     chatTerminal: state.lodge ? (place, wolt) => {
       if (!place || state.groups?.[place]) return undefined;
       const root = msgs.find((m) => m.id === place);
@@ -1212,7 +1216,7 @@ export function App() {
     else { setPaging(""); setBoard(null); }
   }, [thread]);  // a lodge phone: every chat is you and one wolt, so no members, switches or side panel
   const chatSheet = (docked: boolean) => (
-<ThreadSheet key={thread} docked={docked} back={docked && !roomy} startFull={chatsHome} chat={chatsHome} name={threadTitle(root)} onRename={guestMe ? undefined : (n) => renameChat(thread, n)} color={threadColor(thread)} wallpaper={docked ? undefined : threadWallpaper(thread)} title={<><ThreadHat id={thread} className="w-5 h-5 mr-1.5" />{threadTitle(root)}</>} count={(replies.get(thread) || []).length} close={() => { const was = thread; setThread((t) => (t === was ? "" : t)); }}
+<ThreadSheet key={thread} docked={docked} back={docked && !roomy} startFull={chatsHome} chat={chatsHome} name={threadTitle(root)} onRename={guestMe ? undefined : (n) => renameChat(thread, n)} color={threadColor(thread)} wallpaper={docked ? undefined : threadWallpaper(thread)} title={<><ThreadHat id={thread} className="w-5 h-5 mr-1.5" />{threadTitle(root)}{solo && chatNow().ses && <span className="font-mono font-normal text-dim text-xs" title={chatNow().ses}> · {chatNow().ses.replace(`${chatNow().w}-`, "").replace(/-[0-9a-f]{6}$/, "")}</span>}</>} count={(replies.get(thread) || []).length} close={() => { const was = thread; setThread((t) => (t === was ? "" : t)); }}
         sub={solo && !(oneUI && !broad) ? (() => { const list = root ? [root, ...(replies.get(thread) || [])] : [], w = chatsByWolt(root ? [root] : [], replies, state, seen)[0]?.wolt, st = w ? state.status?.[w] : undefined;
           return st && w ? <StatusLine key={w} wolt={w} status={st} lastAt={list.filter((m) => m.kind === "wolt").at(-1)?.at} answer={(text) => sayIn(thread, text)} onBoard={() => openBoard(w)} /> : undefined; })() : undefined}
         extra={solo ? undefined : humansSwitch}

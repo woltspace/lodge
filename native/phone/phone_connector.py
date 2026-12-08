@@ -61,9 +61,9 @@ GUIDE = Path(__file__).resolve().parent / "skill" / "SKILL.md"  # how to write h
 SESSION = re.compile(r"session=([A-Za-z0-9_.-]{1,128})")
 TAIL = re.compile(r"-[a-z]+-[a-z]+-[0-9a-f]{4,}$")  # {wolt}-{word}-{word}-{hex}
 PICKED = re.compile(r"active wolt set to \S+\. next message starts a session\.")
-NEW_SESSION = re.compile(r"\S+ (?:new session for|sent to|\S+ couldn't be woken — started a new conversation with) (\S+)\n(\S+)")
-NOTIFIED = re.compile(r"\S+ (\S+) notified(?:\n(\S+))?")  # the lodge with its inbox on: the mail reached this session
-SWITCHED = re.compile(r"\S+ now talking to .*\((\S+)\)(?:\n.*)?", re.S)
+NEW_SESSION = re.compile(r"\S+ (?:new session for|sent to|\S+ couldn't be woken — started a new conversation with) ([^\n]+)\n(\S+)")
+NOTIFIED = re.compile(r"\S+ (\S+) (?:notified|is busy; it gets your message when its current turn ends)(?:\n(\S+))?(?:\n\[phone-was:([A-Za-z0-9_.-]{0,128})\])?")  # the lodge with its inbox on: the mail reached this session
+SWITCHED = re.compile(r"\S+ now talking to .*\(([A-Za-z0-9_.-]+)(?:,\s*[^)]*)?\)(?:\n.*)?", re.S)
 TALKING = re.compile(r"now talking to (\S+)")  # the short answer to a pick, before the full line
 CHAT = re.compile(r"c_([0-9a-f]{32})_([A-Za-z0-9][A-Za-z0-9_-]{0,28})")
 
@@ -616,6 +616,45 @@ def stop_session(wolt, name):
     return 200, {"ok": True}
 
 
+def begin_session_switch(c: dict, event: str, action: str) -> None:
+    """Atomically mark the pending switch and show its progress in this chat."""
+    with LOCK, db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select data from chats where thread=?", (c["thread"],)).fetchone()
+        if not row:
+            raise ValueError("chat no longer exists")
+        data = json.loads(row[0] or "{}")
+        if data.get("switch_event") == event:
+            return
+        data.update(switch_event=event)
+        data.pop("switch_warned", None)
+        conn.execute("update chats set data=? where thread=?", (json.dumps(data), c["thread"]))
+        text = "Starting new session…" if action == "new" else "Switching session…"
+        delivery_notice(conn, c["thread"], text, {"via": "lodge phone", "note": "lodge"})
+
+
+def end_session_switch(c: dict, event: str) -> None:
+    with LOCK:
+        current = chat(c["thread"]) or c
+        if event and current.get("switch_event") == event:
+            keep(c["thread"], c["wolt"], switch_event=None, switch_warned=None)
+
+
+def warn_session_switch(c: dict, event: str) -> None:
+    with LOCK, db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select data from chats where thread=?", (c["thread"],)).fetchone()
+        if not row:
+            return
+        data = json.loads(row[0] or "{}")
+        if not event or data.get("switch_event") != event or data.get("switch_warned") == event:
+            return
+        data["switch_warned"] = event
+        conn.execute("update chats set data=? where thread=?", (json.dumps(data), c["thread"]))
+        message = "Couldn't confirm the session change. Check Sessions before retrying."
+        delivery_notice(conn, c["thread"], message, {"via": "lodge phone", **noted(message, "lodge")})
+
+
 def session_action(thread, action, name=None):
     """A lodge phone: what the owner taps in a chat's sessions sheet, handed to the lodge as what it is (a choice of
     session, a new session), with no words put in the chat. The lodge's answer comes back as a notice; so does a
@@ -642,13 +681,31 @@ def session_action(thread, action, name=None):
     else:
         return 404, {"error": "not in this proof of concept"}
 
+    begin_session_switch(c, eid, action)
     async def hand():
         try:
             await send_event(event[0], route, me, event[1], eid)
-        except Exception:
-            log.exception("session action not taken by the lodge")
-            said(chat(c["thread"]), "The lodge didn't take that. Nothing changed.", {"via": "lodge phone", **noted("The lodge didn't take that.", "lodge")})
-    asyncio.run_coroutine_threadsafe(hand(), LOOP)
+            for _ in range(120):
+                await asyncio.sleep(.25)
+                if (chat(c["thread"]) or {}).get("switch_event") != eid:
+                    return
+            warn_session_switch(c, eid)
+        except Exception as exc:
+            log.exception("session action could not be confirmed")
+            if isinstance(exc, RefusedDelivery):
+                end_session_switch(c, eid)
+                message = "The lodge refused the session action. Check Sessions before retrying."
+                said(chat(c["thread"]), message, {"via": "lodge phone", **noted(message, "lodge")})
+            else:
+                # A lost receipt is ambiguous: the action may already have happened.
+                warn_session_switch(c, eid)
+    pending = hand()
+    try:
+        asyncio.run_coroutine_threadsafe(pending, LOOP)
+    except RuntimeError:
+        pending.close()
+        end_session_switch(c, eid)
+        return refuse(502, "Couldn't start the session action. Check Sessions before retrying.")
     return 200, {"ok": True}
 
 
@@ -1008,10 +1065,10 @@ async def send_event(kind, route, sender, body, eid):
     return result
 
 
-def delivery_notice(conn, thread, text):
+def delivery_notice(conn, thread, text, meta=None):
     who = conn.execute("select wolt from chats where thread=?", (thread,)).fetchone()[0]
     m = dict(id=uuid.uuid4().hex, kind="wolt", at=time.time(), thread=thread, wolt=who,
-             text=text, meta={"via":"lodge phone"})
+             text=text, meta=meta or {"via":"lodge phone"})
     m["n"] = conn.execute("insert into messages(id,at,data) values(?,?,?)", (m["id"],m["at"],json.dumps(m))).lastrowid
     return m
 
@@ -1095,6 +1152,25 @@ def guide_hint(session) -> str:
             "(formatting, buttons for choices, files, voice).]")
 
 
+def opener_guide(c: dict) -> str:
+    """Carry the app guide with the opener, before its session name is known."""
+    if not GUIDE.is_file():
+        return ""
+    mark = hashlib.sha256(GUIDE.read_bytes()).hexdigest()[:16]
+    keep(c["thread"], c["wolt"], opener_guide_mark=mark)
+    return (f"\n\n[From the Lodge app, said once: load the lodge-app skill before you answer, or read {GUIDE} "
+            "(formatting, buttons for choices, files, voice).]")
+
+
+def finish_opener_guide(c: dict, name: str) -> None:
+    """Record the guide version for the session the lodge actually assigned."""
+    mark = c.get("opener_guide_mark")
+    if mark and name:
+        with LOCK, db() as conn:
+            conn.execute("insert or replace into kv values (?, ?)", ("guide:" + name, json.dumps(mark)))
+    keep(c["thread"], c["wolt"], opener_guide_mark=None, opener_pending=None)
+
+
 async def hand_in(c: dict, m: dict) -> None:
     if c.get("members"):
         await group_delivery(c, m, m.get("wolt", "") if m.get("kind") == "wolt" else "")
@@ -1115,6 +1191,47 @@ async def _hand_in(c: dict, m: dict) -> None:
     eid = f"{NAME}:{c['thread']}:{m['id']}"
     if c.get("parent") and chat(c["parent"]).get("closed"):
         return
+    fresh_opener = (not c.get("parent") and text and not text.startswith("/") and not m.get("audio") and not m.get("files")
+                    and ((not c.get("chosen") and not c.get("next") and not c.get("session")) or c.get("opener_event") == eid))
+    if fresh_opener:
+        # Admit the opener before the new session starts; never let an older lodge misread this as ordinary mail.
+        welcome = getattr(CLIENT, "welcome", None)
+        if welcome is None:
+            raise AwaitReceipt("waiting for the lodge connection")
+        if not {"fresh_chat", "session_follow_guard"}.issubset(welcome.get("features") or []):
+            raise RefusedDelivery("The lodge needs the fresh-chat capability before it can start this conversation.")
+        # The event identity survives a lost receipt, even if its new session has already answered.
+        keep(c["thread"], c["wolt"], opener_event=eid, opener_pending=True, opener_failed=None)
+        hint = opener_guide(c)
+        await send_event("message", route, sender, {"text": text[:8000 - len(hint)] + hint, "fresh_wolt": c["wolt"], "guard_session": True}, eid)
+        current = chat(c["thread"]) or c
+        if current.get("opener_failed") == eid:
+            return  # the lodge already said admission failed; do not leave this chat waiting
+        keep(c["thread"], c["wolt"], chosen=True, opener_pending=not bool(current.get("session") or current.get("next")))
+        finish_opener_guide(chat(c["thread"]), current.get("session") or current.get("next") or "")
+        return
+    if c.get("opener_pending") and not c.get("session") and not c.get("next"):
+        # A fresh opener is already in custody; later messages wait for its session, never fall into another chat.
+        for _ in range(120):
+            current = chat(c["thread"])
+            if current and (current.get("session") or current.get("next")):
+                c = current
+                break
+            await asyncio.sleep(0.25)
+        else:
+            raise AwaitReceipt("waiting for the new session")
+    switching_input = text.split()[:1] in (["/new"], ["/talk"]) or (text.isdigit() and c.get("choices"))
+    if c.get("switch_event") and not switching_input:
+        # The broker receipt is not a completed switch: keep follow-ups on hold until its answer arrives.
+        for _ in range(120):
+            current = chat(c["thread"])
+            if current and not current.get("switch_event"):
+                c = current
+                break
+            await asyncio.sleep(0.25)
+        else:
+            warn_session_switch(c, c.get("switch_event") or "")
+            raise AwaitReceipt("waiting for session switch confirmation")
     if not c.get("chosen"):
         # A named notification already has a writer. A fresh owner-created chat needs a fresh session.
         if c.get("next") or c.get("session"):
@@ -1172,16 +1289,43 @@ async def _hand_in(c: dict, m: dict) -> None:
         await send_event("message", route, sender, body, eid)
         keep(c["thread"], c["wolt"], seen_n=max(c.get("seen_n", 0), m["n"]))
     elif text.isdigit() and 1 <= int(text) <= len(picked):
-        await send_event("selection", route, sender, {"action": picked[int(text) - 1]}, eid)
+        action = picked[int(text) - 1]
+        switching = action.startswith(("stalk:", "neweng:"))
+        if switching:
+            begin_session_switch(c, eid, "new" if action.startswith("neweng:") else "talk")
+        try:
+            await send_event("selection", route, sender, {"action": action}, eid)
+        except RefusedDelivery:
+            if switching:
+                end_session_switch(c, eid)
+            raise
     elif (words := text.split())[:1] == ["/talk"] and len(words) == 2 and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", words[1]):
         # the page's "talk to this session instead": the lodge has no such command, it is a choice of session
-        await send_event("selection", route, sender, {"action": f"stalk:{words[1]}"}, eid)
+        begin_session_switch(c, eid, "talk")
+        try:
+            await send_event("selection", route, sender, {"action": f"stalk:{words[1]}"}, eid)
+        except RefusedDelivery:
+            end_session_switch(c, eid)
+            raise
     elif text.startswith("/") and len(text) > 1:
         name, *args = text[1:].split()
-        await send_event("command", route, sender, {"name": name.lower()[:32], "args": [] if name.lower() == "new" else args[:8]}, eid)
+        if name.lower() == "new":
+            begin_session_switch(c, eid, "new")
+        try:
+            await send_event("command", route, sender, {"name": name.lower()[:32], "args": [] if name.lower() == "new" else args[:8]}, eid)
+        except RefusedDelivery:
+            end_session_switch(c, eid)
+            raise
     elif text:
+        guard = not c.get("parent")
+        if guard:
+            welcome = getattr(CLIENT, "welcome", None)
+            if welcome is None:
+                raise AwaitReceipt("waiting for the lodge connection")
+            if "session_follow_guard" not in (welcome.get("features") or []):
+                raise RefusedDelivery("The lodge needs the session-follow guard for this chat.")
         hint = guide_hint(to)
-        await send_event("message", route, sender, {"text": text[:8000 - len(hint)] + hint, **reply}, eid)
+        await send_event("message", route, sender, {"text": text[:8000 - len(hint)] + hint, **({"guard_session": True} if guard else {}), **reply}, eid)
 
 
 def render(reply) -> tuple[str, list[str]]:
@@ -1215,18 +1359,35 @@ def lodge_line(c: dict, text: str) -> tuple[str, str]:
     if found := NEW_SESSION.fullmatch(t):
         got = SESSION.search(found.group(2))
         name, before = (got.group(1) if got else found.group(2) if TAIL.search(found.group(2)) and found.group(2).startswith(c["wolt"] + "-") else ""), c.get("session") or ""
-        keep(c["thread"], c["wolt"], session=name, terminal=found.group(2) if found.group(2).startswith("https://") else "")
+        # A display name or engine label may contain spaces; trust only a session of this chat's wolt.
+        if not name or not name.startswith(c["wolt"] + "-") or not TAIL.search(name):
+            return text, ""
+        keep(c["thread"], c["wolt"], session=name, terminal=found.group(2) if found.group(2).startswith("https://") else "", next=None)
+        finish_opener_guide(c, name)
         if "new session for" in t or "couldn't be woken" in t:
             return (f"New session: {name}" if name else ""), "new"
         return (f"Now talking to {name}" if before and name and name != before else ""), "switch"
-    if found := NOTIFIED.fullmatch(t):  # which session took the mail: the chat's own from now on, said only when it changes
-        name, before, link = found.group(1), c.get("session") or "", found.group(2) or ""
-        keep(c["thread"], c["wolt"], session=name, terminal=link if link.startswith("https://") else "", next=None)
+    if found := NOTIFIED.fullmatch(t):  # a guarded wake only follows while the chat is still where the message was sent
+        name, link, was = found.group(1), found.group(2) or "", found.group(3)
+        with LOCK:
+            current = chat(c["thread"]) or c
+            before = current.get("next") or current.get("session") or ""
+            if was is not None and before != was and before != name:
+                return f"{name} was notified; this chat still talks to {before or 'its current selection'}.", "lodge"
+            if before and before != name and (current.get("opener_expected") == name or current.get("opener_pending")):
+                keep(c["thread"], c["wolt"], opener_pending=None, opener_guide_mark=None)
+                return f"{name} was notified; this chat still talks to {before}.", "lodge"
+            keep(c["thread"], c["wolt"], session=name, terminal=link if link.startswith("https://") else "", next=None)
+            finish_opener_guide(current, name)
+        if " is busy;" in t:
+            return f"{name} is busy; it gets your message when its current turn ends.", "lodge"
         if name == before:
             return "", ""
         return (f"Now talking to {name}", "switch") if before else (f"New session: {name}", "new")
     if found := SWITCHED.fullmatch(t) or TALKING.fullmatch(t):
         name, before = found.group(1), c.get("session") or ""
+        if not name.startswith(c["wolt"] + "-") or not TAIL.search(name):
+            return text, ""
         keep(c["thread"], c["wolt"], session=name, next=None, working_until=None)
         return (f"Now talking to {name}", "switch") if name != before else ("", "")  # said once, however often the lodge says it
     return ("" if PICKED.fullmatch(t) else text), ""
@@ -1288,12 +1449,28 @@ async def on_say(frame: dict) -> None:
         log.warning("say for a chat this phone doesn't have: dropped")
         return
     text, actions = render(wire.reply_from_wire(frame["reply"]))
+    # This response is tied to the opener's event, not to whatever session a later action selected.
+    queued = re.fullmatch(r"🪵 opener queued for ([A-Za-z0-9_.-]{1,128})", text.strip())
+    event = str(frame.get("event") or "")
+    if queued and event == c.get("opener_event"):
+        name = queued.group(1)
+        if name.startswith(c["wolt"] + "-") and TAIL.search(name) and c.get("opener_notice") != event:
+            keep(c["thread"], c["wolt"], opener_notice=event, opener_expected=name)
+            said(c, f"Queued for {name}", {"via": "lodge phone", "note": "queued", "queued_session": name})
+        return
+    if event and event == c.get("opener_event") and delivery_failed(text.strip()):
+        # The lodge explicitly refused admission. The accepted transport receipt was not delivery.
+        keep(c["thread"], c["wolt"], chosen=None, opener_event=None, opener_pending=None,
+             opener_expected=None, opener_guide_mark=None, opener_failed=event, working_until=None)
+        said(chat(c["thread"]), text + " Send the message again when ready.", {"via": "lodge phone"})
+        return
     keep(c["thread"], c["wolt"], choices=actions or None)
     note = ""
     if not actions:
         text, note = announced(*lodge_line(c, text))
     if text:
         said(chat(c["thread"]), text, {"via": "lodge reply", **noted(text, note)})
+    end_session_switch(c, event)
 
 
 async def on_ack(frame: dict) -> None:
@@ -1306,10 +1483,19 @@ async def on_ack(frame: dict) -> None:
         line, note = announced(*lodge_line(c, text))
         if line:
             said(chat(c["thread"]), line, {"via": "lodge (a pick's answer)", **noted(line, note)})
+        end_session_switch(c, str(frame.get("event") or ""))
 
 
 async def on_edit(frame: dict) -> None:
-    await on_say(frame) if frame.get("route") else None
+    if frame.get("route"):
+        await on_say(frame)
+        return
+    # A selection's edit has only the original event id; recover its exact chat,
+    # just as on_ack does, before feeding it through the same confirmation path.
+    parts = str(frame.get("event") or "").split(":")
+    c = chat(parts[1]) if len(parts) >= 3 and parts[0] == NAME else None
+    if c:
+        await on_say({**frame, "route": {"chat_id": route_of(c)}})
 
 
 def plain(text: str, wolt: str) -> str:
