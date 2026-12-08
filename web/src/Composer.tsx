@@ -18,9 +18,8 @@ const drafts = new Map<string, string>();
 const attached = new Map<string, { f: File; url?: string }[]>();  // and the files waiting with it
 const MOST = 10;  // files in one message (the room takes no more)
 
-export function Composer({ draft, wolts, people = [], working = {}, host, me, onText, onFiles, onMic, placeholder, lodge, lodgeCommandsAllowed, onLodgeCommand, onTray, boardAvailable, terminalAvailable }: {
+export function Composer({ draft, wolts, people = [], working = {}, host, me, onText, onFiles, onMic, placeholder, lodgeCommandsAllowed, onLodgeCommand, onTray, boardAvailable, terminalAvailable }: {
   draft: string; wolts: Wolt[]; people?: Person[]; working?: Record<string, unknown>; host?: string; me: string; onText: (t: string) => void; onFiles: (f: File[], text: string) => void; onMic: () => void; placeholder?: string;
-  lodge?: boolean;  // a lodge phone: / lists the lodge's own commands for this chat's wolt
   lodgeCommandsAllowed?: boolean;  // slash commands are only dispatched in a one-wolt chat
   onLodgeCommand?: (action: Exclude<LodgeCommandAction, "help">) => void;
   boardAvailable?: boolean; terminalAvailable?: boolean;
@@ -59,22 +58,13 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
   const keep = (e: React.MouseEvent) => e.preventDefault();  // tapping a name keeps the keyboard up, so the list does not jump away under the finger
   const owner = (email: string) => people.find((p) => p.email === email);
   // a paused agent is off: it stays in the @ list, greyed, and a tag for it says so above the box (only the room's host
-  // or its keeper brings it back, from the menu); the ready-made asks leave it out
-  const awake = wolts.filter((w) => !w.paused);
+  // or its keeper brings it back, from the menu)
   const deaf = wolts.filter((w) => w.paused && new RegExp(`(?:^|\\s)@${w.wolt.replace(/[-]/g, "\\-")}(?![\\w-])`, "i").test(text)).map((w) => w.wolt);
-  const all = awake.map((w) => "@" + w.wolt).join(" ");
-  const mine = awake.filter((w) => w.owner === me).map((w) => "@" + w.wolt), others = awake.filter((w) => w.owner !== me).map((w) => "@" + w.wolt);
-  const canBrowseCommands = !!lodge && !!lodgeCommandsAllowed && !!onLodgeCommand && files.length === 0;
+  const canBrowseCommands = !!lodgeCommandsAllowed && !!onLodgeCommand && files.length === 0;
   const showSlashButton = false;
   const typedSlash = matchingLodgeCommands(text);
   const lodgeSlash = canBrowseCommands && (slashOpen || (!slashDismissed && typedSlash !== null))
     ? (typedSlash ?? matchingLodgeCommands("/"))?.filter((s) => s.tag !== "board" || boardAvailable).filter((s) => s.tag !== "terminal" || terminalAvailable) ?? [] : null;
-  const slash: { tag: string; text: string; say?: string }[] = !lodge && awake.length && text.startsWith("/") && !text.includes(" ") ? [
-    { tag: "status", text: `${all} what are you each working on right now?` },
-    { tag: "review", text: `${others[0] || all} please review ` },
-    { tag: "summary", text: `${mine[0] || all} sum up what this room decided so far` },
-    { tag: "handoff", text: `${mine[0] || all} write a handoff for ${others[0] || "the others"}: what's done, what's next, what's risky` },
-  ].filter((s) => s.tag.startsWith(text.slice(1))) : [];
 
   // grow only when the words need another line, and shrink back when the box empties: no size change on each key
   const grow = () => {
@@ -90,9 +80,6 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
     else if (t) onText(t); else return;
     setText(""); requestAnimationFrame(() => { grow(); box.current?.blur(); });  // sent: the keyboard goes down so you see the chat
   };
-  const choose = (s: { text: string }) => {
-    set(s.text); setSlashDismissed(true);
-  };
   const runCommand = (s: LodgeCommand) => {
     setSlashCursor(-1);
     if (s.tag === "help") { setCommandHelp(true); box.current?.blur(); return; }
@@ -106,7 +93,6 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
   const menu = "absolute left-2.5 right-2.5 bottom-full mb-1 bg-panel border border-line rounded-[10px] overflow-hidden shadow-[0_2px_10px_#18100a1f]";
   const sec = "px-3.5 pt-2.5 pb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
   const who = "flex items-center gap-2.5 w-full text-left px-3.5 py-1.5 border-0 bg-transparent cursor-pointer active:bg-line";
-  const item = "block w-full text-left px-3 py-2 font-mono text-[13px] border-0 bg-transparent cursor-pointer hover:bg-line";
 
   return (
     <div data-composer className="relative bg-panel border-t border-line px-2.5 pt-2.5 pb-[max(10px,env(safe-area-inset-bottom))]" data-busy={text || files.length ? "" : undefined}>
@@ -139,10 +125,9 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
           <div className="px-3.5 pt-2 font-mono text-[10px] text-dim uppercase">More</div>
           {lodgeSlash.filter((s) => !["new", "sessions", "site"].includes(s.tag)).map((s) => { const Icon = s.tag === "board" ? ListTodo : s.tag === "terminal" ? SquareTerminal : s.tag === "apps" ? LayoutGrid : s.tag === "kill" ? Square : CircleHelp; const i = lodgeSlash.indexOf(s); return <GentleButton key={s.tag} type="button" onMouseDown={keep} onClick={() => runCommand(s)} className={`flex w-full items-center gap-3 px-3.5 py-2 min-h-12 border-0 border-b border-line text-left cursor-pointer hover:bg-paper ${slashCursor === i ? "bg-paper" : "bg-transparent"}`}><Icon size={20} className="text-acc flex-none" /><span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-ink">{s.label}</span><span className="block text-xs text-dim">{s.description}</span></span></GentleButton>; })}</> : <p className="m-0 px-3.5 py-3 text-xs text-dim">No matching suggestions. You can still type any command.</p>}
       </motion.div>}</AnimatePresence>
-      {slash.length > 0 && <div className={menu}>{slash.map((s) => <button key={s.tag} type="button" className={item} onClick={() => choose(s)}><b className="text-acc">/{s.tag}</b> <span className="text-dim">{s.say || s.text}</span></button>)}</div>}
       {deaf.length > 0 && <div className="flex items-center gap-2 mx-1 mb-2 px-3 py-2 rounded-[10px] border border-acc bg-[#fbe9df] text-sm"><Pause size={15} className="flex-none text-acc" />
         <span><b className="font-mono">{deaf.join(", ")}</b> {deaf.length > 1 ? "are" : "is"} paused and won't get this.</span></div>}
-      {lodge && lodgeCommandsAllowed && files.length > 0 && text.startsWith("/") && <div className="mx-1 mb-2 px-3 py-2 rounded-[10px] border border-line bg-paper text-xs text-dim">Commands aren't run with attachments. Send them separately.</div>}
+      {lodgeCommandsAllowed && files.length > 0 && text.startsWith("/") && <div className="mx-1 mb-2 px-3 py-2 rounded-[10px] border border-line bg-paper text-xs text-dim">Commands aren't run with attachments. Send them separately.</div>}
       {full && <div className="pl-11 pb-1 text-xs text-acc">{MOST} at most in one message</div>}
       {soon && <div className={menu + " right-auto min-w-60"}>
         {([[Mic, "Voice note", "mic"], [Paperclip, "Photo or file", "file"]] as const).map(([Icon, label, what]) => (
