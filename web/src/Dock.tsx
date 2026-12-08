@@ -114,7 +114,7 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
     {/* a page tapped in this chat opens in this tab's own side (in a group, which has no side, as a tab) */}
     <Feed list={[chat.root, ...(d.replies.get(chat.id) || [])]} ctx={wolt ? { ...d.ctx, openPage: (id: string) => { setAt("p:" + id); setOff((was) => was.filter((x) => x !== id)); fold(true); } } : d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></>}
   </div>;
-  const box2 = <div className="flex-none relative border-t border-line">{d.composer(chat)}</div>;  // the message box stays under the terminal too: you watch the wolt work while you write to it  // the message box, the whole width of the tab: under the chat and under its side
+  const box2 = showTerm ? null : <div className="flex-none relative border-t border-line">{d.composer(chat)}</div>;  // in the terminal you type into the terminal itself  // the message box, the whole width of the tab: under the chat and under its side
   if (!wolt) return <div className="h-full min-h-0 flex flex-col"><div className="flex-1 min-h-0 flex">{talk}</div>{box2}</div>;
   const side = !open || !roomy ? <TrayRail wolt={wolt} onOpen={() => fold(true)} /> : <div className="lodge-side flex-1 min-w-0 min-h-0 flex flex-col border-l border-line bg-paper">
     <TrayTabs items={items} at={here} wolt={wolt} site onPick={(k) => setAt(k)} onMin={() => fold(false)} onDrop={(k) => { const title = pages.find((x) => x.id === k.slice(2))?.title; setOff((was) => [...was, ...pages.filter((x) => x.id === k.slice(2) || (!!title && x.title === title)).map((x) => x.id)]); }} />
@@ -203,8 +203,7 @@ function MapTab() {
           <div><p className="m-0 mb-3 text-[14px] text-[#5c4d3c]">No chat with <b className="text-ink">{pop}</b> yet.</p>
             <button type="button" onClick={() => { const w = pop; setPop(""); (d.newWith || d.toWolt)(w); }} className="h-10 px-4 rounded-full border-0 bg-acc text-white font-mono text-[13px] font-semibold cursor-pointer">Start a chat</button></div></div>
         : view === "term" && term
-        ? <><div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${chat.wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-[#14110e]" /></div>
-          <div className="flex-none relative border-t border-line">{d.composer(chat)}</div></>
+        ? <div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${chat.wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-[#14110e]" /></div>
         : <><div className="flex-1 min-h-0 flex flex-col"><Feed list={list} ctx={d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></div>
           <div className="flex-none relative border-t border-line">{d.composer(chat)}</div></>}
     </div>}
