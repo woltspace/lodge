@@ -1,8 +1,8 @@
-// Thread pieces, borrowed from Slack: the replies line under a message, the list of every thread, and what you've seen.
+// Thread pieces, borrowed from Slack: the replies line under a message, and what you've seen.
 // Each thread gets a short title and its own color, so with many of them you can still tell them apart at a glance.
 import { useCallback, useState } from "react";
-import { ChevronLeft, ChevronRight, MessagesSquare } from "lucide-react";
-import { mix, woltColor, type Ctx, woltFace } from "./Message";
+import { ChevronRight } from "lucide-react";
+import { type Ctx, woltFace } from "./Message";
 import type { Msg, Wolt } from "./room";
 import { personAvatar, woltAvatar } from "./sprites";
 import { HATS, hatSize, hatSrc, worn } from "./hats";
@@ -50,21 +50,6 @@ export function threadTitle(m?: Msg) {
   return words.slice(0, 6).join(" ") + (words.length > 6 ? "…" : "");
 }
 
-// who replied, latest first, one face each
-function faces(list: Msg[], ctx: Ctx, most = 3) {
-  const out: { key: string; src: string }[] = [];
-  for (const m of [...list].reverse()) {
-    const key = m.kind === "human" ? m.email! : "wolt:" + m.wolt;
-    if (out.some((f) => f.key === key)) continue;
-    const who = ctx.person(m.kind === "human" ? m.email : m.owner);
-    out.push({ key, src: m.kind === "human" ? personAvatar(who.name, who.color, worn.people[m.email!]) : woltFace(m.wolt, m.creature) });
-  }
-  return out.slice(0, most);
-}
-
-// Home is the list of chats: there is no main chat to talk in (every message said there is a chat of its own).
-export const useChatsHome = () => true;
-
 // What you've read in each thread lives on this phone only: the last message number you saw there.
 export function useSeen() {
   const [seen, setSeen] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem("threads-seen") || "{}"); } catch { return {}; } });
@@ -104,120 +89,4 @@ export function ThreadFooter({ id, list, fresh, ctx, onOpen, busy }: { id: strin
     {busy?.length ? <Busy wolts={busy} ctx={ctx} /> : <span className="flex-none font-mono text-[11px] text-dim">{ago(list.at(-1)!.at)}</span>}
     <ChevronRight className="flex-none text-dim" size={16} />
   </button>;
-}
-
-const preview = (m: Msg) => ((m.text && m.text.replace(/\*\*|`/g, "")) || (m.files?.length ? "📎 " + m.files.map((f) => f.name).join(", ") : m.audio ? "🎤 voice note" : "")).replace(/\s+/g, " ");
-
-// Every thread in the room: ones with replies you haven't seen first, then the most recently active.
-export function ThreadList({ roots, replies, ctx, seen, onOpen, onClose }: {
-  roots: Msg[]; replies: Map<string, Msg[]>; ctx: Ctx; seen: Record<string, number>; onOpen: (id: string) => void; onClose: () => void;
-}) {
-  const items = roots.map((r) => { const list = replies.get(r.id) || []; return { r, list, last: list.at(-1) || r, fresh: unread(list, seen[r.id], ctx.me) }; })
-    .sort((a, b) => Number(b.fresh) - Number(a.fresh) || b.last.at - a.last.at);
-  const name = (m: Msg) => (m.kind === "human" ? ctx.person(m.email).name : m.wolt!);
-  const freshCount = items.filter((i) => i.fresh).length;
-  return <div className="absolute inset-0 z-[1500] bg-paper flex flex-col animate-[fadein_.18s_ease-out]">
-    <header className="flex-none flex items-center gap-2 px-2 pt-[calc(10px+env(safe-area-inset-top))] pb-2.5 bg-panel border-b border-line">
-      <button type="button" aria-label="Back" onClick={onClose} className="w-10 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 font-mono font-semibold text-acc"><MessagesSquare size={18} /> threads</div>
-        <div className="font-mono text-[11px] text-dim truncate">{items.length} here{freshCount ? ` · ${freshCount} with new replies` : ""}</div>
-      </div>
-    </header>
-    <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 flex flex-col gap-2">
-      {items.length === 0 && <p className="text-center text-dim font-mono text-xs mt-10 px-6">No threads yet. Tap any message to start one.</p>}
-      {items.map(({ r, list, last, fresh }) => { const c = threadColor(r.id); return (
-        <button key={r.id} type="button" onClick={() => onOpen(r.id)} style={{ borderLeft: `4px solid ${c}` }}
-          className="block w-full text-left bg-panel border border-line rounded-[10px] px-3 py-2.5 cursor-pointer active:opacity-70">
-          <div className="flex items-center gap-2 font-mono text-[13px] font-semibold">
-            <span className="flex-1 min-w-0 truncate" style={{ color: c }}>{threadTitle(r)}</span>
-            <span className="flex-none text-[11px] font-normal text-dim">{ago(last.at)}</span>
-            {fresh && <i className="flex-none w-2 h-2 rounded-full bg-acc" />}
-          </div>
-          <div className={`mt-0.5 text-sm truncate ${fresh ? "text-ink font-semibold" : "text-dim"}`}>{name(last)}: {preview(last)}</div>
-          <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] text-dim">
-            <span className="inline-flex -space-x-1.5">{faces(list, ctx).map((f) => <img key={f.key} src={f.src} alt="" className="pixel w-[18px] h-[18px] rounded-full ring-2 ring-panel" />)}</span>
-            {list.length} {list.length === 1 ? "reply" : "replies"}
-          </div>
-        </button>); })}
-    </div>
-  </div>;
-}
-
-// One inbox for the room: every thread, one row each, the one that moved last on top. A row is the thread's title, its
-// latest message, and who's in it. What you haven't seen shows as a count; it never reorders the list.
-// It slides up over wherever you are; tap a row to go there, tap outside (or swipe it down) to stay.
-// The rows of every chat (thread), the one that moved last on top, and the main chat as one more row ("lobby" when home is
-// the chats). Used by the inbox sheet and by home in the chats layout.
-type RowsProps = { main: Msg[]; all: Msg[]; roots: Msg[]; replies: Map<string, Msg[]>; ctx: Ctx; seen: Record<string, number>; current: string;
-  onMain: () => void; onOpen: (id: string) => void; lobby?: boolean };
-export function chatRows({ main, all, roots, replies, ctx, seen, current, onMain, onOpen, lobby }: RowsProps) {
-  const newCount = (list: Msg[], id: string) => list.filter((m) => m.n > (seen[id] || 0) && !(m.kind === "human" && m.email === ctx.me)).length;
-  const items = roots.map((r) => { const rs = replies.get(r.id) || [], list = [r, ...rs]; return { id: r.id, r, list, last: list.at(-1)!, n: newCount(rs, r.id) + (rootFresh(r, seen, ctx.me) ? 1 : 0) }; });
-  if (all.length) items.push({ id: "", r: all[0], list: all, last: all.at(-1)!, n: main.length });
-  items.sort((a, b) => b.last.at - a.last.at);
-  const unreadRows = items.filter((i) => i.n).length;
-  const name = (m: Msg) => (m.kind === "human" ? ctx.person(m.email).name : m.wolt!);
-  // the latest message's bubble is in the colour of whoever said it, as in the chat
-  const voice = (m: Msg) => m.kind === "human" ? ctx.person(m.email).color : woltColor(m.wolt, ctx.wolts);
-  const ink = (m: Msg) => m.kind === "human" ? mix(ctx.person(m.email).color, "#ffffff", 0.82) : mix(woltColor(m.wolt, ctx.wolts), "#ffffff", 0.9);
-  const count = (n: number) => <span className="flex-none min-w-[18px] h-[18px] px-1.5 rounded-full bg-acc text-white font-mono font-semibold text-[10.5px] leading-[18px] text-center">{n}</span>;
-  const busyAt = (key: string) => ctx.busy?.(key) || [];
-  const row = ({ id, r, list, last, n }: typeof items[number]) => {
-    const color = id ? threadColor(id) : "#c4531e", who = faces(list, ctx, 6), here = id === current;
-    const names = [...new Set([...list].reverse().map(name))];
-    return <button key={id || "main"} type="button" onClick={() => (id ? onOpen(id) : onMain())} style={id ? threadWallpaper(id, true, true) : undefined}
-      className={`flex w-full text-left bg-transparent border-0 border-b-2 border-line px-3 py-4 cursor-pointer active:opacity-70 ${here ? "bg-[#c4531e0d]" : ""}`}>
-      {/* the wallpaper shows around it; what you read sits on solid ground: the title in its own band, then the latest message
-          in the colour of whoever said it */}
-      <span className="flex-1 min-w-0 rounded-2xl border-2 overflow-hidden shadow-[0_2px_8px_#18100a24]" style={{ borderColor: here ? color : color + "99", boxShadow: here ? `0 0 0 3px ${color}66, 0 2px 8px #18100a24` : undefined }}>
-        <span className="flex items-center gap-2 px-3.5 py-2 border-b-2 font-mono text-[14px] font-bold" style={{ borderColor: color + "55", background: mix(color, "#ffffff", 0.9) }}>
-          <span className="flex-1 min-w-0 truncate" style={{ color }}>{id ? threadTitle(r) : lobby ? "# lobby" : "# main chat"}</span>
-          {n > 0 && count(n)}
-          {busyAt(id).length ? <Busy wolts={busyAt(id)} ctx={ctx} /> : <span className="flex-none text-[11px] font-normal text-dim">{ago(last.at)}</span>}
-        </span>
-        <span className="block px-3.5 pt-2.5 pb-2.5 bg-[#fffdf8]">
-          {/* who spoke last, up front: their face and name in their colour, then what they said in a bubble of that colour */}
-          <span className={`flex items-start gap-2.5 text-[15px] leading-snug ${n ? "text-ink" : "text-[#4a4038]"}`}>
-            <img src={faces([last], ctx)[0].src} alt="" className="pixel flex-none w-12 h-12 -mt-1" />{/* the face draws its own circle, with the hat over it */}
-            <span className="flex-1 min-w-0">
-              <b className="block font-mono text-[13px] font-bold mb-1" style={{ color: voice(last) }}>{name(last)}</b>
-              <span className="block rounded-xl rounded-tl-sm border px-2.5 py-1.5" style={{ background: ink(last), borderColor: mix(voice(last), "#ffffff", 0.6) }}><span className="line-clamp-2">{preview(last)}</span></span>
-            </span></span>
-        </span>
-        <span className="flex items-center gap-2 px-3.5 py-1.5 border-t-2 bg-white font-mono text-[11px] text-dim" style={{ borderColor: color + "44" }}>
-            <span className="flex-none inline-flex -space-x-1.5">{who.slice(0, 5).map((f) => <img key={f.key} src={f.src} alt="" className="pixel w-6 h-6" />)}</span>
-            <span className="flex-1 min-w-0 truncate">{names.slice(0, 4).join(", ")}{names.length > 4 ? ` +${names.length - 4}` : ""}</span>
-            <span className="flex-none">{list.length} msgs</span>
-        </span>
-      </span>
-    </button>;
-  };
-  return { count: items.length, unreadRows, rows: items.map(row) };
-}
-
-// The inbox: those rows in a sheet that slides up over wherever you are; tap a row to go there, tap outside (or swipe it down) to stay.
-export function InboxSheet({ onClose, ...p }: RowsProps & { top: number; onClose: () => void }) {
-  const { count: n, unreadRows, rows } = chatRows(p);
-  const from = useState<{ y: number; dy: number } | null>(null), [drag, setDrag] = from;
-  return <div className="absolute inset-x-0 bottom-0 z-[1600]" style={{ top: 0 }}>
-    <div onClick={onClose} className="absolute inset-0 bg-[#18100a55] animate-[fadein_.15s_ease-out]" />
-    <div className="absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+96px)] bg-paper rounded-t-[18px] flex flex-col shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]"
-      style={drag ? { transform: `translateY(${Math.max(0, drag.dy)}px)` } : undefined}>
-      <div className="flex-none touch-none cursor-grab"
-        onTouchStart={(e) => setDrag({ y: e.touches[0].clientY, dy: 0 })}
-        onTouchMove={(e) => drag && setDrag({ ...drag, dy: e.touches[0].clientY - drag.y })}
-        onTouchEnd={() => { if (drag && drag.dy > 80) onClose(); setDrag(null); }}>
-        <div className="w-10 h-[5px] rounded-full bg-line mx-auto mt-2 mb-1.5" />
-        <div className="flex items-baseline gap-2 px-4 pb-2.5 border-b border-line">
-          <b className="font-mono font-semibold text-acc text-base">inbox</b>
-          <span className="font-mono text-[11px] text-dim">{n} {n === 1 ? "thread" : "threads"} · {unreadRows ? `${unreadRows} with new` : "all caught up 👍"}</span>
-        </div>
-      </div>
-      <div className="flex-1 overflow-y-auto overscroll-contain pb-[calc(16px+env(safe-area-inset-bottom))]">
-        {rows}
-        {!p.roots.length && <p className="text-center text-dim font-mono text-xs mt-4 px-6">No threads yet. Tap any message to start one.</p>}
-      </div>
-    </div>
-  </div>;
 }

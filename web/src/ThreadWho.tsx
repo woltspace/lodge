@@ -1,53 +1,34 @@
 // Who's in this thread: up to three overlapping faces in the thread's header (a green dot: in; grey: paused here or
 // in the whole room). Tapped, a sheet with a switch per agent. The room keeps the switches (/api/state "who") and hands
 // a thread's messages only to the agents in it. People flip them; a room pause wins over all of them.
-// An older room without switches: they're kept on this phone only, as a mock, and say so.
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { say, type Msg, type Wolt } from "./room";
+import { say, type Wolt } from "./room";
 import { woltColor, type Ctx, woltFace } from "./Message";
 import { woltAvatar } from "./sprites";
 import { worn } from "./hats";
 
 type Mark = "in" | "paused" | "out";
-const KEY = "mock-thread-who";
-const load = (): Record<string, Record<string, Mark>> => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
-const save = (all: Record<string, Record<string, Mark>>) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* private mode: it lasts until reload */ } };
 
-// the mock's guess at who's in: the agents that spoke in the thread or were tagged in it
-function guess(list: Msg[], wolts: Wolt[]): Record<string, Mark> {
-  const out: Record<string, Mark> = {};
-  for (const w of wolts) {
-    const spoke = list.some((m) => m.kind === "wolt" && m.wolt === w.wolt);
-    const tagged = list.some((m) => new RegExp(`@${w.wolt}\\b`, "i").test(m.text || ""));
-    out[w.wolt] = spoke || tagged ? "in" : "out";
-  }
-  return out;
-}
-
-export function ThreadWho({ thread, list, ctx, room, fallback, host, main, inline }: {
-  thread: string; list: Msg[]; ctx: Ctx;
-  room?: Record<string, "in" | "paused">;  // the room's switches for this thread; undefined: the room has none (mock)
+export function ThreadWho({ thread, ctx, room, fallback, host, main, inline }: {
+  thread: string; ctx: Ctx;
+  room?: Record<string, "in" | "paused">;  // the room's switches for this thread
   fallback?: "in" | "out";                 // the room's rule for an agent with no switch here (none given: not in yet)
   host?: string;
   main?: string | null;  // the room's main agent: in every thread unless switched off there
   inline?: boolean;      // just the switches, in a side pane (a computer screen), no faces button and no sheet
 }) {
-  const real = room !== undefined;
-  const [mock, setMock] = useState(load), [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(""), [note, setNote] = useState("");
   const [sent, setSent] = useState<Record<string, Mark>>({});  // switched here, until the room's state catches up
-  const marks: Record<string, Mark> = real
-    ? { ...Object.fromEntries(ctx.wolts.map((w) => [w.wolt, (fallback || "out") as Mark])), ...room, ...sent }
-    : { ...guess(list, ctx.wolts), ...(mock[thread] || {}) };
+  const marks: Record<string, Mark> = { ...Object.fromEntries(ctx.wolts.map((w) => [w.wolt, (fallback || "out") as Mark])), ...room, ...sent };
   const guest = !!ctx.people.find((p) => p.email === ctx.me)?.guest;
   // same rights as a room pause: the host on every agent, otherwise your own, a guest's too (the room decides; this only hides what it would refuse)
-  const may = (w: Wolt) => !real || (!guest && ctx.me === host) || w.owner === ctx.me;
+  const may = (w: Wolt) => (!guest && ctx.me === host) || w.owner === ctx.me;
 
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const flip = async (wolt: string, m: Mark) => {
-    if (!real) { const next = { ...mock, [thread]: { ...(mock[thread] || {}), [wolt]: m } }; setMock(next); save(next); return; }
     setBusy(wolt); setNote(""); setSent((s) => ({ ...s, [wolt]: m }));
     const err = await say("/api/thread-who", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread, wolt, state: m }) });
     if (!alive.current) return;
@@ -56,7 +37,7 @@ export function ThreadWho({ thread, list, ctx, room, fallback, host, main, inlin
   };
   // once the room has caught up, what it says wins again (someone else may flip it later)
   useEffect(() => {
-    if (real && Object.entries(sent).some(([w, m]) => room![w] === m)) setSent((s) => Object.fromEntries(Object.entries(s).filter(([w, m]) => room![w] !== m)));
+    if (room && Object.entries(sent).some(([w, m]) => room[w] === m)) setSent((s) => Object.fromEntries(Object.entries(s).filter(([w, m]) => room[w] !== m)));
   }, [room]);
 
   useEffect(() => {  // Escape closes the switches' sheet
@@ -113,7 +94,6 @@ export function ThreadWho({ thread, list, ctx, room, fallback, host, main, inlin
         {rows}
         {note && <p className="mt-2 mb-0 text-xs text-acc">{note}</p>}
         <p className="mt-2 mb-0 text-xs text-dim">Paused here: gets nothing from this thread, still active elsewhere. Tagging an agent brings it in.</p>
-        {!real && <p className="mt-1.5 mb-0 font-mono text-[11px] text-acc">Mock: switches are kept on this phone only. Agents aren't really paused yet.</p>}
       </div>
     </div>}
   </>;

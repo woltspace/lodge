@@ -14,13 +14,11 @@ const copyText = (s: string) => { navigator.clipboard?.writeText(s).catch(() => 
 
 export const MESSAGE_ACTIONS: Entry[] = [
   (m) => m.text ? { id: "copy", label: "Copy", icon: <Copy size={19} />, run: () => copyText(m.text!) } : null,
-  // an agent's terminal: the desk's tile when the desk is open, else (host only: the room sends links to the host alone)
-  // the agent's session on the host's own lodge
+  // an agent's terminal (host only: the room sends links to the host alone): the agent's session on the host's own lodge
   (m, ctx) => {
     if (m.kind !== "wolt" || !m.wolt) return null;
     if (m.terminal) return { id: "terminal", label: "Open terminal", icon: <SquareTerminal size={19} />, href: m.terminal };  // the very session that wrote it
     const icon = <SquareTerminal size={19} />, label = `${m.wolt}'s terminal`;
-    if (ctx.showTerminal) return { id: "terminal", label, icon, run: () => ctx.showTerminal!(m.wolt!) };
     const href = ctx.terminals?.[m.wolt];
     return href ? { id: "terminal", label, icon, href } : null;
   },
