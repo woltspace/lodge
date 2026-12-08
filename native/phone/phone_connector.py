@@ -78,9 +78,28 @@ def owners() -> list[str]:
 
 # --- the chats ------------------------------------------------------------------------------
 
+class Closing(sqlite3.Connection):
+    """`with db() as conn` commits (or rolls back) and then closes. A plain connection stays open after its block
+    until the garbage collector finds it, and a busy connector runs out of file handles first."""
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 def db() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(DATA / "phone.db", timeout=10)
+    c = sqlite3.connect(DATA / "phone.db", timeout=10, factory=Closing)
+    try:
+        schema(c)
+    except BaseException:
+        c.close()
+        raise
+    return c
+
+
+def schema(c: sqlite3.Connection) -> None:
     c.execute("pragma journal_mode=wal")
     c.execute("create table if not exists messages(n integer primary key autoincrement, id text unique, cid text, at real, data text)")
     c.execute("create unique index if not exists messages_cid on messages(cid) where cid is not null")
@@ -104,7 +123,6 @@ def db() -> sqlite3.Connection:
     c.execute("create table if not exists page_activity(page text primary key, first_n integer, due real)")
     c.execute("create table if not exists lodge_mail(n integer primary key, route text, writer text, text text)")
     c.execute("create table if not exists wolt_actions(n integer primary key, wolt text, kind text, at real, key text, thread text, wakes integer)")
-    return c
 
 
 def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, page_source=None, also=None, **fields) -> dict:
