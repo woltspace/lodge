@@ -79,7 +79,7 @@
   --color-viewer-button: #000c;
   --color-photo-badge: #000a;       /* label over a picture */
 
-  /* derived from ink / acc (step 5 will compute these) */
+  /* derived from ink / acc: computed from them in the @supports block below; this hex is the fallback */
   --color-wash-faint: #18100a08;    /* lightest hover */
   --color-wash: #18100a0d;          /* hover / press */
   --color-wash-mid: #18100a0f;
@@ -158,6 +158,27 @@
 
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+/* The see-through tokens follow ink and acc where the browser can mix colours; the hex in @theme above is the same
+   colour for older browsers. Each percentage is the hex's alpha byte / 255, so both render alike. */
+@supports (color: color-mix(in srgb, red, red)) {
+  :root {
+    --color-wash-faint: color-mix(in srgb, var(--color-ink) 3.1373%, transparent);
+    --color-wash: color-mix(in srgb, var(--color-ink) 5.098%, transparent);
+    --color-wash-mid: color-mix(in srgb, var(--color-ink) 5.8824%, transparent);
+    --color-wash-strong: color-mix(in srgb, var(--color-ink) 7.8431%, transparent);
+    --color-bubble-line: color-mix(in srgb, var(--color-ink) 9.4118%, transparent);
+    --color-line-faint: color-mix(in srgb, var(--color-ink) 14.902%, transparent);
+    --color-scrim-light: color-mix(in srgb, var(--color-ink) 25.098%, transparent);
+    --color-scrim: color-mix(in srgb, var(--color-ink) 33.3333%, transparent);
+    --color-scrim-deep: color-mix(in srgb, var(--color-ink) 34.902%, transparent);
+    --color-acc-wash: color-mix(in srgb, var(--color-acc) 7.8431%, transparent);
+    --color-acc-tint: color-mix(in srgb, var(--color-acc) 10.1961%, transparent);
+    --color-acc-select: color-mix(in srgb, var(--color-acc) 12.1569%, transparent);
+    --color-acc-drop: color-mix(in srgb, var(--color-acc) 18.0392%, transparent);
+    --color-acc-edge: color-mix(in srgb, var(--color-acc) 20%, transparent);
+  }
 }
 
 html, body { margin: 0; height: 100%; background: var(--color-paper); color: var(--color-ink); overflow: hidden; font-family: var(--font-sans); }
