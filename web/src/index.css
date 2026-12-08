@@ -116,6 +116,7 @@
   --radius-tile: 9px;
   --radius-field: 10px;
   --radius-bubble-sm: 11px;
+  --radius-action: 12px;        /* the big button of a decision (Button size lg) */
   --radius-card: 14px;
   --radius-frame: 16px;
   --radius-sheet: 18px;
