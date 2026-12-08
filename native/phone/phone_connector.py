@@ -686,7 +686,10 @@ def session_action(thread, action, name=None):
     else:
         return 404, {"error": "not in this proof of concept"}
 
-    begin_session_switch(c, eid, action)
+    try:
+        begin_session_switch(c, eid, action)
+    except ValueError:
+        return 404, {"error": "no such chat"}
     async def hand():
         try:
             await send_event(event[0], route, me, event[1], eid)
@@ -1426,7 +1429,10 @@ def lodge_line(c: dict, text: str) -> tuple[str, str]:
             if before and before != name and (current.get("opener_expected") == name or current.get("opener_pending")):
                 keep(c["thread"], c["wolt"], opener_pending=None, opener_guide_mark=None)
                 return f"{name} was notified; this chat still talks to {before}.", "lodge"
-            keep(c["thread"], c["wolt"], session=name, terminal=link if link.startswith("https://") else "", next=None)
+            changes = {"session": name, "terminal": link if link.startswith("https://") else "", "next": None}
+            if name in (current.get("opener_expected"), current.get("next")):
+                changes["switch_uncertain"] = None
+            keep(c["thread"], c["wolt"], **changes)
             finish_opener_guide(current, name)
         if " is busy;" in t:
             return f"{name} is busy; it gets your message when its current turn ends.", "lodge"
@@ -1508,7 +1514,13 @@ async def on_say(frame: dict) -> None:
     if queued and event == c.get("opener_event"):
         name = queued.group(1)
         if name.startswith(c["wolt"] + "-") and TAIL.search(name) and c.get("opener_notice") != event:
-            keep(c["thread"], c["wolt"], opener_notice=event, opener_expected=name)
+            with LOCK:
+                current = chat(c["thread"]) or c
+                # Admission reserves this session. Do not replace a later user choice.
+                changes = {"opener_notice": event, "opener_expected": name}
+                if (current.get("opener_pending") or current.get("switch_uncertain")) and not (current.get("session") or current.get("next") or current.get("switch_event")):
+                    changes.update(next=name, opener_pending=None, opener_started=None, switch_uncertain=None)
+                keep(c["thread"], c["wolt"], **changes)
             said(c, f"Queued for {name}", {"via": "lodge phone", "note": "queued", "queued_session": name})
         return
     if event and event == c.get("opener_event") and delivery_failed(text.strip()):

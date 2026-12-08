@@ -1563,3 +1563,42 @@ def test_late_switch_answer_does_not_override_a_newer_switch(phone):
     asyncio.run(phone.on_say(frame))
     assert phone.chat(c["thread"])["session"] == old
     assert phone.chat(c["thread"])["switch_event"] == "newer"
+
+
+def test_queued_opener_survives_slow_wake_and_routes_followup(phone, monkeypatch):
+    from connector_contract import Reply
+    c, opener = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    async def accept_and_queue(kind, route, sender, body, eid):
+        await phone.on_say({"event": eid, "route": route,
+            "reply": connector_protocol.reply_to_wire(Reply(f"🪵 opener queued for {name}"))})
+        return "accepted"
+    phone.CLIENT.event = accept_and_queue
+    asyncio.run(phone.hand_in(c, opener))
+    pending = phone.chat(c["thread"])
+    assert pending.get("next") == name and not pending.get("opener_pending")
+    async def no_wait(_):
+        pass
+    monkeypatch.setattr(phone.asyncio, "sleep", no_wait)
+    asyncio.run(phone.watch_opener(c["thread"], pending["opener_event"]))
+    assert not any("Could not confirm" in t for t in texts(phone, c["thread"]))
+    phone.lodge_line(phone.chat(c["thread"]), f"🪵 {name} notified\nhttps://lodge.example/tui?session={name}")
+    assert phone.chat(c["thread"])["session"] == name
+    assert not phone.chat(c["thread"]).get("switch_uncertain")
+    phone.CLIENT.event = type(phone.CLIENT).event.__get__(phone.CLIENT)
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+    token = phone.DELIVERY_N.set(123456)
+    try:
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    finally:
+        phone.DELIVERY_N.reset(token)
+    assert phone.CLIENT.events[-1][3]["reply_to"]["text"].endswith("session=" + name)
+
+
+def test_session_action_missing_chat_during_switch_returns_404(phone, monkeypatch):
+    c, _ = new_chat(phone)
+    phone.LOOP = object()
+    def missing(*args):
+        raise ValueError("chat no longer exists")
+    monkeypatch.setattr(phone, "begin_session_switch", missing)
+    assert phone.session_action(c["thread"], "new") == (404, {"error": "no such chat"})
