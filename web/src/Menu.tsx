@@ -18,8 +18,8 @@ export function Menu({ open, panel, scrim, touch, close, title, me, host, wolts,
 }) {
   // while a finger drags it, App moves these two directly; otherwise the classes below decide
   return <>
-    <div ref={scrim} onClick={close} {...touch} className={`absolute inset-0 z-[1700] bg-scrim transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0 pointer-events-none"}`} />
-    <aside ref={panel} aria-hidden={!open} {...touch} className={`absolute inset-y-0 left-0 z-[1710] w-[84%] max-w-[360px] bg-paper flex flex-col shadow-[8px_0_24px_#18100a22] will-change-transform transition-transform duration-[220ms] ease-[cubic-bezier(.2,.8,.2,1)] ${open ? "" : "-translate-x-full"}`}>
+    <div ref={scrim} onClick={close} {...touch} className={`absolute inset-0 z-menu bg-scrim transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0 pointer-events-none"}`} />
+    <aside ref={panel} aria-hidden={!open} {...touch} className={`absolute inset-y-0 left-0 z-menu-panel w-[84%] max-w-[360px] bg-paper flex flex-col shadow-[8px_0_24px_#18100a22] will-change-transform transition-transform duration-[220ms] ease-[cubic-bezier(.2,.8,.2,1)] ${open ? "" : "-translate-x-full"}`}>
       {/* leaves room on the left for the ☰/✕ button, which stays on top in the same spot */}
       <div className="flex-none flex items-center gap-2.5 pl-[60px] pr-4 pt-[calc(14px+env(safe-area-inset-top))] pb-3 bg-panel border-b border-line">
         <div className="min-w-0"><div className="font-mono font-semibold text-acc">shellphone</div><div className="font-mono text-meta text-dim truncate">{me}</div></div>

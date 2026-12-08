@@ -6,7 +6,7 @@ import { ChevronLeft, ExternalLink, LayoutGrid, ListTodo, MessagesSquare, Plus, 
 const sheet = "absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]";
 
 function Sheet({ label, title, onClose, children }: { label: string; title: string; onClose: () => void; children: ReactNode }) {
-  return <div className="absolute inset-0 z-[1650]">
+  return <div className="absolute inset-0 z-sheet">
     <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div role="dialog" aria-label={label} className={sheet}>
       <div className="flex-none px-4 pt-2">
@@ -69,7 +69,7 @@ export function AppsSheet({ onOpen, onClose }: { onOpen: (a: LodgeApp) => void; 
 // an app opened inside the phone: the lodge's page in a panel over the chat, with a way out to the browser
 export function AppPanel({ app, onClose }: { app: LodgeApp; onClose: () => void }) {
   const [loaded, setLoaded] = useState(false);
-  return <div role="dialog" aria-label={app.name} className="absolute inset-0 z-[1700] flex flex-col bg-paper animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
+  return <div role="dialog" aria-label={app.name} className="absolute inset-0 z-menu flex flex-col bg-paper animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
     <div className="flex-none flex items-center gap-1 px-1.5 pt-[max(6px,env(safe-area-inset-top))] pb-1.5 bg-panel border-b border-line">
       <button type="button" aria-label="Back" onClick={onClose} className="w-10 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>
       <span className="text-heading">{app.emoji || "🧩"}</span>

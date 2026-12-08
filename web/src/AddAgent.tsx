@@ -21,7 +21,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
   // on a computer screen: a small window in the middle, three steps, Copy as the main action
   const wide = true;  // one small window on every screen, like the invite
   const who = me && !relayRoom && !me.endsWith("@shellphone.local") ? ` (${me})` : "";
-  if (wide) return <div className="fixed inset-0 z-[2900] grid place-items-center px-4">
+  if (wide) return <div className="fixed inset-0 z-dialog grid place-items-center px-4">
     <div onClick={onClose} className="absolute inset-0 bg-scrim-deep backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
     <div role="dialog" aria-label="Add an agent" className="relative w-[min(520px,100%)] max-h-[86vh] flex flex-col bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden">
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
@@ -47,7 +47,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
     </div>
   </div>;
   const btn = "flex-1 flex items-center justify-center gap-2 font-mono font-semibold text-reading py-3 rounded-xl border border-acc cursor-pointer disabled:opacity-50 active:scale-[.98] transition-transform";
-  return <div className="absolute inset-0 z-[1600]">
+  return <div className="absolute inset-0 z-overlay">
     <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div className="absolute inset-x-0 bottom-0 max-h-[calc(100%-env(safe-area-inset-top)-96px)] bg-paper rounded-t-sheet flex flex-col shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]"
       style={drag ? { transform: `translateY(${Math.max(0, drag.dy)}px)` } : undefined}>

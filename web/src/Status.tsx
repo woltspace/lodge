@@ -69,7 +69,7 @@ export function WoltBoard({ wolt, face, answer, close, fallback }: { wolt: strin
     addEventListener("message", hear); addEventListener("keydown", key);
     return () => { removeEventListener("message", hear); removeEventListener("keydown", key); };
   }, []);
-  return <div role="dialog" aria-label={`${wolt}'s board`} className="fixed inset-0 z-[2900] flex flex-col bg-paper animate-[rise_.2s_cubic-bezier(.2,.8,.2,1)]">
+  return <div role="dialog" aria-label={`${wolt}'s board`} className="fixed inset-0 z-dialog flex flex-col bg-paper animate-[rise_.2s_cubic-bezier(.2,.8,.2,1)]">
     <div className="flex-none flex items-center gap-2.5 border-b border-line bg-panel px-4 pb-2 pt-[max(10px,env(safe-area-inset-top))]">
       <img src={face} alt="" className="pixel w-9 h-9 flex-none" />
       <div className="min-w-0 flex-1"><div className="truncate text-base font-semibold">{wolt}'s board</div>
@@ -81,7 +81,7 @@ export function WoltBoard({ wolt, face, answer, close, fallback }: { wolt: strin
     {html !== null ? <SealedFrame ref={frame} title={`${wolt}'s board`} html={html} className="min-h-0 flex-1 border-0 bg-white" />
       : <div className="flex-1 grid place-items-center font-mono text-sm text-dim">{gone ? "No board to show right now." : "…"}</div>}
     <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-label text-dim">🔒 Sealed, like any page a wolt sends: it can't read the chat, your phone or the internet.</div>
-    {say && <div className="fixed inset-0 z-[3000] flex items-end justify-center" onClick={() => setSay("")}>
+    {say && <div className="fixed inset-0 z-viewer flex items-end justify-center" onClick={() => setSay("")}>
       <div className="absolute inset-0 bg-scrim-light animate-[fadein_.12s_ease-out]" />
       <div role="dialog" aria-label="Send this?" onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-[0_12px_40px_#18100a40] animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
@@ -112,7 +112,7 @@ export function StatusBoard({ wolt, face, status, history, answer, close, histor
   const card = "bg-white border border-line rounded-card px-3 py-2.5 mb-2.5 text-body", h = "m-0 mb-1 font-mono font-semibold text-meta tracking-[.08em] uppercase text-dim";
   const days: [string, Event[]][] = [];
   for (const e of history || []) { const d = dayOf(e.at); if (days.at(-1)?.[0] === d) days.at(-1)![1].push(e); else days.push([d, [e]]); }
-  return <div role="dialog" aria-label={`${wolt}'s board`} className="fixed inset-0 z-[2800] flex flex-col bg-paper animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
+  return <div role="dialog" aria-label={`${wolt}'s board`} className="fixed inset-0 z-board flex flex-col bg-paper animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
     <div className="flex-none pt-[env(safe-area-inset-top)] bg-panel border-b border-line px-4 pb-2.5">
       <div className="flex items-center gap-2.5 pt-2.5">
         <img src={face} alt="" className="pixel w-9 h-9 flex-none" />

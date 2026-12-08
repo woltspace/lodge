@@ -192,7 +192,7 @@ function Viewer({ urls, names, at, close }: { urls: string[]; names?: string[]; 
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
   }, [i]);
   const btn = "fixed w-11 h-11 grid place-items-center rounded-full bg-viewer-button border-2 border-white text-white text-xl cursor-pointer shadow-[0_2px_8px_#0008]";
-  return <div className="fixed inset-0 z-[3000] bg-viewer"
+  return <div className="fixed inset-0 z-viewer bg-viewer"
     // one tap closes (unless zoomed in), two quick taps zoom in where you tapped, or back out
     onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; clearTimeout(tap.current);
       if (Date.now() - lastTap.current < 300) { lastTap.current = 0; zoomers.current[i]?.toggle(e.clientX, e.clientY); return; }
@@ -458,7 +458,7 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
     {extra && <div className="sm:hidden flex-none flex items-center justify-end px-2.5 py-1.5 border-b border-line bg-paper">{extra}</div>}
     {children}
   </div>;
-  return <div className="absolute inset-0 z-[1580]">
+  return <div className="absolute inset-0 z-tray">
     <div onClick={bye} className={`absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out] transition-opacity duration-200 ${leaving ? "opacity-0" : ""}`} />
     <div role="dialog" aria-label="Thread" onClick={(e) => {  // like iMessage: a tap on the see-through space beside the messages drops you back to the chat
       const t = e.target as HTMLElement;
@@ -565,7 +565,7 @@ function Offline({ missing, state }: { missing: boolean; state: PipeState }) {
     : state === "refused" ? ["This link doesn't open this room", "Its key is wrong or old. Ask whoever sent it for a fresh link."]
     : state === "connecting" ? ["Connecting to the room…", "It runs on its host's computer, sealed through shellphone.woltspace.app."]
     : ["This room is offline", "Its host's computer is asleep, or the room was closed. It comes back here by itself when the room is up again."];
-  return <div className="absolute inset-0 z-[1700] bg-paper/95 grid place-items-center px-8 text-center">
+  return <div className="absolute inset-0 z-menu bg-paper/95 grid place-items-center px-8 text-center">
     <div>
       <div className="font-mono font-semibold text-acc text-lg mb-2">{title}</div>
       <p className="text-sm text-dim leading-snug mb-4">{text}</p>
@@ -578,7 +578,7 @@ function Offline({ missing, state }: { missing: boolean; state: PipeState }) {
 // (index.html shows the same words before the script has even loaded.)
 const WAVES = `<style>.w1{animation:sp-in 0.8s steps(1) infinite}.w2{animation:sp-out 0.8s steps(1) infinite}@media (prefers-reduced-motion:reduce){.w1,.w2{animation:none}}@keyframes sp-in{0%{opacity:.15}20%{opacity:1}85%{opacity:.15}}@keyframes sp-out{0%{opacity:.15}45%{opacity:1}85%{opacity:.15}}</style><rect x="58" y="78" width="74" height="46" fill="#f5f1e8"/><g class="w1" fill="#c4531e"><rect x="87" y="106" width="16" height="8"/><rect x="79" y="114" width="8" height="8"/><rect x="103" y="114" width="8" height="8"/></g><g class="w2" fill="#c4531e"><rect x="79" y="82" width="32" height="8"/><rect x="71" y="90" width="8" height="8"/><rect x="111" y="90" width="8" height="8"/><rect x="63" y="98" width="8" height="8"/><rect x="119" y="98" width="8" height="8"/></g>`;  // the icon's signal arcs, pulsing (same as index.html)
 function Opening({ problem }: { problem: string }) {
-  return <div className="absolute inset-0 z-[1650] bg-paper grid place-items-center px-8 text-center">
+  return <div className="absolute inset-0 z-sheet bg-paper grid place-items-center px-8 text-center">
     <div>
       <div className="relative w-[120px] h-[120px] mx-auto mb-3">
         <img src="/icon-512.png" alt="" className="w-full h-full [image-rendering:pixelated]" />
@@ -595,7 +595,7 @@ function Opening({ problem }: { problem: string }) {
 function NameFirst({ done }: { done: () => void }) {
   const [name, setName] = useState(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const go = async () => { if (!name.trim() || busy) return; setBusy(true); const problem = await becomeGuest(name.trim()); setBusy(false); if (problem) setProblem(problem); else done(); };
-  return <div className="absolute inset-0 z-[1700] bg-paper grid place-items-center px-8 text-center">
+  return <div className="absolute inset-0 z-menu bg-paper grid place-items-center px-8 text-center">
     <form onSubmit={(e) => { e.preventDefault(); go(); }} className="w-full max-w-xs">
       <div className="font-mono font-semibold text-acc text-lg mb-2">&gt; you're invited</div>
       <p className="text-sm text-dim leading-snug mb-4">What should the humans and agents here call you?</p>
@@ -1152,7 +1152,7 @@ export function App() {
   // a picture opened full size: drawn over the phone's page and over the dock alike
   const viewer = viewing && <Viewer urls={viewing.urls} names={viewing.names} at={viewing.at} close={() => setViewing(null)} />;
   const voiceUi = <>
-      {error && <div onClick={() => setError("")} className="absolute left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[1600] font-mono text-xs bg-panel text-acc border border-acc px-3 py-1.5 rounded-lg cursor-pointer shadow-[0_2px_10px_#18100a1f]">&gt; {error}</div>}
+      {error && <div onClick={() => setError("")} className="absolute left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-overlay font-mono text-xs bg-panel text-acc border border-acc px-3 py-1.5 rounded-lg cursor-pointer shadow-[0_2px_10px_#18100a1f]">&gt; {error}</div>}
       {listening !== false && <Listening sprite={woltFace(me?.wolt, me?.creature)} audio={listening} onSend={voiceStart} onDone={voice} onBlocked={() => setMicBlocked(true)} />}
   </>;
   // the real message box for one chat, wherever that chat is shown (a dock tab): its words, files, voice and tray go to that chat
@@ -1184,7 +1184,7 @@ export function App() {
         : lodgeDesk && spot === "wolts" ? <WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={card}
             strip={<WoltStrip left only={state.members.wolts.map((w) => w.wolt)} state={state} person={person} open onPick={setWho} />} /> : <div className="flex-1 h-full grid place-items-center text-center px-8">
         <div><div className="font-mono text-acc font-semibold">Pick a chat</div><div className="text-dim text-ui mt-1">or start a new one.</div></div></div>}</div>}
-      {sheet && <div className="fixed inset-0 z-[1600] flex flex-col bg-paper pt-[env(safe-area-inset-top)] animate-[fadein_.15s_ease-out]">
+      {sheet && <div className="fixed inset-0 z-overlay flex flex-col bg-paper pt-[env(safe-area-inset-top)] animate-[fadein_.15s_ease-out]">
         <TrayTabs items={[...(trayWolt ? [{ key: "site", label: "Site" }] : []), ...trayItems]} at={trayAt} wolt={trayWolt} site={!!trayWolt} sheet onPick={pickTray} onMin={closeTray} onDrop={dropTray} />
         {trayAt === "board" && state.status?.[trayWolt] && <div className="relative z-[1] flex-none px-4 py-2 border-b border-line bg-paper">
           <StatusLine key={trayWolt} wolt={trayWolt} status={state.status[trayWolt]} lastAt={(root ? [root, ...(replies.get(thread) || [])] : []).filter((m) => m.kind === "wolt").at(-1)?.at} answer={(text) => { closeTray(); sayIn(thread, text); }} /></div>}
@@ -1193,9 +1193,9 @@ export function App() {
             <div className="mt-1 text-ui text-dim">What {trayWolt || "this wolt"} shows you lands here: its board, and any page it sends in this chat.</div></div></div>}</div></div>}
       </div>
       {sheets}
-      {mobPage && !twoPane && !thread && <div className="fixed inset-0 z-[1500] overflow-y-auto overscroll-contain bg-paper">{mobPage}</div>}
+      {mobPage && !twoPane && !thread && <div className="fixed inset-0 z-page overflow-y-auto overscroll-contain bg-paper">{mobPage}</div>}
       {!loading && !twoPane && <LodgeMap overlay state={state} chats={chatsByWolt(roots, replies, state, seen)} onWolt={toWolt} onCard={chatOnMap} onGone={() => setMapChat(false)} />}
-      {mapChat && thread && <div className="fixed z-[1650] inset-x-0 bottom-0 h-[66vh] sm:inset-x-auto sm:right-3 sm:top-3 sm:bottom-3 sm:h-auto sm:w-[420px] flex rounded-t-2xl sm:rounded-2xl overflow-hidden bg-paper border border-line shadow-[0_-8px_30px_#30251833] animate-[fadein_.15s_ease-out]">
+      {mapChat && thread && <div className="fixed z-sheet inset-x-0 bottom-0 h-[66vh] sm:inset-x-auto sm:right-3 sm:top-3 sm:bottom-3 sm:h-auto sm:w-[420px] flex rounded-t-2xl sm:rounded-2xl overflow-hidden bg-paper border border-line shadow-[0_-8px_30px_#30251833] animate-[fadein_.15s_ease-out]">
         <div className="flex-1 min-w-0 min-h-0 relative">{chatSheet()}</div></div>}
       <Menu open={menu} panel={menuSwipe.panel} scrim={menuSwipe.scrim} touch={menuSwipe.menu} close={() => setMenu(false)} title={state.title || "shell"} me={state.me} host={state.host} wolts={state.members.wolts} people={state.members.people} push={push} freshCount={freshCount} onThreads={() => setThread("")} onAgent={() => setAdding(true)} onEveryone={() => setThread("")}
         nav={!twoPane ? { at: thread ? "" : mob, go: (to) => { setMenu(false); if (to === "map") { openLodgeMap(); return; } if (to === "apps") { setAppsOpen(true); return; } setThread(""); setMob(to); }, waiting: chatsByWolt(roots, replies, state, seen).filter((c) => c.fresh && c.last.kind === "wolt").length } : undefined} main={state.main} looks={state.looks} faces={state.faces} guestAgents={state.guest_agents} />
@@ -1212,7 +1212,7 @@ export function App() {
         onMessage={(wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); toWolt(wolt); }}
         onNewChat={(wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); setOnly(wolt); setStarting(true); }}
         onOpen={(t) => { setWho(""); closeLodgeMap(); setThread(t); }} />}
-      {micBlocked && <div role="alert" className="absolute inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[1600] max-w-[480px] mx-auto rounded-xl border-2 border-acc bg-panel p-3 shadow-[0_4px_14px_#18100a33]">
+      {micBlocked && <div role="alert" className="absolute inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-overlay max-w-[480px] mx-auto rounded-xl border-2 border-acc bg-panel p-3 shadow-[0_4px_14px_#18100a33]">
         <div className="font-mono text-ui font-semibold text-acc">The mic isn't allowed right now</div>
         <div className="text-ui text-dim mt-0.5">Ask again, or reload the app so your phone asks you. If it still says no, allow the microphone for this site in your phone's settings.</div>
         <div className="flex gap-2 mt-2.5">

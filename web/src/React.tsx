@@ -86,7 +86,7 @@ function Dim({ label, onClose, children }: { label: string; onClose: () => void;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     addEventListener("keydown", esc); return () => removeEventListener("keydown", esc);
   }, []);
-  return <div role="dialog" aria-label={label} className={`fixed inset-0 z-[3100] select-none animate-[fadein_.15s_ease-out] ${gone ? "opacity-0" : ""}`}
+  return <div role="dialog" aria-label={label} className={`fixed inset-0 z-context select-none animate-[fadein_.15s_ease-out] ${gone ? "opacity-0" : ""}`}
     onPointerDown={() => { if (gone) return; setGone(true); setTimeout(onClose, 350); }} onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
     <div className="absolute inset-0 bg-scrim-deep backdrop-blur-[6px]" />
     {children}
@@ -171,7 +171,7 @@ function ReactedSheet({ m, ctx, onClose }: { m: Msg; ctx: Ctx; onClose: () => vo
   const pill = (key: string, label: ReactNode, n: number) => <button key={key} type="button" onClick={() => setOnly(key)} aria-pressed={sel === key}
     className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-reading leading-none cursor-pointer ${sel === key ? "bg-acc-mine border-acc" : "bg-white border-line"}`}>
     {label}<span className="font-mono text-small text-dim">{n}</span></button>;
-  return <div role="dialog" aria-label="Who reacted" className="fixed inset-0 z-[3100] flex items-end [@media(min-width:900px)]:items-center justify-center animate-[fadein_.15s_ease-out]"
+  return <div role="dialog" aria-label="Who reacted" className="fixed inset-0 z-context flex items-end [@media(min-width:900px)]:items-center justify-center animate-[fadein_.15s_ease-out]"
     onClick={(e) => { e.stopPropagation(); onClose(); }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
     <div className="absolute inset-0 bg-scrim-deep" />
     <div onClick={(e) => e.stopPropagation()}
@@ -208,7 +208,7 @@ function InfoSheet({ m, onClose }: { m: Msg; onClose: () => void }) {
     ["from", m.kind === "wolt" ? m.wolt || "" : m.email || ""], ["at", new Date(m.at * 1000).toLocaleString()],
     ["session", m.meta?.from || m.meta?.session || ""], ["this chat talks to", m.meta?.from ? m.meta?.session || "" : ""],
   ];
-  return <div role="dialog" aria-label="Message info" className="fixed inset-0 z-[3100] flex items-end [@media(min-width:900px)]:items-center justify-center animate-[fadein_.15s_ease-out]"
+  return <div role="dialog" aria-label="Message info" className="fixed inset-0 z-context flex items-end [@media(min-width:900px)]:items-center justify-center animate-[fadein_.15s_ease-out]"
     onClick={(e) => { e.stopPropagation(); onClose(); }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
     <div className="absolute inset-0 bg-scrim-deep" />
     <div onClick={(e) => e.stopPropagation()}

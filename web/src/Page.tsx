@@ -12,7 +12,7 @@ import type { Ctx } from "./Message";
 // A link tapped inside a page: you see where it goes, and only your tap on Open opens it (a real tap, so it's a new tab)
 export function LinkAsk({ url, close }: { url: string; close: () => void }) {
   const u = new URL(url);
-  return <div className="fixed inset-0 z-[3000] flex items-end justify-center" onClick={close}>
+  return <div className="fixed inset-0 z-viewer flex items-end justify-center" onClick={close}>
     <div className="absolute inset-0 bg-scrim-light animate-[fadein_.12s_ease-out]" />
     <div role="dialog" aria-label="Open this link?" onClick={(e) => e.stopPropagation()}
       className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-[0_12px_40px_#18100a40] animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
@@ -111,7 +111,7 @@ export function PageViewer({ id, mark, ctx, close, tab, docked, bare }: { id: st
   };
   // on a computer screen: a window over the chat, the chat faded behind it (a click outside closes it); on a phone, the whole screen
   const wide = !tab && !docked && typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
-  const sheet = <div className={wide ? "relative z-[1] flex flex-col bg-paper w-[min(1100px,92vw)] h-[88vh] rounded-2xl overflow-hidden shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)]" : "fixed inset-0 z-[2900] flex flex-col bg-paper"} role="dialog" aria-label={page?.title || "Page"}
+  const sheet = <div className={wide ? "relative z-[1] flex flex-col bg-paper w-[min(1100px,92vw)] h-[88vh] rounded-2xl overflow-hidden shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)]" : "fixed inset-0 z-dialog flex flex-col bg-paper"} role="dialog" aria-label={page?.title || "Page"}
     style={wide ? undefined : { transform: dy ? `translateY(${dy}px)` : undefined, transition: from.current === null ? "transform .2s" : "none" }}>
     {!bare && <div {...(wide || tab || docked ? {} : pull)} className="flex-none touch-none border-b border-line bg-panel pt-[env(safe-area-inset-top)]">
       {wide || tab || docked ? <div className="h-2" /> : <div className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-line" />}
@@ -134,7 +134,7 @@ export function PageViewer({ id, mark, ctx, close, tab, docked, bare }: { id: st
   </div>;
   const asking = ask ? <LinkAsk url={ask} close={() => setAsk("")} /> : null;
   if (!wide) return <>{sheet}{asking}</>;
-  return <div className="fixed inset-0 z-[2900] grid place-items-center">
+  return <div className="fixed inset-0 z-dialog grid place-items-center">
     <div onClick={close} className="absolute inset-0 bg-scrim-deep backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
     {sheet}{asking}
   </div>;

@@ -190,7 +190,7 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
 export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }: {
   wolt: string; current: string; terminal?: string; onPick: (name: string) => void; onNew: () => void; onClose: () => void;
 }) {
-  return <div className="absolute inset-0 z-[1650]">
+  return <div className="absolute inset-0 z-sheet">
     <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div role="dialog" aria-label="Sessions" className="absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
       <div className="flex-none px-4 pt-2">

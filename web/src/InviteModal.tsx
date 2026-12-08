@@ -33,7 +33,7 @@ export function LinkModal({ title, sub, get, note, onClose }: { title: string; s
   const url = got?.url || "";
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* the link is there to select by hand */ } };
   const share = () => navigator.share({ title: "shellphone", text: "Join my shellphone room", url }).catch(() => {});
-  return <div className="fixed inset-0 z-[2950] grid place-items-center px-4">
+  return <div className="fixed inset-0 z-modal grid place-items-center px-4">
     <div onClick={onClose} className="absolute inset-0 bg-scrim-deep backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
     <div role="dialog" aria-label={title} className="relative w-[min(440px,100%)] bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden">
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">

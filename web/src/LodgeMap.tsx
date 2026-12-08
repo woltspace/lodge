@@ -70,7 +70,7 @@ export function LodgeMap({ state, chats, onWolt, onCard, onGone, compact, overla
 
   if (overlay && !full) return null;
   const btn = "h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-map-chip font-mono text-caption text-ink cursor-pointer hover:border-acc";
-  return <section className={tab ? "relative h-full w-full bg-[#cfe3ee]" : full ? `fixed inset-0 ${overlay ? "z-[1600]" : "z-50"} bg-[#cfe3ee]` : compact ? "relative w-full px-3 pb-4" : "relative w-full max-w-[1100px] mx-auto px-6 pb-10"}>
+  return <section className={tab ? "relative h-full w-full bg-[#cfe3ee]" : full ? `fixed inset-0 ${overlay ? "z-overlay" : "z-50"} bg-[#cfe3ee]` : compact ? "relative w-full px-3 pb-4" : "relative w-full max-w-[1100px] mx-auto px-6 pb-10"}>
     {!tab && !full && compact && <div className="px-1 pb-1.5 font-mono font-semibold text-meta tracking-[.08em] uppercase text-dim">The lodge map</div>}
     {!tab && !full && !compact && <div className="flex items-baseline gap-3 pt-2 pb-2.5">
       <h2 className="lodge-title m-0 text-[26px] leading-tight text-ink">the lodge map</h2>

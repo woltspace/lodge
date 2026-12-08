@@ -85,7 +85,7 @@ export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, re
       <button type="button" aria-label="New chat" title="New chat" onClick={onNew}
         className="absolute right-3 bottom-[calc(14px+env(safe-area-inset-bottom))] z-10 flex items-center gap-1 h-10 pl-3 pr-4 rounded-full border-0 bg-acc text-white font-semibold text-body cursor-pointer shadow-[0_3px_10px_#18100a40] hover:brightness-110 active:scale-95 transition"><Plus size={18} strokeWidth={2.6} />Chat</button>
     <div className="flex-none flex items-center gap-2 pl-1.5 pr-2 pt-[calc(10px+env(safe-area-inset-top))] pb-2">
-      <GentleButton type="button" aria-label={menu ? "Close menu" : "Menu"} onClick={onMenu} className={`relative ${menu ? "z-[1720]" : ""} w-9 h-9 grid place-items-center border-0 bg-transparent text-acc cursor-pointer rounded-lg hover:bg-sidebar-button-hover`}><MenuIcon size={20} /></GentleButton>
+      <GentleButton type="button" aria-label={menu ? "Close menu" : "Menu"} onClick={onMenu} className={`relative ${menu ? "z-menu-button" : ""} w-9 h-9 grid place-items-center border-0 bg-transparent text-acc cursor-pointer rounded-lg hover:bg-sidebar-button-hover`}><MenuIcon size={20} /></GentleButton>
       <img src="/room-icon.png" alt="" className="w-8 h-8 rounded-full ring-1 ring-line bg-paper" />
       <div className="flex-1 min-w-0 font-mono font-semibold text-acc truncate"><span className="text-dim">~/</span>{title}</div>
     </div>

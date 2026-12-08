@@ -258,7 +258,7 @@ function TabLabel({ api, params }: IDockviewPanelHeaderProps<{ thread?: string; 
         : "hidden [.dv-tab:hover_&]:grid focus:grid absolute right-1 bg-chrome shadow-[-8px_0_8px_#d9d0c0]"}`}><X size={13} /></button>
   </div></Popover.Anchor>
   {c && <Popover.Portal><Popover.Content side="bottom" align="start" sideOffset={4} onOpenAutoFocus={(e) => e.preventDefault()}
-    className="z-[2000] w-[260px] rounded-xl border border-line bg-panel text-ink shadow-[0_8px_28px_#18100a2e] px-3 py-2.5 pointer-events-none">
+    className="z-popover w-[260px] rounded-xl border border-line bg-panel text-ink shadow-[0_8px_28px_#18100a2e] px-3 py-2.5 pointer-events-none">
     <div className="font-mono text-ui font-bold" style={!c.group ? { color: woltColor(c.wolt, d.ctx.wolts) } : undefined}>{c.group ? c.group.join(", ") : c.wolt}
       {!c.group && creatureOf(c.wolt) && <span className="ml-1.5 font-normal text-meta text-dim">{creatureOf(c.wolt)}</span>}</div>
     {titled(c) && <div className="mt-1 text-ui leading-snug">{titled(c)}</div>}
@@ -279,8 +279,8 @@ function Palette({ open, onOpen, api, to, openChat, toggleList, newChat, push, r
   const group = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:text-dim";
   const terms = d.state.terminals || {};
   return <Command.Dialog open={open} onOpenChange={onOpen} label="Do anything" loop
-    overlayClassName="fixed inset-0 z-[2400] bg-scrim-light"
-    contentClassName="fixed left-1/2 top-[14vh] z-[2500] w-[min(620px,92vw)] -translate-x-1/2 rounded-2xl border border-line bg-panel text-ink shadow-[0_18px_60px_#18100a59] overflow-hidden">
+    overlayClassName="fixed inset-0 z-palette-scrim bg-scrim-light"
+    contentClassName="fixed left-1/2 top-[14vh] z-palette w-[min(620px,92vw)] -translate-x-1/2 rounded-2xl border border-line bg-panel text-ink shadow-[0_18px_60px_#18100a59] overflow-hidden">
     <Command.Input autoFocus placeholder="Open a chat, a site, a board, a terminal… or move this tab" className="w-full border-0 border-b border-line bg-transparent px-4 py-3.5 font-mono text-body text-ink outline-none placeholder:text-dim" />
     <Command.List className="max-h-[52vh] overflow-y-auto p-1.5">
       <Command.Empty className="px-3 py-6 text-center font-mono text-small text-dim">Nothing by that name.</Command.Empty>

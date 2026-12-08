@@ -42,7 +42,7 @@ export function FileView({ f, onClose }: { f: FileInfo; onClose: () => void }) {
   const btn = "flex-none h-10 min-w-10 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full border-0 bg-transparent text-acc cursor-pointer hover:bg-wash text-body font-semibold";
   const sep = e === "tsv" ? "\t" : ",";
   const rows = body?.text !== undefined && (e === "csv" || e === "tsv") ? parseCsv(body.text, sep) : null;
-  return createPortal(<div role="dialog" aria-label={f.name} onTouchStart={(t) => t.stopPropagation()} onTouchMove={(t) => t.stopPropagation()} onTouchEnd={(t) => t.stopPropagation()} className="fixed inset-0 z-[3000] flex flex-col bg-paper animate-[fadein_.15s_ease-out]">
+  return createPortal(<div role="dialog" aria-label={f.name} onTouchStart={(t) => t.stopPropagation()} onTouchMove={(t) => t.stopPropagation()} onTouchEnd={(t) => t.stopPropagation()} className="fixed inset-0 z-viewer flex flex-col bg-paper animate-[fadein_.15s_ease-out]">
     <div className="flex-none flex items-center gap-1 pl-1 pr-2 pt-[env(safe-area-inset-top)] min-h-12 border-b border-line bg-paper">
       <button type="button" aria-label="Close" onClick={close} className={btn}><X size={22} /></button>
       <div className="min-w-0 flex-1 px-1"><div className="font-semibold text-reading truncate">{f.name}</div>
