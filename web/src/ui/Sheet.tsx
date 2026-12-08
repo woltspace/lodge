@@ -2,13 +2,16 @@
 // tall, down from tall brings it back to half, down from half slides it away. What's inside scrolls.
 // On a wide screen it is a centred dialog instead. `head` stays put above the scroller; both get `bye` (close with
 // the slide-out). Moved here from Profile.tsx so every card can share it (ui/README.md).
+// `size`: where it opens on a phone, "half" (the default) or "tall" (for a long list or a form). `width`: the dialog's
+// width on a wide screen. `head` left out: just the grabber.
 import { useRef, useState, type ReactNode } from "react";
 
-export function Sheet({ label, onClose, head, children, z = 1660 }: {
-  label: string; onClose: () => void; head: (bye: () => void) => ReactNode; children: (bye: () => void) => ReactNode; z?: number;
+export function Sheet({ label, onClose, head = () => <div className="pt-2"><Grabber /></div>, children, z = 1660, size = "half", width = 560 }: {
+  label: string; onClose: () => void; head?: (bye: () => void) => ReactNode; children: (bye: () => void) => ReactNode; z?: number;
+  size?: "half" | "tall"; width?: number;
 }) {
   const panel = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
-  const [tall, setTall] = useState(false);
+  const [tall, setTall] = useState(size === "tall");
   const short = () => Math.max(340, window.innerHeight * 0.46), full = () => window.innerHeight * 0.92;
   const drag = useRef<{ y: number; t: number; dy: number; on: boolean; inBody: boolean; base: number; down: boolean; ly: number; lt: number; v: number } | null>(null);
   const bye = () => { const p = panel.current; if (p) { p.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)"; p.style.transform = "translateY(100%)"; } setTimeout(onClose, 180); };
@@ -43,8 +46,8 @@ export function Sheet({ label, onClose, head, children, z = 1660 }: {
   const wide = typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
   return <div className={`absolute inset-0 ${wide ? "grid place-items-center" : ""}`} style={{ zIndex: z }}>
     <div onClick={bye} className={`absolute inset-0 animate-[fadein_.15s_ease-out] ${wide ? "bg-[#18100a59] backdrop-blur-[3px]" : "bg-[#18100a55]"}`} />
-    <div ref={panel} {...(wide ? {} : swipe)} role="dialog" aria-label={label} style={wide ? { maxHeight: "84vh" } : { height: "max(340px, 46dvh)" }}
-      className={wide ? "relative w-[min(560px,92vw)] flex flex-col bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"
+    <div ref={panel} {...(wide ? {} : swipe)} role="dialog" aria-label={label} style={wide ? { maxHeight: "84vh", width: `min(${width}px, 92vw)` } : { height: size === "tall" ? "92dvh" : "max(340px, 46dvh)" }}
+      className={wide ? "relative flex flex-col bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"
         : "absolute inset-x-0 bottom-0 max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-[18px] shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"}>
       {head(bye)}
       <div ref={body} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))]">{children(bye)}</div>
