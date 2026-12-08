@@ -1,4 +1,5 @@
 // shellphone, our own page. Same room, same look as the classic page, but every piece is ours to change.
+import { IconButton } from "./ui/Button";
 import { becomeGuest, needsName, relayKeyMissing, relayRoom, onRelayState, type PipeState } from "./relay";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -484,7 +485,7 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
             <div className="font-mono text-meta text-dim">{chat ? `chat · ${count + 1} ${count ? "messages" : "message"}` : `thread · ${count} ${count === 1 ? "reply" : "replies"}`}</div>
           </div>
           {extra}{who}
-          {!chat && <button type="button" aria-label="Close the thread" onClick={bye} className="flex-none w-10 h-10 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={20} /></button>}
+          {!chat && <IconButton press="none" label="Close the thread" size="lg" onClick={bye} icon={<X size={20} />} />}
         </div>
       </div>
       {children}
