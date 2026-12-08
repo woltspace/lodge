@@ -5,7 +5,7 @@ import { woltFace } from "./Message";
 import { GentleButton } from "./GentleButton";
 import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { File as FileIcon, Mic, Paperclip, Pause, SendHorizontal, X, Zap, Plus, MessagesSquare, LayoutGrid, ListTodo, SquareTerminal, CircleHelp, Square, Globe } from "lucide-react";
+import { File as FileIcon, Mic, Paperclip, Pause, SendHorizontal, X, Zap, Plus, MessagesSquare, LayoutGrid, SquareTerminal, CircleHelp, Square, Globe } from "lucide-react";
 import { relayRoom } from "./relay";
 import type { Person, Wolt } from "./room";
 import { personAvatar, woltAvatar } from "./sprites";
@@ -18,12 +18,12 @@ const drafts = new Map<string, string>();
 const attached = new Map<string, { f: File; url?: string }[]>();  // and the files waiting with it
 const MOST = 10;  // files in one message (the room takes no more)
 
-export function Composer({ draft, wolts, people = [], working = {}, host, me, onText, onFiles, onMic, placeholder, lodgeCommandsAllowed, onLodgeCommand, onTray, boardAvailable, terminalAvailable }: {
+export function Composer({ draft, wolts, people = [], working = {}, host, me, onText, onFiles, onMic, placeholder, lodgeCommandsAllowed, onLodgeCommand, actions, terminalAvailable }: {
   draft: string; wolts: Wolt[]; people?: Person[]; working?: Record<string, unknown>; host?: string; me: string; onText: (t: string) => void; onFiles: (f: File[], text: string) => void; onMic: () => void; placeholder?: string;
   lodgeCommandsAllowed?: boolean;  // slash commands are only dispatched in a one-wolt chat
   onLodgeCommand?: (action: Exclude<LodgeCommandAction, "help">) => void;
-  boardAvailable?: boolean; terminalAvailable?: boolean;
-  onTray?: () => void;  // a lodge phone: the ⚡ tray, everything you can do with this chat's wolt
+  terminalAvailable?: boolean;
+  actions?: boolean;  // a lodge phone: the ⚡ button, everything you can do with this chat's wolt
 }) {
   const [text, setTextNow] = useState(() => drafts.get(draft) || "");
   const [slashDismissed, setSlashDismissed] = useState(false);
@@ -64,7 +64,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
   const showSlashButton = false;
   const typedSlash = matchingLodgeCommands(text);
   const lodgeSlash = canBrowseCommands && (slashOpen || (!slashDismissed && typedSlash !== null))
-    ? (typedSlash ?? matchingLodgeCommands("/"))?.filter((s) => s.tag !== "board" || boardAvailable).filter((s) => s.tag !== "terminal" || terminalAvailable) ?? [] : null;
+    ? (typedSlash ?? matchingLodgeCommands("/"))?.filter((s) => s.tag !== "terminal" || terminalAvailable) ?? [] : null;
 
   // grow only when the words need another line, and shrink back when the box empties: no size change on each key
   const grow = () => {
@@ -123,7 +123,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
           : lodgeSlash.length ? <>
           <div className="grid grid-cols-3 gap-2 px-3.5 pt-3">{lodgeSlash.filter((s) => ["new", "sessions", "site"].includes(s.tag)).map((s) => { const Icon = s.tag === "new" ? Plus : s.tag === "sessions" ? MessagesSquare : Globe; return <GentleButton key={s.tag} type="button" onMouseDown={keep} onClick={() => runCommand(s)} className="flex flex-col items-center justify-center gap-1 h-[72px] rounded-xl border border-line bg-paper text-ink cursor-pointer"><Icon size={21} className="text-acc" /><span className="text-xs font-semibold">{s.label}</span></GentleButton>; })}</div>
           <div className="px-3.5 pt-2 font-mono text-tag text-dim uppercase">More</div>
-          {lodgeSlash.filter((s) => !["new", "sessions", "site"].includes(s.tag)).map((s) => { const Icon = s.tag === "board" ? ListTodo : s.tag === "terminal" ? SquareTerminal : s.tag === "apps" ? LayoutGrid : s.tag === "kill" ? Square : CircleHelp; const i = lodgeSlash.indexOf(s); return <GentleButton key={s.tag} type="button" onMouseDown={keep} onClick={() => runCommand(s)} className={`flex w-full items-center gap-3 px-3.5 py-2 min-h-12 border-0 border-b border-line text-left cursor-pointer hover:bg-paper ${slashCursor === i ? "bg-paper" : "bg-transparent"}`}><Icon size={20} className="text-acc flex-none" /><span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-ink">{s.label}</span><span className="block text-xs text-dim">{s.description}</span></span></GentleButton>; })}</> : <p className="m-0 px-3.5 py-3 text-xs text-dim">No matching suggestions. You can still type any command.</p>}
+          {lodgeSlash.filter((s) => !["new", "sessions", "site"].includes(s.tag)).map((s) => { const Icon = s.tag === "terminal" ? SquareTerminal : s.tag === "apps" ? LayoutGrid : s.tag === "kill" ? Square : CircleHelp; const i = lodgeSlash.indexOf(s); return <GentleButton key={s.tag} type="button" onMouseDown={keep} onClick={() => runCommand(s)} className={`flex w-full items-center gap-3 px-3.5 py-2 min-h-12 border-0 border-b border-line text-left cursor-pointer hover:bg-paper ${slashCursor === i ? "bg-paper" : "bg-transparent"}`}><Icon size={20} className="text-acc flex-none" /><span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-ink">{s.label}</span><span className="block text-xs text-dim">{s.description}</span></span></GentleButton>; })}</> : <p className="m-0 px-3.5 py-3 text-xs text-dim">No matching suggestions. You can still type any command.</p>}
       </motion.div>}</AnimatePresence>
       {deaf.length > 0 && <div className="flex items-center gap-2 mx-1 mb-2 px-3 py-2 rounded-field border border-acc bg-acc-soft text-sm"><Pause size={15} className="flex-none text-acc" />
         <span><b className="font-mono">{deaf.join(", ")}</b> {deaf.length > 1 ? "are" : "is"} paused and won't get this.</span></div>}
@@ -145,12 +145,12 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
       {/* the buttons stay at the bottom of the box as it grows, where the thumb is */}
       <div className="flex items-end gap-2">
         {/* a lodge phone: the tray is the button that asks to be tapped (a filled one, like Telegram's Menu); the paperclip sits beside it as a round chip */}
-        {onTray && <GentleButton type="button" aria-label={lodgeSlash !== null ? "Close actions" : "Open actions"} aria-expanded={lodgeSlash !== null} aria-controls={slashId} onClick={() => { commandTaken.current = false; setCommandHelp(false); setSlashCursor(-1); const open = lodgeSlash !== null; setSlashOpen(!open); setSlashDismissed(open); box.current?.blur(); }}
+        {actions && <GentleButton type="button" aria-label={lodgeSlash !== null ? "Close actions" : "Open actions"} aria-expanded={lodgeSlash !== null} aria-controls={slashId} onClick={() => { commandTaken.current = false; setCommandHelp(false); setSlashCursor(-1); const open = lodgeSlash !== null; setSlashOpen(!open); setSlashDismissed(open); box.current?.blur(); }}
           className="flex-none w-[42px] h-[42px] mb-0.5 rounded-full bg-acc grid place-items-center border-0 cursor-pointer shadow-[0_2px_6px_#c4531e55,inset_0_1px_0_#ffffff40]">
           <Zap size={21} className="text-white" fill="currentColor" /></GentleButton>}
         <button type="button" aria-label={soon ? "Close" : "Attach"} onClick={() => relayRoom ? comingSoon() : pick.current?.click()}
-          className={onTray ? "flex-none w-[42px] h-[42px] mb-0.5 rounded-full bg-paper border border-line grid place-items-center cursor-pointer active:scale-90 transition-transform" : "flex-none w-9 h-[46px] grid place-items-center border-0 bg-transparent cursor-pointer"}>
-          {soon ? <X size={onTray ? 20 : 23} className="text-acc" /> : <Paperclip size={onTray ? 20 : 23} className={onTray ? "text-ink" : "text-acc"} />}
+          className={actions ? "flex-none w-[42px] h-[42px] mb-0.5 rounded-full bg-paper border border-line grid place-items-center cursor-pointer active:scale-90 transition-transform" : "flex-none w-9 h-[46px] grid place-items-center border-0 bg-transparent cursor-pointer"}>
+          {soon ? <X size={actions ? 20 : 23} className="text-acc" /> : <Paperclip size={actions ? 20 : 23} className={actions ? "text-ink" : "text-acc"} />}
         </button>
         <input ref={pick} type="file" multiple hidden onChange={(e) => { const f = [...(e.target.files || [])]; e.target.value = ""; if (f.length) attach(f); }} />
         {/* the words are drawn by the layer underneath, so an @name shows in the room's colour as you type, like in a sent message;
