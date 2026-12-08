@@ -15,7 +15,10 @@ Start here before writing a new card, sheet or list. One look, used everywhere.
   reduced motion). A `motion.button` that passes everything through (props, ref, disabled, accessible name);
   `press="none"` for a button that must not move (a drag handle, a list row). `GentleButton` is now a thin wrapper over it, kept for its callers.
 - **Buttons** (`Button.tsx`): `IconButton` (an icon alone; `label` is required and becomes its aria-label and
-  tooltip; `size` sm/md, `tone` plain/accent, `round`) and `Button` (words; `main` is filled). Both press with `Press`.
+  tooltip; `size` sm 32 / md 36 / lg 40, `tone` plain / outline / accent, `round`) and `Button` (words; `tone` main
+  (filled) / plain / quiet / warm / on; `size` sm / md: the mono pill of a card's actions, lg: the big plain-type
+  button of a decision, as in "Send this?"). Both press with `Press`; a button moved from hand-written code that did
+  not press before gets `press="none"` until the press is approved for it.
 - **Pill** (`Pill.tsx`): a pill you press (a filter, a hat, a choice), lit when `on`; presses with `Press`. `Chip` is the one that does nothing.
 - **Switch** (`Switch.tsx`): two to four ways of seeing one thing (chat · terminal). One is always on; arrow keys move it.
 - **What presses and what stays still**: buttons that do something (IconButton, Button, Pill, Action) press with `Press`. Switch segments and Tabs stay still on purpose: they choose a view, and the change of view is the feedback.
@@ -25,3 +28,14 @@ Start here before writing a new card, sheet or list. One look, used everywhere.
   `ring` colour and state dot. Pass the picture in (`woltFace` / `personAvatar`).
 - **The wolt card** (`Profile.tsx`) is built from these. Tap a wolt anywhere (map, strip, Home, Wolts, a face in a
   chat) and this one card opens.
+
+## Not on the kit, on purpose
+
+These look hand-written and are meant to stay so; moving them would change how they look:
+
+- **The everyone strip's tiles** (`WoltStrip.tsx`): map art, not faces: 84px sprites standing on the ground line, a
+  72px person, a status dot ringed in grass green. `Face` is for faces in lists and cards.
+- **The voice recorder's buttons** (`Listening.tsx`): two 72px round buttons with drawn icons, part of the mic flow.
+  No kit size is that big, and the recorder is not the place to restyle.
+- **The chat list's tiny faces** (`Threads.tsx`): 20px faces overlapping in a row, framed in the panel colour, and
+  inline busy faces; wrapping them in `Face` shifts the row's baseline.

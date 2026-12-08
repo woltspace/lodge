@@ -1,5 +1,6 @@
 // A lodge phone on a wide screen: the lodge's dark rail down the left, and a home to land on when no chat is open.
 // The same panes as on a phone (chats, a chat, a page), only more of them side by side.
+import { Button } from "./ui/Button";
 import { ChevronLeft, ExternalLink, RotateCw, Home as HomeIcon, Hammer, Menu as MenuIcon, List, MessageCircle, PanelLeftClose, PanelRightClose, PanelRightOpen, PawPrint, Search, SquarePen, X , Map as MapIcon } from "lucide-react";
 import { woltColor, woltFace, type Ctx } from "./Message";
 import { GentleButton } from "./GentleButton";
@@ -187,8 +188,8 @@ export function SayAsk({ wolt, words, send, close }: { wolt: string; words: stri
       <div className="text-ui text-dim">Send to {wolt}, as your message</div>
       <div className="mt-1 text-lead font-semibold whitespace-pre-wrap break-words max-h-[40vh] overflow-auto">{words}</div>
       <div className="flex gap-2 mt-3.5">
-        <button type="button" onClick={close} className="flex-1 h-11 rounded-xl border border-line bg-white text-reading font-semibold cursor-pointer">Cancel</button>
-        <button type="button" onClick={() => { close(); send(words); }} className="flex-1 h-11 rounded-xl border-0 bg-acc text-white text-reading font-semibold cursor-pointer">Send</button>
+        <Button press="none" size="lg" onClick={close} className="flex-1">Cancel</Button>
+        <Button press="none" size="lg" tone="main" onClick={() => { close(); send(words); }} className="flex-1">Send</Button>
       </div>
     </div>
   </div>;
