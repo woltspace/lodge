@@ -21,7 +21,31 @@ export function Sheet({ label, onClose, head, children, z, size = "half", width 
   const bye = () => { if (still) { onClose(); return; } const p = panel.current; if (p) { p.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)"; p.style.transform = "translateY(100%)"; } setTimeout(onClose, 180); };
   const settle = (toTall: boolean) => { const p = panel.current; if (!p) return;
     p.style.transition = "transform .3s cubic-bezier(.25,1.3,.45,1), height .35s cubic-bezier(.25,1.2,.45,1)"; p.style.transform = ""; p.style.height = `${toTall ? full() : short()}px`; setTall(toTall); };
-  const swipe = {
+  // what scrolls under the finger (the sheet's own scroller, or a list inside a bare sheet): it keeps its scroll
+  const scroller = (t: EventTarget | null) => { for (let el = t as HTMLElement | null; el && el !== panel.current; el = el.parentElement) {
+    const o = getComputedStyle(el).overflowY; if ((o === "auto" || o === "scroll") && el.scrollHeight > el.clientHeight + 1) return el; } return null; };
+  // a tall or fitted sheet doesn't change height under the finger: pulled down it follows and, far or fast enough, goes
+  const pullOnly = size !== "half";
+  const pull = {
+    onTouchStart: (e: React.TouchEvent) => { drag.current = { y: e.touches[0].clientY, t: performance.now(), dy: 0, on: false, base: 0, down: true, ly: e.touches[0].clientY, lt: performance.now(), v: 0, inBody: !!scroller(e.target) }; },
+    onTouchMove: (e: React.TouchEvent) => {
+      const d = drag.current, p = panel.current; if (!d || !p) return;
+      d.dy = e.touches[0].clientY - d.y;
+      if (!d.on) {
+        if (Math.abs(d.dy) < 6) return;
+        if (d.dy < 0 || (d.inBody && (scroller(e.target)?.scrollTop || 0) > 0)) { drag.current = null; return; }  // up, or a list not at its top: it scrolls
+        d.on = true; d.y = e.touches[0].clientY; d.dy = 0;
+      }
+      const now = performance.now(), y = e.touches[0].clientY; d.v = (y - d.ly) / Math.max(1, now - d.lt); d.ly = y; d.lt = now;
+      p.style.transition = "none"; p.style.transform = `translateY(${Math.max(0, d.dy)}px)`;
+    },
+    onTouchEnd: () => {
+      const d = drag.current, p = panel.current; drag.current = null; if (!d?.on || !p) return;
+      if (d.dy > 90 || (d.v > 0.5 && d.dy > 20)) bye();
+      else { p.style.transition = "transform .3s cubic-bezier(.25,1.3,.45,1)"; p.style.transform = ""; }
+    },
+  };
+  const swipe = pullOnly ? pull : {
     onTouchStart: (e: React.TouchEvent) => { drag.current = { y: e.touches[0].clientY, t: performance.now(), dy: 0, on: false, base: tall ? full() : short(), down: false, ly: e.touches[0].clientY, lt: performance.now(), v: 0, inBody: !!body.current?.contains(e.target as Node) }; },
     onTouchMove: (e: React.TouchEvent) => {
       const d = drag.current, p = panel.current; if (!d || !p) return;
