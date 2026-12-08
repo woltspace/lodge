@@ -2,6 +2,7 @@
 // The same panes as on a phone (chats, a chat, a page), only more of them side by side.
 import { Face } from "./ui/Face";
 import { Button } from "./ui/Button";
+import { Tabs, type TabItem } from "./ui/Tabs";
 import { ChevronLeft, ExternalLink, RotateCw, Home as HomeIcon, Hammer, Menu as MenuIcon, List, MessageCircle, PanelLeftClose, PanelRightClose, PanelRightOpen, PawPrint, Search, SquarePen, X , Map as MapIcon } from "lucide-react";
 import { woltColor, woltFace, type Ctx } from "./Message";
 import { GentleButton } from "./GentleButton";
@@ -143,8 +144,14 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
     return () => { removeEventListener("mousedown", out); removeEventListener("keydown", key); };
   }, [menu]);
   const ctl = "flex-none w-7 h-7 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-wash-strong hover:text-ink";
-  return <div role="tablist" aria-label={wolt ? `What ${wolt} shows you` : "Beside the chat"} className={`relative flex-none flex items-center gap-1 ${sheet ? "h-11 pl-0.5" : "h-9 pl-2"} pr-1 bg-chrome border-b border-line-strong`}>
+  const what = wolt ? `What ${wolt} shows you` : "Beside the chat";
+  // the desk's side (wide): the kit's tabs. The phone's tray sheet keeps its own row for now.
+  const kit = !sheet, tabs: TabItem[] = [...(wolt && site ? [{ key: "site", label: "Site", title: `${wolt}'s site`, icon: <Face src={woltFace(wolt)} size="xs" /> }] : []),
+    ...items.filter((t) => t.key !== "site").map((t) => ({ key: t.key, label: t.label, title: t.label, closable: t.key.startsWith("p:") }))];
+  return <div role={kit ? undefined : "tablist"} aria-label={kit ? undefined : what} className={`tray-row relative flex-none flex items-center gap-1 ${sheet ? "h-11 pl-0.5" : "h-9 pl-2"} pr-1 bg-chrome border-b border-line-strong`}>
     {sheet && <button type="button" aria-label="Back to the chat" onClick={onMin} className="flex-none w-9 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>}
+    {kit ? <>{wolt && !site && <Face src={woltFace(wolt)} size="xs" className="mx-1" />}
+      <Tabs items={tabs} at={at} onPick={onPick} onClose={onDrop} label={what} className="min-w-0 flex-1" /></> : <>
     {wolt && (site
       ? <button type="button" role="tab" aria-selected={at === "site"} title={`${wolt}'s site`} onClick={() => onPick("site")}
           className={`flex-none inline-flex items-center gap-1.5 h-7 pl-1 pr-2 mr-0.5 rounded-md border-0 font-mono text-small cursor-pointer transition-colors ${at === "site" ? "bg-paper text-ink font-semibold shadow-hairline" : "bg-transparent text-ink-soft font-semibold hover:bg-paper-hover"}`}>
@@ -158,7 +165,7 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
         {t.key.startsWith("p:") && <button type="button" aria-label={`Close ${t.label}`} title="Close" onClick={() => onDrop(t.key)}
           className={`flex-none w-5 h-5 mr-1 grid place-items-center rounded border-0 bg-transparent text-dim cursor-pointer hover:bg-wash-strong hover:text-ink ${t.key === at ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={12} /></button>}
       </span>)}
-    </div>
+    </div></>}
     {items.length > 1 && <button type="button" aria-label="All the tray's tabs" aria-expanded={menu} title="All tabs" onClick={() => setMenu(!menu)} className={`${ctl} ${menu ? "bg-wash-strong text-ink" : ""}`}><List size={15} /></button>}
     {!sheet && <button type="button" aria-label="Tuck the tray away" title="Tuck away (Alt+\\)" onClick={onMin} className={ctl}><PanelRightClose size={16} /></button>}
     {menu && <><div ref={box} role="menu" className="absolute right-1.5 top-[38px] z-[41] w-[280px] max-h-[60vh] overflow-y-auto py-1 rounded-field border border-line bg-panel shadow-menu">
