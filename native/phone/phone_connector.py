@@ -187,6 +187,17 @@ def keep(thread: str, wolt: str, **changes) -> dict:
     return {"thread": thread, "wolt": wolt, **data}
 
 
+def member_now(c: dict | None) -> bool:
+    """A group member's slot speaks for its wolt only while that wolt is in the group now and the group is open: its
+    route, or the uuid behind it, is not a pass that outlives a removal. Read under the lock that changes members, on
+    every way in and again just before every way out. Anything that isn't a member's slot passes."""
+    if not c or not c.get("parent"):
+        return True
+    with LOCK:
+        group = chat(c["parent"])
+        return bool(group) and not group.get("closed") and c["wolt"] in (group.get("members") or [])
+
+
 def route_of(c: dict) -> str:
     return f"c_{c['thread']}_{c['wolt']}"
 
@@ -758,7 +769,7 @@ def react(mid, emoji, member=None):
         msg = json.loads(row[0])
         thread = msg.get("thread", mid)
         root = chat(thread)
-        if not root or root.get("closed") or (member and member.get("parent", member["thread"]) != thread):
+        if not root or root.get("closed") or (member and (member.get("parent", member["thread"]) != thread or not member_now(member))):
             return 403, {"error": "message outside this chat"}
         who = "w:" + member["wolt"] if member else "p:" + owners()[0]
         old = conn.execute("select emoji from reactions where msg=? and who=?", (mid,who)).fetchone()
@@ -784,7 +795,7 @@ async def deliver_reaction():
         return False
     seq, route, writer, emoji, mid = row
     slot = chat_of_route(route)
-    if slot and not (slot.get("parent") and chat(slot["parent"]).get("closed")):
+    if slot and member_now(slot):
         body = {"text": f"Your owner reacted {emoji} to your message {mid}.",
                 "reply_to": {"from_bot": True, "text": FOOTER + "\nsession=" + writer}}
         result = await CLIENT.event("message", {"chat_id": route}, owners()[0], body, f"{NAME}:reaction:{seq}")
@@ -1188,6 +1199,8 @@ async def hand_in(c: dict, m: dict) -> None:
     if c.get("members"):
         await group_delivery(c, m, m.get("wolt", "") if m.get("kind") == "wolt" else "")
         return
+    if not member_now(c):  # left or removed since this was queued: dropped, not sent
+        return
     lock = CHAT_LOCKS.setdefault(c["thread"], asyncio.Lock())
     async with lock:
         keep(c["thread"], c["wolt"], working_until=time.time() + 300)
@@ -1202,7 +1215,7 @@ async def _hand_in(c: dict, m: dict) -> None:
     """Your message in one chat, to the lodge, on that chat's own route."""
     route, sender, text = {"chat_id": route_of(c)}, m["email"], str(m.get("text") or "").strip()
     eid = f"{NAME}:{c['thread']}:{m['id']}"
-    if c.get("parent") and chat(c["parent"]).get("closed"):
+    if not member_now(c):
         return
     fresh_opener = (not c.get("parent") and text and not text.startswith("/") and not m.get("audio") and not m.get("files")
                     and ((not c.get("chosen") and not c.get("next") and not c.get("session")) or c.get("opener_event") == eid))
@@ -1320,7 +1333,7 @@ async def _hand_in(c: dict, m: dict) -> None:
             await send_event("attachment", route, sender, body, f"{eid}:file:{index}")
     elif c.get("parent"):
         group = chat(c["parent"])
-        if group["closed"]:
+        if not member_now(c):  # checked again here, the last step before it goes to the lodge
             return
         prefix, hint = group_context(group, c, m["n"]) + "\n---\n", guide_hint(to)
         body = {"text": prefix + text[:max(0, 8000 - len(prefix) - len(hint))] + hint}
@@ -1502,6 +1515,9 @@ async def on_say(frame: dict) -> None:
     if not c:
         log.warning("say for a chat this phone doesn't have: dropped")
         return
+    if not member_now(c):
+        log.warning("say for a group member who is no longer in it: dropped")
+        return
     text, actions = render(wire.reply_from_wire(frame["reply"]))
     # This response is tied to the opener's event, not to whatever session a later action selected.
     queued = re.fullmatch(r"🪵 opener queued for ([A-Za-z0-9_.-]{1,128})", text.strip())
@@ -1542,7 +1558,7 @@ async def on_ack(frame: dict) -> None:
     parts = str(frame.get("event") or "").split(":")
     c = chat(parts[1]) if len(parts) >= 3 and parts[0] == NAME else None
     text = (wire.ack_from_wire(frame["ack"]).text or "").strip()
-    if c and text:
+    if c and text and member_now(c):
         event = str(frame.get("event") or "")
         if (c.get("switch_event") or c.get("switch_uncertain")) and event != c.get("switch_event"):
             if NEW_SESSION.fullmatch(text) or SWITCHED.fullmatch(text) or TALKING.fullmatch(text):
@@ -1588,8 +1604,8 @@ async def on_send(frame: dict) -> dict:
     wolt = TAIL.sub("", session) if session else ""
     named = str((frame.get("route") or {}).get("chat_id") or "")
     c = chat_of_route(named)
-    if c and c.get("parent") and chat(c["parent"]).get("closed"):
-        return {"status": "refused", "error": "group closed"}
+    if c and c.get("parent") and not member_now(c):
+        return {"status": "refused", "error": "group closed" if (chat(c["parent"]) or {}).get("closed") else "not in this group"}
     if c and c.get("members"):
         return {"status": "refused", "error": "use the member route for this group"}
     if c and c.get("parent") and session and wolt != c["wolt"]:

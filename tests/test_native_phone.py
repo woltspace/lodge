@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -610,6 +611,72 @@ def test_closed_group_and_context_watermark(phone):
         await phone.group_delivery(g, dict(opening, text="hello"))
         assert "no available lead" in phone.after(0)[-1]["text"]
     asyncio.run(run())
+
+
+def removed_member(phone):
+    """A group of softie and commie, commie's member slot, then commie taken out of the group."""
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    root, opening = new_chat(phone)
+    group = phone.keep(root["thread"], "softie", gid=root["thread"], lead="softie", members=["softie", "commie"], closed=False)
+    slot = uuid.uuid5(uuid.NAMESPACE_URL, group["thread"] + "/commie").hex
+    member = phone.keep(slot, "commie", parent=group["thread"])
+    return group, member, opening
+
+
+def test_a_removed_member_route_is_refused_on_every_way_in(phone, tmp_path):
+    group, member, _ = removed_member(phone)
+    route, session = phone.route_of(member), "commie-test-chat-123456"
+    assert asyncio.run(phone.on_send(notification(route, "@softie still here", session)))["status"] == "delivered"
+    phone.keep(group["thread"], "softie", members=["softie"])
+    before, events = len(phone.after(0)), len(phone.CLIENT.events)
+    source = tmp_path / "x"
+    source.write_bytes(b"<html><title>p</title></html>")
+    frames = [notification(route, "@softie injected after removal", session),
+              notification(route, "/react last 👍", session),
+              notification(route, '/page-change p1 {"op":"x"}', session),
+              *(dict(notification(route, "", session), method=method, path=str(source), filename=name)
+                for method, name in (("document", "a.txt"), ("document", "page.html"), ("voice", "voice.ogg")))]
+    for frame in frames:
+        result = asyncio.run(phone.on_send(frame))
+        assert result == {"status": "refused", "error": "not in this group"}, frame["text"]
+    asyncio.run(asyncio.sleep(0.15))
+    assert len(phone.after(0)) == before and len(phone.CLIENT.events) == events
+    assert not any(phone.state(0)["reactions"].values())
+
+
+def test_a_delivery_in_flight_to_a_member_who_leaves_is_dropped(phone):
+    async def run():
+        group, member, opening = removed_member(phone)
+        lock = phone.CHAT_LOCKS.setdefault(member["thread"], asyncio.Lock())
+        await lock.acquire()  # the member's hand-in is waiting its turn when the member is removed
+        m = phone.append("human", email=ME, text="@commie only for you", thread=group["thread"])
+        delivery = asyncio.create_task(phone.group_delivery(group, m))
+        await asyncio.sleep(0.05)
+        phone.keep(group["thread"], "softie", members=["softie"])
+        lock.release()
+        await delivery
+        assert not phone.CLIENT.events
+        await phone.hand_in(phone.chat(member["thread"]), {**m, "email": ME, "group_author": ""})  # a retry
+        assert not phone.CLIENT.events
+    asyncio.run(run())
+
+
+def test_nothing_reaches_or_comes_from_a_removed_member_slot(phone):
+    group, member, _ = removed_member(phone)
+    route, writer = phone.route_of(member), "commie-test-chat-123456"
+    mid = asyncio.run(phone.on_send(notification(route, "@softie an answer", writer)))["message_id"]
+    asyncio.run(asyncio.sleep(0.1))
+    phone.CLIENT.events.clear()
+    assert phone.react(mid, "👍")[0] == 200  # the owner reacts, then commie leaves before the mail goes out
+    phone.keep(group["thread"], "softie", members=["softie"])
+    assert asyncio.run(phone.deliver_reaction())  # dropped, not retried for ever
+    assert not phone.CLIENT.events and not asyncio.run(phone.deliver_reaction())
+    before = len(phone.after(0))
+    import connector_protocol
+    reply = connector_protocol.reply_to_wire(connector_protocol.Reply(text="a lodge line for commie"))
+    asyncio.run(phone.on_say({"event": "e", "route": {"chat_id": route}, "reply": reply}))
+    assert len(phone.after(0)) == before
+    assert phone.react(mid, "🎉", phone.chat(member["thread"]))[0] == 403
 
 
 def test_voice_upload_and_playback(door):
