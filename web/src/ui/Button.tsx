@@ -12,7 +12,7 @@ export function IconButton({ label, icon, size = "sm", tone = "plain", round, cl
 }) {
   const look = tone === "accent" ? "bg-acc text-white border-acc" : "bg-transparent text-dim border-transparent hover:text-ink";
   return <Press aria-label={label} title={rest.title ?? label} {...rest}
-    className={`${ICON[size]} grid place-items-center flex-none border ${round ? "rounded-full" : "rounded-lg"} cursor-pointer disabled:opacity-40 disabled:cursor-default ${look} ${className}`}>{icon}</Press>;
+    className={`${ICON[size]} grid place-items-center flex-none border ${round ? "rounded-full" : "rounded-control"} cursor-pointer disabled:opacity-40 disabled:cursor-default ${look} ${className}`}>{icon}</Press>;
 }
 
 export function Button({ main, icon, children, className = "", ...rest }: Omit<PressProps, "children"> & { main?: boolean; icon?: ReactNode; children: ReactNode }) {
