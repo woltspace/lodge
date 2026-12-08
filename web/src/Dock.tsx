@@ -2,6 +2,8 @@
 // "site"), so anything can become a tab later (a terminal, an app, a page a wolt made).
 // Dockview does the tabs, the drag to reorder, the drop beside another tab, the resizing and the saved layout:
 // none of that is written here. A lodge on a screen 1100px or wider opens with it.
+import { Switch } from "./ui/Switch";
+import { IconButton } from "./ui/Button";
 import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Map as MapIcon, Bell, BellOff, BellRing, Columns2, FileText, Home as HomeIcon, PawPrint, Globe, MessageSquare, PanelLeft, PanelRight, RotateCcw, Rows2, SquareTerminal, X, XCircle } from "lucide-react";
 import { Command } from "cmdk";
@@ -197,9 +199,11 @@ function MapTab() {
         <button type="button" title={`${pop}'s card`} onClick={() => d.card(pop)} className="min-w-0 flex items-center gap-2 -ml-1 pl-1 pr-2 py-0.5 rounded-lg border-0 bg-transparent text-ink cursor-pointer hover:bg-wash">
           <img src={woltFace(pop, d.state.members.wolts.find((x) => x.wolt === pop)?.creature)} alt="" className="pixel w-7 h-7" />
           <b className="text-body truncate">{pop}</b></button>
-        {chat && term.link ? <span className="ml-auto"><FaceSwitch view={view} set={setView} term={term} tall /></span> : <span className="ml-auto" />}
-        {chat && <button type="button" aria-label="Open as a tab" title="Open as a tab" onClick={() => { setPop(""); to.chat(chat.id); }} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer hover:text-ink"><PanelRight size={16} /></button>}
-        <button type="button" aria-label="Close" title="Close (Esc)" onClick={() => setPop("")} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer hover:text-ink"><X size={18} /></button>
+        {chat && term.link ? <span className="ml-auto">{term.frame
+          ? <Switch label="View" value={view} onChange={setView} options={[{ value: "chat", label: "chat" }, { value: "term", label: "terminal" }]} />
+          : <FaceSwitch view={view} set={setView} term={term} tall />}</span> : <span className="ml-auto" />}
+        {chat && <IconButton press="none" label="Open as a tab" onClick={() => { setPop(""); to.chat(chat.id); }} icon={<PanelRight size={16} />} />}
+        <IconButton press="none" label="Close" title="Close (Esc)" onClick={() => setPop("")} icon={<X size={18} />} />
       </div>
       {!chat ? <div className="flex-1 min-h-0 grid place-items-center p-6 text-center">
           <div><p className="m-0 mb-3 text-body text-ink-soft">No chat with <b className="text-ink">{pop}</b> yet.</p>

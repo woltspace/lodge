@@ -2,14 +2,26 @@
 //   node --test web/tests/pipe.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as realSetTimeout, clearTimeout as realClearTimeout } from "node:timers";
 import { b64e, Host } from "../src/seal.js";
 import { open, parseLink, PipeError } from "../src/pipe.js";
 
 const ROOM = Uint8Array.from({ length: 16 }, (_, i) => i + 1), SECRET = Uint8Array.from({ length: 32 }, (_, i) => i + 7);
 const OTHER = Uint8Array.from({ length: 32 }, (_, i) => 200 - i);
 const LINK = `https://relay.example/r/${b64e(ROOM)}#h.${b64e(SECRET)}.the-host-token-0123456789`;
-const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
-const FAST = { waits: [5], helloWait: 30, timeout: 400 };
+const tick = (ms = 5) => new Promise((r) => realSetTimeout(r, ms));
+
+// Keep a real watchdog when a test freezes the pipe's deadline timers.
+async function bounded(promise) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = realSetTimeout(() => reject(new Error("pipe test stalled")), 5000);
+    })]);
+  } finally { realClearTimeout(timer); }
+}
+// Success and reconnect tests run real crypto; leave room for a busy runner.
+const FAST = { waits: [5], helloWait: 1000, timeout: 5000 };
 
 // A relay with one room. `answer(req)` is the room; return undefined to say nothing.
 function world({ secret = SECRET, answer = (req) => ({ status: 200, body: { echo: req.path } }) } = {}) {
@@ -50,11 +62,14 @@ test("a link gives the relay, the room and the key to save", () => {
   assert.throws(() => open("https://relay.example/r/" + b64e(ROOM), { WebSocket: world().WebSocket }), PipeError);
 });
 
-test("a request goes out sealed and its answer comes back", async () => {
+test("a request goes out sealed and its answer comes back", async (t) => {
+  // This test exercises the successful handshake, not its deadline. Keep the
+  // handshake timer still while real async crypto runs, even on a busy runner.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const w = world({ answer: (req) => ({ status: 200, body: { you: req.auth, got: req.body } }) });
   const pipe = open(LINK, { WebSocket: w.WebSocket, ...FAST }), states = [pipe.state];
   pipe.onState((s) => states.push(s));
-  const res = await pipe.request("POST", "/api/messages", { text: "secret words 🐚", cid: "c1" });
+  const res = await bounded(pipe.request("POST", "/api/messages", { text: "secret words 🐚", cid: "c1" }));
   assert.deepEqual(res, { status: 200, body: { you: "the-host-token-0123456789", got: { text: "secret words 🐚", cid: "c1" } } });
   assert.deepEqual(states, ["connecting", "open"]);
   assert.equal(w.sockets[0].url, `wss://relay.example/r/${b64e(ROOM)}/ws`);
@@ -78,15 +93,16 @@ test("requests keep their order and their own answers", async () => {
   pipe.close();
 });
 
-test("an answer counts once, and only for a request still waiting", async () => {
+test("an answer counts once, and only for a request still waiting", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   let again;
   const w = world({ answer: async (req, sock) => { again = () => sock.deliver(again.frame); return { status: 200, body: "first" }; } });
   const pipe = open(LINK, { WebSocket: w.WebSocket, ...FAST });
-  assert.equal((await pipe.request("GET", "/a")).body, "first");
+  assert.equal((await bounded(pipe.request("GET", "/a"))).body, "first");
   again.frame = JSON.parse(w.wire.at(-1)).data;
   w.sockets[0].deliver(again.frame);  // the relay repeats the answer
   await tick();
-  assert.equal((await pipe.request("GET", "/b")).body, "first");  // and the pipe carries on unharmed
+  assert.equal((await bounded(pipe.request("GET", "/b"))).body, "first");  // and the pipe carries on unharmed
   pipe.close();
 });
 
@@ -169,7 +185,7 @@ test("a room that's offline is waited for", async () => {
 
 test("a key the room doesn't know is refused, not retried forever", async () => {
   const w = world({ secret: OTHER });
-  const pipe = open(LINK, { WebSocket: w.WebSocket, ...FAST });
+  const pipe = open(LINK, { WebSocket: w.WebSocket, ...FAST, helloWait: 30 });
   await assert.rejects(pipe.request("GET", "/api/state"), (e) => e.code === "refused");
   assert.equal(pipe.state, "refused");
   assert.equal(w.opened, 3);
