@@ -17,6 +17,6 @@ export function ShareButton({ url, name, className = "" }: { url: string; name?:
   };
   return <button type="button" data-tap aria-label={files ? "Share" : "Download"} title={files ? "Share" : "Download"} onClick={go}
     className={`inline-flex items-center gap-1.5 h-9 min-w-9 px-2 justify-center rounded-full cursor-pointer ${className}`}>
-    <Icon size={18} className={state === "busy" ? "animate-spin" : ""} />{label && <span className="text-[13px] font-semibold pr-1">{label}</span>}
+    <Icon size={18} className={state === "busy" ? "animate-spin" : ""} />{label && <span className="text-ui font-semibold pr-1">{label}</span>}
   </button>;
 }

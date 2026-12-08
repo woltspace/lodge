@@ -17,5 +17,5 @@ export function IconButton({ label, icon, size = "sm", tone = "plain", round, cl
 
 export function Button({ main, icon, children, className = "", ...rest }: Omit<PressProps, "children"> & { main?: boolean; icon?: ReactNode; children: ReactNode }) {
   return <Press {...rest}
-    className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full border font-mono text-[13px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-default ${main ? "bg-acc border-acc text-white" : "bg-white border-line text-ink hover:border-acc"} ${className}`}>{icon}{children}</Press>;
+    className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full border font-mono text-ui font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-default ${main ? "bg-acc border-acc text-white" : "bg-white border-line text-ink hover:border-acc"} ${className}`}>{icon}{children}</Press>;
 }
