@@ -1,5 +1,4 @@
 // shellphone, our own page. Same room, same look as the classic page, but every piece is ours to change.
-import { IconButton } from "./ui/Button";
 import { becomeGuest, needsName, relayKeyMissing, relayRoom, onRelayState, type PipeState } from "./relay";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -28,13 +27,13 @@ import { ToSheet } from "./NewChat";
 import { Home, chatsByWolt, type Chat } from "./Home";
 import { closeLodgeMap, LodgeMap, openLodgeMap } from "./LodgeMap";
 import { ChatTabs, DeskList, LodgeHome, Rail, SiteView, TrayTabs, TrustedSite, WoltsPage, deskOrder, type Spot } from "./Lodge";
-import { ThreadFooter, threadColor, threadTitle, threadWallpaper, ThreadHat, nameChats, named, unread, rootFresh, useSeen } from "./Threads";
+import { ThreadFooter, threadColor, threadTitle, threadWallpaper, nameChats, named, unread, rootFresh, useSeen } from "./Threads";
 import { Menu } from "./Menu";
 import { elsewhere, wrapper } from "./Sealed";
 import { PageViewer } from "./Page";
 import { roomPages } from "./roomPages";
 import { ShareButton } from "./Share";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, PanelRight, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, PanelRight } from "lucide-react";
 const Dock = lazy(() => import("./Dock"));  // the dock (dockview): its library loads only on a wide screen
 import { usePush } from "./push";
 
@@ -426,88 +425,28 @@ const glide = (el: HTMLElement | null, transform: string, shadow = "") => {
 };
 
 // Leave a screen like going back on iPhone: drag from the left edge to the right. back() does the same slide for the ‹ button.
-// A thread pops up over the main chat, like the voice-note sheet: you're still in the room, just looking closer.
-// Drag the handle down, tap above it, or tap ✕ to drop back.
-function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, color, wallpaper, title, count, close, who, extra, sub, children }: { docked?: boolean; sub?: React.ReactNode; back?: boolean; side?: { on: boolean; flip: () => void; label?: string }; startFull?: boolean; chat?: boolean; name?: string; onRename?: (name: string) => void; color: string; wallpaper?: React.CSSProperties; title: React.ReactNode; count: number; close: () => void; who?: React.ReactNode; extra?: React.ReactNode; children: React.ReactNode }) {
-  const [drag, setDrag] = useState<{ y: number; dy: number; t: number } | null>(null), [full, setFull] = useState(!!startFull);
+// A chat's own screen: one slim header (back on a phone, the name you can rename, how many messages, the side pane
+// switch) over the chat itself.
+function ThreadSheet({ side, back, name, onRename, color, count, close, children }: { back?: boolean; side?: { on: boolean; flip: () => void; label?: string }; name?: string; onRename?: (name: string) => void; color: string; count: number; close: () => void; children: React.ReactNode }) {
   const [editing, setEditing] = useState(false);  // renaming the chat: its title becomes a box
-  const [leaving, setLeaving] = useState(false);  // closing: the scrim fades and the sheet slides away, then it's gone
-  const timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);  // gone before the fade ended (another thread took its place): no late close
-  const bye = () => { if (leaving) return; setLeaving(true); timer.current = window.setTimeout(close, 220); };
-  // the handle on top and the strip down the right edge both move the sheet with your finger: far enough down, it closes
-  const grip = {
-    onTouchStart: (e: React.TouchEvent) => setDrag({ y: e.touches[0].clientY, dy: 0, t: performance.now() }),
-    onTouchMove: (e: React.TouchEvent) => drag && setDrag({ ...drag, dy: e.touches[0].clientY - drag.y }),
-    // a chat is one screen: down far enough, or a quick flick down, and it slides away from where your finger left it.
-    // a thread over the room keeps its tray: up far enough: full screen; down from full screen: back to the tray; down from the tray: closed
-    onTouchEnd: () => {
-      if (drag) {
-        const flick = drag.dy > 30 && drag.dy / Math.max(1, performance.now() - drag.t) > 0.5;
-        if (chat) { if (drag.dy > 120 || flick) bye(); }
-        else if (drag.dy < -60) setFull(true); else if (drag.dy > 80) { if (full) setFull(false); else bye(); }
-      }
-      setDrag(null);
-    },
-    onClick: (e: React.MouseEvent) => { if ((e.currentTarget as HTMLElement).dataset.side !== undefined) bye(); },  // a plain tap on a side edge: back to the chat
-  };
-  if (docked) return <div role="region" aria-label="Chat" style={wallpaper} className="column h-full flex flex-col overflow-hidden bg-paper">
-    {/* one slim line, like Slack: the chat's colour dot and name, who's in it, the side pane switch */}
+  return <div role="region" aria-label="Chat" className="column h-full flex flex-col overflow-hidden bg-paper">
+    {/* one slim line, like Slack: the chat's colour dot and name, the side pane switch */}
     <div className={`group relative flex-none min-h-12 pt-[env(safe-area-inset-top)] flex items-center gap-2 ${back ? "pl-1" : "pl-5"} pr-2 border-b border-line bg-paper`}>
       {back && <button type="button" aria-label="Back to the chats" onClick={close} className="flex-none w-9 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>}
       <i className="flex-none w-2.5 h-2.5 rounded-full" style={{ background: color }} />
-      <div className={`min-w-0 flex-1 ${sub ? "py-1" : "flex items-center gap-1.5"}`}>
+      <div className="min-w-0 flex-1 flex items-center gap-1.5">
         {editing ? <input autoFocus defaultValue={name} maxLength={80} aria-label="Chat name"
           onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = name || ""; e.currentTarget.blur(); } }}
           onBlur={(e) => { setEditing(false); const v = e.currentTarget.value.trim(); if (v !== (name || "")) onRename?.(v); }}
           className="w-full max-w-[520px] -ml-1.5 font-semibold text-reading text-ink rounded-md border border-acc bg-white px-1.5 py-0.5 outline-none" />
           : <><button type="button" disabled={!onRename} title={onRename ? "Click to rename" : undefined} onClick={() => setEditing(true)}
               className="min-w-0 truncate -ml-1.5 px-1.5 py-0.5 rounded-md border border-transparent bg-transparent text-left font-semibold text-reading text-ink cursor-text enabled:hover:bg-white enabled:hover:border-line disabled:cursor-default transition-colors">{name}</button>
-            {sub ? <div className="min-w-0">{sub}</div> : <span className="flex-none text-small text-dim max-sm:hidden">· {count + 1} {count ? "messages" : "message"}</span>}</>}
+            <span className="flex-none text-small text-dim max-sm:hidden">· {count + 1} {count ? "messages" : "message"}</span></>}
       </div>
-      {extra && <span className="flex-none max-sm:hidden">{extra}</span>}
-      {who}
       {side && <button type="button" aria-label={side.label || (side.on ? "Hide the side pane" : "Show the side pane")} title={side.label || "Who's in it, pages, files"} onClick={side.flip}
         className={`relative flex-none w-8 h-8 grid place-items-center border-0 bg-transparent cursor-pointer rounded-md hover:bg-wash ${side.on ? "text-ink" : "text-dim"}`}><PanelRight size={17} /></button>}
     </div>
-    {/* on a phone the top line is full (back, name, faces, side pane): the switch gets a slim line of its own under it */}
-    {extra && <div className="sm:hidden flex-none flex items-center justify-end px-2.5 py-1.5 border-b border-line bg-paper">{extra}</div>}
     {children}
-  </div>;
-  return <div className="absolute inset-0 z-tray">
-    <div onClick={bye} className={`absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out] transition-opacity duration-200 ${leaving ? "opacity-0" : ""}`} />
-    <div role="dialog" aria-label="Thread" onClick={(e) => {  // like iMessage: a tap on the see-through space beside the messages drops you back to the chat
-      const t = e.target as HTMLElement;
-      if (t.closest("[data-bubble],[data-composer],button,a,input,textarea,img,audio,video,[role=button],[data-tap]") || !t.closest("[data-feed]")) return;
-      if (String(window.getSelection() || "")) return;  // selecting words, not leaving
-      bye();
-    }} style={{ ...wallpaper, transform: leaving ? "translateY(100%)" : drag ? `translateY(${Math.max(full ? 0 : -96, drag.dy)}px)` : undefined, opacity: leaving && !chat ? 0 : undefined,
-      transition: drag ? "none" : chat ? "transform .22s cubic-bezier(.2,.8,.2,1)" : "top .25s cubic-bezier(.2,.8,.2,1), transform .22s cubic-bezier(.4,0,1,1), opacity .22s ease-in" }}
-      className={`absolute inset-x-0 bottom-0 ${full ? "top-[env(safe-area-inset-top)]" : "top-[calc(env(safe-area-inset-top)+96px)]"} max-w-[640px] mx-auto ${chat ? "bg-paper" : "bg-paper-veil backdrop-blur-sm"} rounded-t-sheet flex flex-col overflow-hidden shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]`}>
-      <div className="flex-none touch-none bg-sheet-grip border-b border-line" style={{ boxShadow: `inset 0 3px 0 ${color}` }}
-        {...grip}>
-        <div className="w-10 h-[5px] rounded-full bg-line mx-auto mt-2" />
-        <div className={`flex items-center gap-2 ${chat ? "pl-1" : "pl-4"} pr-1.5 pb-1.5`}>
-          {chat && <button type="button" aria-label="Back to the chats" onClick={bye} className="flex-none w-9 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>}
-          <div className="min-w-0 flex-1">
-            {editing ? <input autoFocus defaultValue={name} maxLength={80} aria-label="Chat name"
-              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = name || ""; e.currentTarget.blur(); } }}
-              onBlur={(e) => { setEditing(false); const v = e.currentTarget.value.trim(); if (v !== (name || "")) onRename?.(v); }}
-              className="w-full font-mono font-semibold text-reading rounded-md border-2 border-acc bg-white px-1.5 py-0.5 outline-none" style={{ color }} />
-              : <div className={`font-mono font-semibold truncate ${onRename ? "cursor-text" : ""}`} style={{ color }} title={onRename ? "Tap to rename" : undefined}
-                onClick={(e) => { if (onRename) { e.stopPropagation(); setEditing(true); } }}>{title}{onRename && <span className="ml-1.5 text-small text-dim font-normal">✎</span>}</div>}
-            <div className="font-mono text-meta text-dim">{chat ? `chat · ${count + 1} ${count ? "messages" : "message"}` : `thread · ${count} ${count === 1 ? "reply" : "replies"}`}</div>
-          </div>
-          {extra}{who}
-          {!chat && <IconButton press="none" label="Close the thread" size="lg" onClick={bye} icon={<X size={20} />} />}
-        </div>
-      </div>
-      {children}
-      <div {...grip} data-side aria-hidden className="absolute right-0 top-14 bottom-24 w-6 touch-none z-10 flex justify-center">
-        <i className="mt-[30%] w-[4px] h-14 rounded-full bg-line" /></div>
-      <div {...grip} data-side aria-hidden className="absolute left-0 top-14 bottom-24 w-6 touch-none z-10 flex justify-center">
-        <i className="mt-[30%] w-[4px] h-14 rounded-full bg-line" /></div>
-    </div>
   </div>;
 }
 
@@ -1136,7 +1075,7 @@ export function App() {
     if (trayPages[0]) setPaging(trayPages[0].id); else if (trayWolt) setTray((t) => ({ ...t, at: "site" }));
   }, [sheet, thread, paging, siteOn, trayPages[0]?.id]);
   const chatSheet = () => (
-<ThreadSheet key={thread} docked back={!roomy} startFull chat name={threadTitle(root)} onRename={guestMe ? undefined : (n) => renameChat(thread, n)} color={threadColor(thread)} title={<><ThreadHat id={thread} className="w-5 h-5 mr-1.5" />{threadTitle(root)}{!state.groups?.[thread] && chatNow().ses && <span className="font-mono font-normal text-dim text-xs" title={chatNow().ses}> · {chatNow().ses.replace(`${chatNow().w}-`, "").replace(/-[0-9a-f]{6}$/, "")}</span>}</>} count={(replies.get(thread) || []).length} close={() => { const was = thread; setThread((t) => (t === was ? "" : t)); }}
+<ThreadSheet key={thread} back={!roomy} name={threadTitle(root)} onRename={guestMe ? undefined : (n) => renameChat(thread, n)} color={threadColor(thread)} count={(replies.get(thread) || []).length} close={() => { const was = thread; setThread((t) => (t === was ? "" : t)); }}
         side={!broad && trayWolt ? { on: sheet, flip: openTray, label: `What ${trayWolt} shows you` } : undefined}>
         <ChatView list={root ? [root, ...(replies.get(thread) || [])] : []} ctx={{ ...ctx, rows: true }} state={state} stick={stickThread} place={thread} need={target.current?.t ? target.current.m : undefined} />
         {composer}

@@ -95,7 +95,7 @@ Values live in `src/index.css`; each token there has a one-line note. Use a toke
 |---|---|---|
 | Base colours | `paper` `panel` `line` `ink` `dim` `acc` `go` | page, cards, borders, text, quiet text, accent, ok |
 | Surfaces | `chrome` `chrome-raised` `pane-head` `home` `sidebar` `strip` `well` `pdf` `stripe` `highlight` | tab strips, dock pane header, lodge home, chat list, everyone strip, segmented track, PDF backdrop, table rows, highlighted row |
-| See-through surfaces | `paper-hover` `paper-glass` `paper-glass-strong` `paper-veil` `panel-glass` `sheet-grip` `map-chip` `map-button` `map-label` `bubble-glass` `sidebar-row-hover` `sidebar-button-hover` | hovers, frosted pills, sheet over a page, labels and buttons over the map, light bubbles |
+| See-through surfaces | `paper-hover` `paper-glass` `paper-glass-strong` `panel-glass` `map-chip` `map-button` `map-label` `bubble-glass` `sidebar-row-hover` `sidebar-button-hover` | hovers, frosted pills, sheet over a page, labels and buttons over the map, light bubbles |
 | Ink | `ink-soft` `ink-mid` `ink-bubble` `ink-tinted-code` | secondary text, code-ish text, text on light and tinted bubbles |
 | Lines | `line-strong` `line-deep` | borders on chrome |
 | Accent tints | `acc-soft` `acc-selected` `acc-tab` `acc-mine` | soft fill, selected row, current chat tab, your own reaction |
@@ -105,7 +105,7 @@ Values live in `src/index.css`; each token there has a one-line note. Use a toke
 | Type (font size only) | `micro` 9.5 · `tag` 10 · `label` 10.5 · `meta` 11 · `caption` 11.5 · `small` 12 · `note` 12.5 · `ui` 13 · `ui-lg` 13.5 · `body` 14 · `chat` 14.5 · `reading` 15 · `lead` 16 · `title` 17 · `heading` 18 (px) | `text-meta` sets the size only, like `text-[11px]`; Tailwind's `text-xs`/`text-sm` also set a line height |
 | Radius | `chip` `badge` `control` `tile` `field` `bubble-sm` `card` `frame` `sheet` `pane` (5 to 22px) | next to Tailwind's `rounded-md` … `rounded-full`, which stay |
 | Shadows | `hairline` `seg` `card` `raise` `pop` `float` `menu` `drawer` `sheet` `dock-float` `lift` `palette` `dialog` | from a 1px edge to a dialog's deep shadow |
-| Layers (`z-*`) | `page` `tray` `overlay` `sheet` `menu` `menu-panel` `menu-button` `popover` `palette-scrim` `palette` `dialog` `modal` `viewer` `context` | the page-wide stack, bottom to top. Stacking inside one component keeps small numbers (`z-10`, `z-[1]`) |
+| Layers (`z-*`) | `page` `overlay` `sheet` `menu` `menu-panel` `menu-button` `popover` `palette-scrim` `palette` `dialog` `modal` `viewer` `context` | the page-wide stack, bottom to top. Stacking inside one component keeps small numbers (`z-10`, `z-[1]`) |
 
 Rules:
 - A token name is never both a colour and a font size, or a colour and a shadow (`text-x` and `shadow-x` would be
