@@ -1,4 +1,4 @@
-// Synthetic phone smoke: builds to a temporary directory and talks only to mock.py.
+// Synthetic phone smoke: builds to a temporary directory and talks only to mock.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
