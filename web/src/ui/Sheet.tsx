@@ -6,8 +6,8 @@
 // width on a wide screen. `head` left out: just the grabber.
 import { useRef, useState, type ReactNode } from "react";
 
-export function Sheet({ label, onClose, head = () => <div className="pt-2"><Grabber /></div>, children, z = 1660, size = "half", width = 560 }: {
-  label: string; onClose: () => void; head?: (bye: () => void) => ReactNode; children: (bye: () => void) => ReactNode; z?: number;
+export function Sheet({ label, onClose, head = () => <div className="pt-2"><Grabber /></div>, children, z, size = "half", width = 560 }: {
+  label: string; onClose: () => void; head?: (bye: () => void) => ReactNode; children: (bye: () => void) => ReactNode; z?: number;  // default: just above the sheet layer, so a card opens over a sheet below it
   size?: "half" | "tall"; width?: number;
 }) {
   const panel = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
@@ -44,10 +44,10 @@ export function Sheet({ label, onClose, head = () => <div className="pt-2"><Grab
     },
   };
   const wide = typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
-  return <div className={`absolute inset-0 ${wide ? "grid place-items-center" : ""}`} style={{ zIndex: z }}>
+  return <div className={`absolute inset-0 ${wide ? "grid place-items-center" : ""}`} style={{ zIndex: z ?? "calc(var(--z-index-sheet) + 10)" }}>
     <div onClick={bye} className={`absolute inset-0 animate-[fadein_.15s_ease-out] ${wide ? "bg-scrim-deep backdrop-blur-[3px]" : "bg-scrim"}`} />
     <div ref={panel} {...(wide ? {} : swipe)} role="dialog" aria-label={label} style={wide ? { maxHeight: "84vh", width: `min(${width}px, 92vw)` } : { height: size === "tall" ? "92dvh" : "max(340px, 46dvh)" }}
-      className={wide ? "relative flex flex-col bg-paper rounded-2xl shadow-dialog animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"
+      className={wide ? "relative flex flex-col bg-paper rounded-frame shadow-dialog animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"
         : "absolute inset-x-0 bottom-0 max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"}>
       {head(bye)}
       <div ref={body} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))]">{children(bye)}</div>

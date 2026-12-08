@@ -24,6 +24,6 @@ export function Switch<T extends string>({ value, options, onChange, label, size
     {options.map((o) => { const on = o.value === value;
       return <button key={o.value} type="button" role="radio" aria-checked={on} data-value={o.value} title={o.title} disabled={o.disabled}
         tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)}
-        className={`${pad} rounded-full border-0 font-mono cursor-pointer disabled:opacity-40 disabled:cursor-default ${on ? "bg-acc text-white" : "bg-transparent text-ink hover:bg-ink/5"}`}>{o.label}</button>; })}
+        className={`${pad} rounded-full border-0 font-mono cursor-pointer disabled:opacity-40 disabled:cursor-default ${on ? "bg-acc text-white" : "bg-transparent text-ink hover:bg-wash"}`}>{o.label}</button>; })}
   </span>;
 }

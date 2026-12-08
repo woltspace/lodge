@@ -1,8 +1,8 @@
 // The phone's small shared pieces. Build cards, sheets and lists from these instead of one-off classes, so a change
 // of look happens here once. Colours come from the @theme tokens in index.css (paper, panel, line, ink, dim, acc, go),
-// motion from motionStyle.ts (presses go through GentleButton). See ui/README.md.
+// motion from motionStyle.ts (presses go through Press). See ui/README.md.
 import type { ReactNode } from "react";
-import { GentleButton } from "../GentleButton";
+import { Press } from "./Press";
 
 // a small caps heading over a part of a card, with an optional link or note on the right
 export function Section({ title, aside, children }: { title: ReactNode; aside?: ReactNode; children?: ReactNode }) {
@@ -20,9 +20,9 @@ export function Chip({ icon, children, title }: { icon?: ReactNode; children: Re
 
 // a big square-ish button in a row of actions; `main` is the one most people want (filled)
 export function Action({ icon, label, onClick, main, disabled }: { icon: ReactNode; label: string; onClick: () => void; main?: boolean; disabled?: boolean }) {
-  return <GentleButton type="button" onClick={onClick} disabled={disabled}
+  return <Press onClick={onClick} disabled={disabled}
     className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2 px-1 rounded-card border font-mono text-caption font-semibold cursor-pointer disabled:opacity-50 ${main ? "bg-acc border-acc text-white" : "bg-white border-line text-ink"}`}>
-    {icon}<span className="truncate max-w-full">{label}</span></GentleButton>;
+    {icon}<span className="truncate max-w-full">{label}</span></Press>;
 }
 export function Actions({ children }: { children: ReactNode }) { return <div className="flex gap-2 pt-1">{children}</div>; }
 
