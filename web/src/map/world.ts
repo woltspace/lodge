@@ -10,7 +10,7 @@ import { CLOUD_PAL, CLOUDS, MAPS, PAL } from "../lodgeArt";
 const PROPS = import.meta.glob("./props/*.png", { eager: true, import: "default" }) as Record<string, string>;
 const propUrl = (k: string) => PROPS[`./props/${k}.png`];
 
-export type MapWolt = { name: string; sprite: string; color: string; st: "working" | "waiting" | "idle"; line?: string; unread?: number; inside?: boolean };  // inside: in the hall; the rest wander the meadow
+export type MapWolt = { name: string; sprite: string; color: string; kind?: string; drive?: string; st: "working" | "waiting" | "idle"; line?: string; unread?: number; inside?: boolean };  // inside: in the hall; the rest wander the meadow
 export type World = { update: (wolts: MapWolt[]) => void; fit: () => void; lodge: () => void; destroy: () => void };
 
 const hex = (c: string) => parseInt(c.replace("#", "").slice(0, 6), 16);
@@ -107,7 +107,7 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
   await Promise.all(["bed", "bench", "shelf", "lantern", "chest", "mug", "log", "mailbox", "fire0", "fire1", "fire2", "fire3"].map(async (k) => { const im = await loadImg(propUrl(k)), [c, x] = cnv(im.width, im.height); x.drawImage(im, 0, 0); PR[k] = tex(c); }));
   const GLOW = glowTex();
 
-  const vp = new Viewport({ screenWidth: size().w, screenHeight: size().h, worldWidth: WW, worldHeight: WH, events: app.renderer.events, passiveWheel: false });
+  const vp = new Viewport({ screenWidth: size().w, screenHeight: size().h, worldWidth: WW, worldHeight: WH, events: app.renderer.events, passiveWheel: false, threshold: matchMedia("(hover:none)").matches ? 14 : 5 });  // a finger wobbles: still a tap
   app.stage.addChild(vp);
   vp.drag().pinch().wheel({ smooth: 4 }).decelerate({ friction: 0.93 }).clamp({ direction: "all", underflow: "center" });
   const zoomMin = () => Math.min(size().w / WW, size().h / WH) * 0.98;
@@ -229,8 +229,16 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
     background: "#fffdf6", border: "1px solid #d6ccba", boxShadow: "0 8px 24px #30251833", font: "12px/1.4 " + MONO, color: "#18100a" });
   el.append(tip);
   const showTip = (w: W, x: number, y: number) => {
-    tip.replaceChildren(); const b = document.createElement("b"); b.textContent = w.name; b.style.color = w.color; tip.append(b);
-    const s = document.createElement("div"); s.style.color = "#5c4d3c"; s.textContent = (w.st === "working" ? "working" : w.st === "waiting" ? "waiting on you" : "around") + (w.unread ? ` · ${w.unread} new` : "") + (w.line ? ` · ${w.line}` : ""); tip.append(s);
+    // a little card: the wolt's face and name, what it is and what drives it, what it is up to, and what a click does
+    tip.replaceChildren();
+    const top = document.createElement("div"); Object.assign(top.style, { display: "flex", alignItems: "center", gap: "8px" });
+    const face = document.createElement("img"); face.src = w.sprite; face.alt = ""; Object.assign(face.style, { width: "34px", height: "34px", imageRendering: "pixelated", borderRadius: "50%", border: `2px solid ${w.color}`, background: "#f4ede2", objectFit: "contain" });
+    const who = document.createElement("div"); const b = document.createElement("b"); b.textContent = w.name; b.style.color = w.color; b.style.fontSize = "13px"; who.append(b);
+    if (w.kind) { const k = document.createElement("div"); k.textContent = w.kind; k.style.color = "#8a7a66"; who.append(k); }
+    top.append(face, who); tip.append(top);
+    const s = document.createElement("div"); Object.assign(s.style, { color: "#5c4d3c", marginTop: "6px" }); s.textContent = (w.st === "working" ? "● working" : w.st === "waiting" ? "● waiting on you" : "○ around") + (w.unread ? ` · ${w.unread} new` : "") + (w.line ? ` · ${w.line}` : ""); tip.append(s);
+    if (w.drive) { const c = document.createElement("div"); Object.assign(c.style, { display: "inline-block", marginTop: "6px", padding: "2px 8px", border: "1px solid #d6ccba", borderRadius: "999px", background: "#fff" }); c.textContent = w.drive; tip.append(c); }
+    const hint = document.createElement("div"); Object.assign(hint.style, { marginTop: "6px", color: "#c4531e", fontSize: "11px" }); hint.textContent = "click to open"; tip.append(hint);
     const r = el.getBoundingClientRect(); tip.style.left = Math.min(x - r.left + 14, r.width - 250) + "px"; tip.style.top = (y - r.top + 14) + "px"; tip.style.display = "block";
   };
   const hideTip = () => { tip.style.display = "none"; };
@@ -247,9 +255,10 @@ export async function mountWorld(el: HTMLElement, onWolt: (name: string) => void
   function rays(col: number, alpha: number) { const g = new Graphics(); for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; g.moveTo(0, 0).arc(0, 0, 40, a, a + 0.3).lineTo(0, 0).fill({ color: col, alpha }); } return g; }
   // the wolt under a point on the screen: inside its box, the nearest body centre wins
   function pick(g: { x: number; y: number }): W | null {
-    const p = vp.toWorld(g.x, g.y); let best: W | null = null, bd = Infinity;
+    // zoomed far out (a phone opens the map that way) a wolt is a few pixels wide: the box grows to a fingertip, about 24 pixels each way
+    const p = vp.toWorld(g.x, g.y), k = Math.max(1, (touch ? 24 : 14) / (22 * vp.scale.x)); let best: W | null = null, bd = Infinity;
     for (const w of wolts) { if (w.px == null) continue; const dx = p.x - w.px, dy = p.y - (w.py! - 25);
-      if (Math.abs(dx) > 22 || p.y < w.py! - 52 || p.y > w.py! + 18) continue;
+      if (Math.abs(dx) > 22 * k || Math.abs(dy) > 35 * k + 8) continue;
       const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = w; } }
     return best;
   }

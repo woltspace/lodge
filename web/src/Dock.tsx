@@ -148,9 +148,57 @@ function HomeTab() {
   const d = useContext(Live)!, to = useContext(Open)!;
   return <div className="h-full min-h-0 flex overflow-hidden bg-paper"><LodgeHome state={d.state} chats={d.chats} onOpen={to.chat} onWolt={d.card} /></div>;
 }
+// The map tab: a wolt you click pops up over the map with one switch for its chat and its terminal; the map
+// stays. Its left edge drags to make it wider or narrower (remembered on this computer). With no chat yet it offers to start one.
+const POP_W = "lodge.mapPopWidth";
+type PopView = "chat" | "term";
 function MapTab() {
-  const d = useContext(Live)!;
-  return <div className="h-full min-h-0 flex overflow-hidden"><LodgeMap tab state={d.state} chats={d.chats} onWolt={d.toWolt} onCard={d.card} /></div>;
+  const d = useContext(Live)!, to = useContext(Open)!;
+  const [pop, setPop] = useState(""), [view, setView] = useState<PopView>("chat"), stick = useRef<(on?: boolean) => void>(() => {});
+  const [width, setWidth] = useState(() => Math.max(340, Number(stored(POP_W, "440")) || 440));
+  // pop: the wolt clicked. A click always opens the same popup: its chat, or a way to start one when there is none yet
+  const pick = (w: string) => { picked.current = performance.now(); setPop(w); setView("chat"); };
+  // a click on the map outside the popup closes it; a drag (looking around) does not, and a click on a wolt opens that one
+  const picked = useRef(0), down = useRef<{ x: number; y: number } | null>(null);
+  const outDown = (e: React.PointerEvent) => { down.current = (e.target as HTMLElement).closest(".map-pop, button") ? null : { x: e.clientX, y: e.clientY }; };
+  const outUp = (e: React.PointerEvent) => {
+    const d0 = down.current; down.current = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 6) return;
+    const at = performance.now(); window.setTimeout(() => { if (picked.current < at - 5) setPop(""); }, 80);
+  };
+  const chat = pop ? d.chats.find((c) => c.wolt === pop && !c.group) : undefined;
+  useEffect(() => { if (!pop) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") setPop(""); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [pop]);
+  // the left edge: drag it and the popup follows the pointer, between a narrow chat and most of the map
+  const grab = (e: React.PointerEvent) => {
+    e.preventDefault(); const x0 = e.clientX, w0 = width, max = (e.currentTarget.closest(".map-pop")?.parentElement?.clientWidth || 1200) - 40; let now = w0;
+    const mv = (ev: PointerEvent) => { now = Math.min(max, Math.max(340, w0 + x0 - ev.clientX)); setWidth(now); };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); store(POP_W, String(Math.round(now))); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up);
+  };
+  const list = chat ? [chat.root, ...(d.replies.get(chat.id) || [])] : [];
+  const termUrl = list.filter((m) => m.terminal).at(-1)?.terminal || "";
+  const term = (() => { try { return chat && d.lodgeBase && termUrl && new URL(termUrl).origin === new URL(d.lodgeBase).origin ? termUrl : ""; } catch { return ""; } })();
+  const seg = (v: PopView, label: string) => <button type="button" onClick={() => setView(v)} className={`px-2.5 py-1 rounded-full border-0 font-mono text-[12px] cursor-pointer ${view === v ? "bg-acc text-white" : "bg-transparent text-ink"}`}>{label}</button>;
+  return <div className="h-full min-h-0 flex overflow-hidden relative" onPointerDownCapture={pop ? outDown : undefined} onPointerUpCapture={pop ? outUp : undefined}><LodgeMap tab state={d.state} chats={d.chats} onWolt={d.toWolt} onCard={pick} />
+    {pop && <div className="map-pop absolute z-20 right-3 top-14 bottom-3 max-w-[calc(100%-24px)] flex flex-col rounded-2xl overflow-hidden bg-paper text-ink border border-line shadow-[0_10px_40px_#30251840] animate-[fadein_.15s_ease-out]" style={{ width }}>
+      <div role="separator" aria-orientation="vertical" aria-label="Drag to resize" title="Drag to resize" onPointerDown={grab} className="absolute left-0 top-0 bottom-0 w-2 z-10 cursor-ew-resize hover:bg-[#c4531e33]" />
+      <div className="flex-none flex items-center gap-2 pl-3 pr-1.5 py-2 border-b border-line bg-[#f4ede2]">
+        {/* the wolt's card, for now the usual one over the page: a better place for it is still to be found */}
+        <button type="button" title={`${pop}'s card`} onClick={() => d.card(pop)} className="min-w-0 flex items-center gap-2 -ml-1 pl-1 pr-2 py-0.5 rounded-lg border-0 bg-transparent text-ink cursor-pointer hover:bg-[#18100a0d]">
+          <img src={woltFace(pop, d.state.members.wolts.find((x) => x.wolt === pop)?.creature)} alt="" className="pixel w-7 h-7" />
+          <b className="text-[14px] truncate">{pop}</b></button>
+        {chat ? <span className="ml-auto inline-flex p-0.5 rounded-full border border-line bg-white">{seg("chat", "chat")}{term ? seg("term", "terminal") : termUrl ? <a href={termUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 font-mono text-[12px] text-ink no-underline">terminal ↗</a> : null}</span> : <span className="ml-auto" />}
+        {chat && <button type="button" aria-label="Open as a tab" title="Open as a tab" onClick={() => { setPop(""); to.chat(chat.id); }} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer hover:text-ink"><PanelRight size={16} /></button>}
+        <button type="button" aria-label="Close" title="Close (Esc)" onClick={() => setPop("")} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer hover:text-ink"><X size={18} /></button>
+      </div>
+      {!chat ? <div className="flex-1 min-h-0 grid place-items-center p-6 text-center">
+          <div><p className="m-0 mb-3 text-[14px] text-[#5c4d3c]">No chat with <b className="text-ink">{pop}</b> yet.</p>
+            <button type="button" onClick={() => { const w = pop; setPop(""); (d.newWith || d.toWolt)(w); }} className="h-10 px-4 rounded-full border-0 bg-acc text-white font-mono text-[13px] font-semibold cursor-pointer">Start a chat</button></div></div>
+        : view === "term" && term
+        ? <div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${chat.wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-[#14110e]" /></div>
+        : <><div className="flex-1 min-h-0 flex flex-col"><Feed list={list} ctx={d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></div>
+          <div className="flex-none relative border-t border-line">{d.composer(chat)}</div></>}
+    </div>}
+  </div>;
 }
 function WoltsTab() {
   const d = useContext(Live)!;
