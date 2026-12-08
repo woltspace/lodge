@@ -679,6 +679,170 @@ def test_nothing_reaches_or_comes_from_a_removed_member_slot(phone):
     assert phone.react(mid, "🎉", phone.chat(member["thread"]))[0] == 403
 
 
+def opener(text, session="softie-open-chat-123456"):
+    return notification("", text, session)
+
+
+def group_of(phone, thread):
+    return phone.state(0)["groups"][thread]
+
+
+def test_a_wolt_opens_a_group_under_its_own_name_and_only_named_wolts_are_woken(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "commie", "astre", "otto")]
+        own, _ = new_chat(phone)
+        phone.keep(own["thread"], "softie", chosen=True, session="softie-open-chat-123456")
+        frame = notification(phone.route_of(own), "/group-open @commie @astre Core cleanup\nPlease look at the plan. No mentions here.",
+                             "softie-open-chat-123456")
+        got = await phone.on_send(frame)
+        assert got["status"] == "delivered"
+        thread = got["message_id"]
+        assert group_of(phone, thread) == {"thread": thread, "gid": thread, "lead": "softie", "members": ["softie", "commie", "astre"], "closed": False}
+        rows = [m for m in phone.after(0) if m.get("thread", m["id"]) == thread]
+        assert rows[0]["kind"] == "wolt" and rows[0]["wolt"] == "softie" and rows[0]["title"] == "Core cleanup"
+        assert rows[0]["meta"]["from"] == "softie-open-chat-123456" and rows[0]["text"] == "Please look at the plan. No mentions here."
+        assert len(rows) == 1  # the first message names its writer and session; no second line in the group
+        back = [m for m in phone.after(0) if m.get("thread") == own["thread"] and m.get("meta", {}).get("opened") == thread]
+        assert [(m["text"], m["meta"]["via"]) for m in back] == [("softie opened the group Core cleanup", "softie (softie-open-chat-123456)")]
+        await phone.drain_thread(thread)
+        woken = [(phone.chat_of_route(e[1])["wolt"], e[3]["from_wolt"]) for e in phone.CLIENT.events if e[0] == "message"]
+        assert sorted(woken) == [("astre", "softie"), ("commie", "softie")]  # every named wolt once, never the opener
+        messages = [e for e in phone.CLIENT.events if e[0] == "message"]
+        assert len(messages) == 2 and all("Please look at the plan" in e[3]["text"] for e in messages)
+        before = len(phone.CLIENT.events)
+        await phone.drain_thread(thread)
+        assert len(phone.CLIENT.events) == before
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("text,error", [
+    ("/group-open\nhi", "name 1 to 7 other wolts"),
+    ("/group-open @softie @commie\nhi", "you are in the group already"),
+    ("/group-open @commie @commie\nhi", "a wolt is named twice"),
+    ("/group-open @commie @stranger\nhi", "no such wolt here: stranger"),
+    ("/group-open @commie Title only", "the first message is empty"),
+    ("/group-open " + " ".join(f"@w{i}" for i in range(8)) + "\nhi", "name 1 to 7 other wolts"),
+])
+def test_a_group_open_that_is_refused_writes_nothing_and_wakes_nobody(phone, text, error):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ["softie", "commie", *(f"w{i}" for i in range(8))]]
+    got = asyncio.run(phone.on_send(opener(text)))
+    assert got["status"] == "refused" and error in got["error"]
+    assert not phone.after(0) and not phone.CLIENT.events and not phone.state(0)["groups"]
+
+
+def test_a_group_open_fails_closed_without_from_wolt_a_named_session_or_from_a_group(phone):
+    line = "/group-open @commie\nhello"
+    phone.CLIENT.welcome = {"features": ["fresh_chat"]}  # an older lodge
+    assert "cannot hand a wolt's words" in asyncio.run(phone.on_send(opener(line)))["error"]
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    assert asyncio.run(phone.on_send(opener(line, session="")))["error"] == "a group can only be opened by a wolt's named session"
+    own, _ = new_chat(phone)  # no session: the fallback that posts unnamed words never takes an action line
+    assert asyncio.run(phone.on_send(notification(phone.route_of(own), "🦝 softie: " + line)))["status"] == "refused"
+    group, member, _ = removed_member(phone)
+    phone.keep(group["thread"], "softie", members=["softie", "commie"])
+    got = asyncio.run(phone.on_send(notification(phone.route_of(member), line.replace("@commie", "@softie"), "commie-test-chat-123456")))
+    assert got == {"status": "refused", "error": "open a group from your own chat, not from a group or another wolt's chat"}
+    other, _ = new_chat(phone, wolt="commie")
+    got = asyncio.run(phone.on_send(notification(phone.route_of(other), line, "softie-open-chat-123456")))
+    assert got["status"] == "refused"
+    assert len(phone.state(0)["groups"]) == 1 and not phone.CLIENT.events
+
+
+def test_a_repeated_group_open_is_one_group_and_quotas_hold_across_restarts_and_at_once(phone):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    line = "/group-open @commie\nsame words"
+    first = asyncio.run(phone.on_send(opener(line)))["message_id"]
+    assert asyncio.run(phone.on_send(opener(line)))["message_id"] == first  # a retry of a lost answer
+    assert len(phone.state(0)["groups"]) == 1
+    with phone.db() as conn:
+        assert conn.execute("select count(*) from wolt_actions").fetchone()[0] == 1
+    lines = [f"/group-open @commie\nnumber {i}" for i in range(6)]
+    results = []
+    threads = [threading.Thread(target=lambda t=t: results.append(asyncio.run(phone.on_send(opener(t))))) for t in lines]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(r["status"] for r in results) == ["delivered"] * 2 + ["refused"] * 4  # 3 an hour, the first included
+    assert all("3 groups an hour" in r["error"] for r in results if r["status"] == "refused")
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}  # the counts live in the database, not in memory
+    with phone.db() as conn:
+        conn.execute("update wolt_actions set at=at-3601")
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ["softie", *(f"w{i}" for i in range(7))]]
+    many = "/group-open " + " ".join(f"@w{i}" for i in range(7)) + "\n"
+    assert asyncio.run(phone.on_send(opener(many + "a")))["status"] == "delivered"
+    assert asyncio.run(phone.on_send(opener(many + "b")))["status"] == "delivered"
+    assert "20 wolts woken an hour" in asyncio.run(phone.on_send(opener(many + "c")))["error"]  # 14 + 7 > 20
+    with phone.db() as conn:
+        conn.execute("update wolt_actions set at=at-3601")
+    for i in range(5):
+        assert asyncio.run(phone.on_send(opener(f"/group-open @w0\nday {i}")))["status"] == "delivered"
+        with phone.db() as conn:
+            conn.execute("update wolt_actions set at=at-3601")
+    assert "10 groups a day" in asyncio.run(phone.on_send(opener("/group-open @w0\nday 9")))["error"]
+
+
+def test_a_group_opening_is_delivered_once_per_member_across_a_restart_and_not_to_a_leaver(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "commie", "astre", "otto")]
+        thread = (await phone.on_send(opener("/group-open @commie @astre @otto\nhello all")))["message_id"]
+        sent, real = [], phone.CLIENT.event
+        async def flaky(kind, route, sender, body, eid):
+            if phone.chat_of_route(route["chat_id"])["wolt"] == "astre" and not sent:
+                sent.append(eid)
+                raise ConnectionError("the lodge went away")
+            return await real(kind, route, sender, body, eid)
+        phone.CLIENT.event = flaky
+        await phone.drain_thread(thread)  # commie and otto may be done; astre failed: the message stays queued
+        with phone.db() as conn:
+            assert conn.execute("select count(*) from delivery").fetchone()[0] == 1
+            conn.execute("update delivery set due=0")
+        phone.keep(thread, "softie", members=["softie", "commie", "astre"])  # otto leaves before the retry
+        await phone.drain_thread(thread)
+        woken = sorted(phone.chat_of_route(e[1])["wolt"] for e in phone.CLIENT.events if e[0] == "message")
+        assert woken.count("commie") == 1 and woken.count("astre") == 1 and "softie" not in woken
+        with phone.db() as conn:
+            assert conn.execute("select count(*) from delivery").fetchone()[0] == 0
+    asyncio.run(run())
+
+
+def test_a_claimed_session_through_the_real_broker_is_attribution_only(phone):
+    """Through core's broker and the connector client: the lodge names the session; an unnamed send takes no action.
+    Any local process can claim a session name: this is attribution, as the design says, not authentication."""
+    import connector_broker
+    async def run():
+        short = tempfile.TemporaryDirectory(dir="/tmp")
+        run_dir = Path(short.name)
+        events = []
+        async def lodge_side(event, outbox):
+            events.append(event)
+        broker = connector_broker.Broker(run_dir, lambda name, eid: True)
+        broker.add("phone", lodge_side)
+        await broker.start()
+        phone.CLIENT = connector_client.Client("phone", socket_path=str(connector_broker.socket_path(run_dir, "phone")),
+                                               token=connector_broker.new_token(run_dir, "phone"), on_send=phone.on_send)
+        await phone.CLIENT.connect()
+        for _ in range(50):
+            if phone.CLIENT.welcome:
+                break
+            await asyncio.sleep(0.02)
+        own, _ = new_chat(phone)
+        route = {"chat_id": phone.route_of(own)}
+        with pytest.raises(connector_broker.SendFailed, match="named session"):
+            await broker.send("phone", route, "message", "/group-open @commie\nhi")
+        named = await broker.send("phone", route, "message", "/group-open @commie\nhi", sender_session="softie-open-chat-123456")
+        assert named["status"] == "delivered"
+        root = next(m for m in phone.after(0) if m["id"] == named["message_id"])
+        assert root["wolt"] == "softie" and root["meta"]["from"] == "softie-open-chat-123456"
+        await phone.CLIENT.close()
+        await broker.stop()
+        short.cleanup()
+    asyncio.run(run())
+
+
 def test_voice_upload_and_playback(door):
     phone, ask = door
     cookie = log_in(phone, ask)

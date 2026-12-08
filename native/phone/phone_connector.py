@@ -102,11 +102,13 @@ def db() -> sqlite3.Connection:
     c.execute("""create table if not exists page_changes(page text,n integer,at real,by_who text,op text,
               primary key(page,n))""")
     c.execute("create table if not exists page_activity(page text primary key, first_n integer, due real)")
+    c.execute("create table if not exists wolt_actions(n integer primary key, wolt text, kind text, at real, key text, thread text, wakes integer)")
     return c
 
 
-def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, page_source=None, **fields) -> dict:
-    """One line in a chat. A message the page sends twice (its answer was lost) is the same message."""
+def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, page_source=None, also=None, **fields) -> dict:
+    """One line in a chat. A message the page sends twice (its answer was lost) is the same message. also(conn, m)
+    writes what must stand or fall with this line, in the same transaction; raising there writes nothing."""
     with LOCK, db() as c:
         if cid and (old := c.execute("select n, data from messages where cid=?", (cid,)).fetchone()):
             return {"n": old[0], **json.loads(old[1])}
@@ -146,7 +148,7 @@ def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, p
             group = json.loads(root[0]) if root else {}
             slots = [thread]
             if group.get("members"):
-                targets = group_targets(m.get("text", ""), group, lead=kind == "human")
+                targets = m["group_to"] if "group_to" in m else group_targets(m.get("text", ""), group, lead=kind == "human")
                 slots = [uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + w).hex for w in targets]
             for slot in slots:
                 row = c.execute("select data from chats where thread=?", (slot,)).fetchone()
@@ -155,6 +157,8 @@ def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, p
                 c.execute("insert into delivery_routes values(?,?,?)", (n,slot,json.dumps(plan)))
         if kind == "wolt" and str(m.get("meta", {}).get("via", "")).startswith("notify"):
             c.execute("insert into pushes(n,endpoint) select ?,endpoint from subscriptions", (n,))
+        if also:
+            also(c, {"n": n, **m})
         return {"n": n, **m}
 
 
@@ -991,7 +995,8 @@ async def group_delivery(group, message, author=""):
     group = chat(group["thread"]) or group
     if group.get("closed"):
         return
-    targets = group_targets(message.get("text", ""), group, lead=not author)
+    frozen = message.get("group_to")  # fixed when the message was written (a wolt opening a group), not read from its words
+    targets = list(frozen) if frozen is not None else group_targets(message.get("text", ""), group, lead=not author)
     if not author and not targets:
         said(group, "This group has no available lead. Nobody was sent this message."
              if group.get("lead") not in group["members"] and not re.search(r"@[A-Za-z0-9]", message.get("text", ""))
@@ -1594,6 +1599,70 @@ def heard(text: str) -> dict:
     return {} if text.startswith("🪵") else {"meta": {"via": "notify (message)"}}
 
 
+GROUP_OPEN = re.compile(r"/group-open((?:[ \t]+@[A-Za-z0-9][A-Za-z0-9_-]{0,28})*)[ \t]*([^\n]*)\n?(.*)", re.S)
+GROUP_LIMITS = (("group", 3600, 3, "3 groups an hour"), ("group", 86400, 10, "10 groups a day"), ("wakes", 3600, 20, "20 wolts woken an hour"))
+GROUP_SAME = 600  # the same session sending the same line again within this many seconds is the same group
+
+
+class GroupRefused(Exception):
+    pass
+
+
+def group_open(text, wolt, session, c):
+    """A wolt opens a group under its own name: '/group-open @b @c TITLE', the first message on the next lines. The
+    members are the opener and the wolts it names; it leads. The first message is the opener's and goes to exactly the
+    wolts it named, never back to it. The group, that message, its notes, the delivery and the counts are written
+    together or not at all; quotas are counted where they are written, so they hold across restarts and at once."""
+    found = GROUP_OPEN.fullmatch(text)
+    if not found:
+        raise GroupRefused("use /group-open @wolt [@wolt…] [TITLE], then the first message on the next line")
+    named = [n[1:] for n in found[1].split()]
+    title, first = " ".join(found[2].split())[:80], found[3].strip()
+    if c and (c.get("parent") or c["wolt"] != wolt):
+        raise GroupRefused("open a group from your own chat, not from a group or another wolt's chat")
+    if "from_wolt" not in ((getattr(CLIENT, "welcome", None) or {}).get("features") or []):
+        raise GroupRefused("this lodge cannot hand a wolt's words to other wolts yet: no group opened")
+    if not 1 <= len(named) <= 7:
+        raise GroupRefused("name 1 to 7 other wolts")
+    if wolt in named:
+        raise GroupRefused("you are in the group already: name only the others")
+    if len(set(named)) != len(named):
+        raise GroupRefused("a wolt is named twice")
+    have = {w["wolt"]: w for w in wolts()}
+    if wolt not in have or (missing := [n for n in named if n not in have]):
+        raise GroupRefused("no such wolt here: " + (", ".join(missing) if wolt in have else wolt))
+    if not first:
+        raise GroupRefused("the first message is empty")
+    title = title or ", ".join([wolt, *named])[:80]
+    members, me = [wolt, *named], have[wolt]
+    key = hashlib.sha256(f"{session}\n{text}".encode()).hexdigest()
+    via = {"via": f"{wolt} ({session})"}
+
+    def count(conn, m):
+        now = time.time()
+        for kind, span, most, words in GROUP_LIMITS:
+            used = conn.execute("select coalesce(sum(case when ?='wakes' then wakes else 1 end),0) from wolt_actions where wolt=? and kind='group-open' and at>?",
+                                (kind, wolt, now - span)).fetchone()[0]
+            if used + (len(named) if kind == "wakes" else 1) > most:
+                raise GroupRefused(f"over the limit of {words}: no group opened")
+        conn.execute("insert into wolt_actions(wolt,kind,at,key,thread,wakes) values(?,?,?,?,?,?)",
+                     (wolt, "group-open", now, key, m["id"], len(named)))
+        if c:  # in the group itself, the first message already shows the opener and its session
+            line = f"{wolt} opened the group {title}"
+            delivery_notice(conn, c["thread"], line, {**via, **noted(line, "lodge"), "opened": m["id"]})
+
+    with LOCK:
+        with db() as conn:
+            again = conn.execute("select thread from wolt_actions where wolt=? and kind='group-open' and key=? and at>?",
+                                 (wolt, key, time.time() - GROUP_SAME)).fetchone()
+        if again:
+            return again[0]
+        root = append("wolt", deliver=True, also=count, new_chat=(wolt, {"members": members, "lead": wolt, "closed": False}),
+                      wolt=wolt, owner=me["owner"], creature=me["creature"], title=title, text=first[:8000], group_to=named,
+                      meta={"via": "notify (message)", "from": session})
+    return root["id"]
+
+
 async def on_send(frame: dict) -> dict:
     """A notification from a wolt's session. It lands in the chat the lodge names; if it names none, in the chat that
     session already talks in; else it starts a chat of its own. A session that is not the chat's own becomes the
@@ -1612,6 +1681,13 @@ async def on_send(frame: dict) -> dict:
         return {"status": "refused", "error": "wrong group member"}
     if not c and named.startswith("c_"):
         return {"status": "refused", "error": "unknown chat route"}
+    if plain(body, wolt or (c or {}).get("wolt", "")).startswith("/group-open") and frame.get("method") == "message":
+        if not session or not wolt:
+            return {"status": "refused", "error": "a group can only be opened by a wolt's named session"}
+        try:
+            return {"status": "delivered", "message_id": group_open(plain(body, wolt), wolt, session, c)}
+        except GroupRefused as no:
+            return {"status": "refused", "error": str(no)}
     if not session:
         from connector_contract import CAPABILITIES
         if "sender_session" not in CAPABILITIES or not c:
