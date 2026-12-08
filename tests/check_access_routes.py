@@ -8,8 +8,8 @@ import sys
 active = Path(sys.argv[1])
 routes = {
     "GET": {"/", "/sw.js", "/sealed.html", "/files/picture.png", "/voice/note.ogg",
-            "/api/page", "/api/push", "/api/status/history", "/api/apps", "/api/sessions",
-            "/api/board", "/api/site", "/api/state", "/api/unknown", "/some/chat"},
+            "/api/page", "/api/push", "/api/apps", "/api/sessions",
+            "/api/site", "/api/state", "/api/unknown", "/some/chat"},
     "POST": {"/api/files", "/api/voice", "/api/push", "/api/page", "/api/react",
              "/api/messages", "/api/sessions/stop", "/api/sessions/talk", "/api/sessions/new", "/api/unknown"},
 }
