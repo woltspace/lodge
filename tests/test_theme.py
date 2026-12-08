@@ -16,12 +16,13 @@ spec = importlib.util.spec_from_file_location("theme", ROOT / "native" / "phone"
 theme = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(theme)
 TOKENS_JSON = ROOT / "web" / "public" / "theme-tokens.json"
-TOKENS = theme.load_tokens(TOKENS_JSON)
+RULES = theme.load_tokens(TOKENS_JSON)
+TOKENS = RULES["tokens"]
 SECRET = "SECRET-sk_live_do_not_echo"
 
 
 def parse(text):
-    return theme.parse(text, TOKENS)
+    return theme.parse(text, RULES)
 
 
 def reasons(out):
@@ -37,8 +38,16 @@ def test_allow_list_is_the_pages_list():
 def test_defaults_pass_their_own_floor():
     assert parse("") == {"vars": {}, "dropped": []}
     look = {n: t["default"] for n, t in TOKENS.items() if t["kind"] == "color"}
-    for fg, bg, need in theme.FLOOR:
-        assert theme.contrast(fg if fg.startswith("#") else look[fg], look[bg]) >= need
+    assert len(RULES["pairs"]) >= 20
+    for p in RULES["pairs"]:
+        assert theme._pair_contrast(p, look) >= p["min"], p
+
+
+def test_opaque_defaults_are_opaque():
+    flagged = [n for n, t in TOKENS.items() if t.get("opaque")]
+    assert len(flagged) >= 25
+    for n in flagged:
+        assert theme._rgba(TOKENS[n]["default"])[3] == 255, n
 
 
 def test_good_lines_come_out_rewritten():
@@ -147,9 +156,24 @@ def test_contrast_floor_drops_what_makes_text_unreadable(text, line):
 
 
 def test_a_dark_theme_that_reads_well_is_kept():
-    out = parse("color-paper: #16120e\ncolor-panel: #201a15\ncolor-ink: #f3ece2\ncolor-dim: #a89884\ncolor-ink-soft: #cbbca8\n")
+    dark = {"paper": "#16120e", "panel": "#201a15", "chrome": "#2a221b", "chrome-raised": "#241d17", "pane-head": "#1e1813",
+            "home": "#1a1511", "sidebar": "#1c1712", "ink": "#f3ece2", "ink-mid": "#e2d8ca", "dim": "#a89884",
+            "ink-soft": "#cbbca8", "ink-bubble": "#16120e", "acc": "#e0703a", "working-ink": "#7fc79a",
+            "waiting-ink": "#e0b04a", "waiting-label": "#e0b04a", "working": "#4cc27a", "go": "#4cc27a"}
+    out = parse("".join(f"color-{k}: {v}\n" for k, v in dark.items()))
     assert out["dropped"] == []
-    assert len(out["vars"]) == 5
+    assert len(out["vars"]) == len(dark)
+
+
+def test_see_through_glass_is_checked_as_drawn_over_the_page():
+    # nearly clear glass over a dark page: the bubble's dark text would sit on dark, though the glass alone is white
+    dark = "color-paper: #16120e\ncolor-panel: #201a15\ncolor-chrome: #2a221b\ncolor-chrome-raised: #241d17\n" \
+           "color-pane-head: #1e1813\ncolor-home: #1a1511\ncolor-sidebar: #1c1712\ncolor-ink: #f3ece2\ncolor-ink-mid: #e2d8ca\n" \
+           "color-dim: #a89884\ncolor-ink-soft: #cbbca8\ncolor-acc: #e0703a\ncolor-working-ink: #7fc79a\ncolor-waiting-ink: #e0b04a\n" \
+           "color-waiting-label: #e0b04a\ncolor-working: #4cc27a\ncolor-go: #4cc27a\n"
+    out = parse(dark + "color-bubble-glass: #ffffff10\n")
+    assert "--color-bubble-glass" not in out["vars"]
+    assert reasons(out)[18] == "too little contrast: text would be hard to read"
 
 
 def test_both_sides_of_a_bad_pair_go_and_the_rest_stays():
@@ -158,10 +182,38 @@ def test_both_sides_of_a_bad_pair_go_and_the_rest_stays():
     assert set(reasons(out)) == {1, 2}
 
 
+OPAQUE_WHY = "this colour draws text or icons, or sits under them: it must be opaque"
+
+
 def test_key_colours_must_be_opaque():
     out = parse("color-paper: #f5f1e880\ncolor-wash: #18100a22")
     assert out["vars"] == {"--color-wash": "#18100a22"}
-    assert reasons(out) == {1: "this colour must be opaque"}
+    assert reasons(out) == {1: OPAQUE_WHY}
+
+
+@pytest.mark.parametrize("name", sorted(n for n, t in TOKENS.items() if t.get("opaque")))
+def test_no_text_or_icon_colour_can_be_hidden(name):
+    for value in ("#0000", "#00000000", "#18100a80"):
+        out = parse(f"{name}: {value}")
+        assert out["vars"] == {} and reasons(out) == {1: OPAQUE_WHY}, (name, value)
+
+
+def test_review_probes_hidden_rail_and_bubble_text():  # the security review's two examples
+    for line in ("color-rail-ink: #0000", "color-ink-bubble: #0000"):
+        assert parse(line)["vars"] == {}
+
+
+@pytest.mark.parametrize("text", [
+    "color-rail-ink: #2a1d13",          # rail labels the colour of the rail
+    "color-rail: #e9dfcf",              # a rail the colour of its labels
+    "color-ink-bubble: #f5f1e8",        # bubble text the colour of the page under the glass
+    "color-bubble-glass: #18100aee",    # dark glass under dark bubble text
+    "color-chrome: #2a1d13",            # dark tab strip under dark tab text
+    "color-ink-soft: #d9d0c0",          # soft tab labels the colour of the strip
+])
+def test_more_pairs_that_would_hide_text(text):
+    out = parse(text)
+    assert out["vars"] == {} and reasons(out) == {1: "too little contrast: text would be hard to read"}
 
 
 # --- reading the file -------------------------------------------------------------------------------------------
@@ -173,35 +225,99 @@ def wolt(tmp_path):
     return folder
 
 
-def run(wolt, name="lodge-theme.txt"):
-    return theme.theme(wolt / "wolt" / name, wolt, TOKENS_JSON)
+def run(wolt):
+    return theme.theme(wolt, TOKENS_JSON)
+
+
+def put(wolt, text):
+    (wolt / "wolt" / "lodge-theme.txt").write_text(text)
+
+
+def only(why):
+    return {"vars": {}, "dropped": [{"line": 0, "why": why}]}
+
+
+LINKED = "the theme file can't be opened (links are not followed)"
 
 
 def test_reads_a_good_file(wolt):
-    (wolt / "wolt" / "lodge-theme.txt").write_text("color-acc: #2f6fd0\n")
+    put(wolt, "color-acc: #2f6fd0\n")
     assert run(wolt) == {"vars": {"--color-acc": "#2f6fd0"}, "dropped": []}
 
 
-def test_missing_file_is_the_default_look(wolt):
-    assert run(wolt) == {"vars": {}, "dropped": [{"line": 0, "why": "no theme file"}]}
+def test_missing_file_or_folder_is_the_default_look(wolt):
+    assert run(wolt) == only("no theme file")
+    (wolt / "wolt").rmdir()
+    assert run(wolt) == only("no theme file")
 
 
-def test_a_link_is_not_followed(wolt, tmp_path):
+def test_a_linked_file_is_not_followed(wolt, tmp_path):
     private = tmp_path / "private.txt"
     private.write_text(f"color-acc: #2f6fd0\n{SECRET}\n")
     os.symlink(private, wolt / "wolt" / "lodge-theme.txt")
     out = run(wolt)
-    assert out["vars"] == {} and out["dropped"][0]["line"] == 0
-    assert SECRET not in json.dumps(out)
+    assert out == only(LINKED) and SECRET not in json.dumps(out)
 
 
-def test_a_linked_folder_is_not_followed(wolt, tmp_path):
+def test_a_linked_inner_folder_is_not_followed(wolt, tmp_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    (elsewhere / "lodge-theme.txt").write_text("color-acc: #2f6fd0\n")
+    (elsewhere / "lodge-theme.txt").write_text("color-acc: #abcdef\n")
     (wolt / "wolt").rmdir()
-    os.symlink(elsewhere, wolt / "wolt")
-    assert run(wolt) == {"vars": {}, "dropped": [{"line": 0, "why": "the theme file is not in the wolt's own folder"}]}
+    os.symlink(elsewhere, wolt / "wolt", target_is_directory=True)
+    assert run(wolt) == only(LINKED)
+
+
+def test_a_wolt_folder_that_is_a_link_is_refused(tmp_path):  # the review's ROOT_LINK probe
+    outside = tmp_path / "outside"
+    (outside / "wolt").mkdir(parents=True)
+    (outside / "wolt" / "lodge-theme.txt").write_text("color-acc: #abcdef\n")
+    os.symlink(outside, tmp_path / "rocky", target_is_directory=True)
+    assert run(tmp_path / "rocky") == only("the wolt's folder can't be opened (links are not followed)")
+
+
+def test_swapping_a_folder_for_a_link_mid_read_never_reads_outside(wolt, tmp_path, monkeypatch):
+    """The review's PARENT_SWAP probe: once the walk holds a folder open, replacing that folder by a link to somewhere
+    else changes nothing it reads."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "lodge-theme.txt").write_text("color-acc: #abcdef\n")
+    put(wolt, "color-acc: #111111\n")
+    real_open, swapped = os.open, []
+    def swap(path, flags, *args, **kwargs):
+        if path == "lodge-theme.txt" and not swapped:
+            swapped.append(1)
+            (wolt / "wolt").rename(wolt / "old-wolt")
+            os.symlink(outside, wolt / "wolt", target_is_directory=True)
+        return real_open(path, flags, *args, **kwargs)
+    monkeypatch.setattr(theme.os, "open", swap)
+    out = run(wolt)
+    assert swapped
+    assert "#abcdef" not in json.dumps(out)
+    assert out["vars"] == {"--color-acc": "#111111"}
+
+
+def test_swapping_before_the_walk_is_refused(wolt, tmp_path, monkeypatch):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "lodge-theme.txt").write_text("color-acc: #abcdef\n")
+    put(wolt, "color-acc: #111111\n")
+    real_open, swapped = os.open, []
+    def swap(path, flags, *args, **kwargs):
+        if path == "wolt" and not swapped:
+            swapped.append(1)
+            (wolt / "wolt").rename(wolt / "old-wolt")
+            os.symlink(outside, wolt / "wolt", target_is_directory=True)
+        return real_open(path, flags, *args, **kwargs)
+    monkeypatch.setattr(theme.os, "open", swap)
+    assert run(wolt) == only(LINKED)
+
+
+def test_a_hard_link_is_refused(wolt, tmp_path):
+    private = tmp_path / "private.txt"
+    private.write_text("color-acc: #abcdef\n")
+    os.link(private, wolt / "wolt" / "lodge-theme.txt")
+    assert run(wolt) == only("the theme file has more than one link")
 
 
 def test_a_directory_is_not_a_theme(wolt):
@@ -212,33 +328,42 @@ def test_a_directory_is_not_a_theme(wolt):
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes here")
 def test_a_named_pipe_does_not_hang(wolt):
     os.mkfifo(wolt / "wolt" / "lodge-theme.txt")
-    assert run(wolt) == {"vars": {}, "dropped": [{"line": 0, "why": "the theme file is not a plain file"}]}
+    assert run(wolt) == only("the theme file is not a plain file")
 
 
 def test_too_big(wolt):
-    (wolt / "wolt" / "lodge-theme.txt").write_text("# x\n" * (17 * 1024 // 4))
-    assert run(wolt) == {"vars": {}, "dropped": [{"line": 0, "why": "the theme file is over 16 KB"}]}
+    put(wolt, "# x\n" * (17 * 1024 // 4))
+    assert run(wolt) == only("the theme file is over 16 KB")
 
 
 @pytest.mark.parametrize("data, why", [(b"color-acc: #2f6fd0\n\0\n", "the theme file is not text"),
                                        (b"color-acc: #2f6fd0\n\xff\xfe\n", "the theme file is not UTF-8 text")])
 def test_binary(wolt, data, why):
     (wolt / "wolt" / "lodge-theme.txt").write_bytes(data)
-    assert run(wolt) == {"vars": {}, "dropped": [{"line": 0, "why": why}]}
+    assert run(wolt) == only(why)
 
 
 def test_never_raises(wolt, tmp_path):
-    (wolt / "wolt" / "lodge-theme.txt").write_text("color-acc: #2f6fd0\n")
+    put(wolt, "color-acc: #2f6fd0\n")
     broken = tmp_path / "tokens.json"
     broken.write_text("{not json")
-    assert theme.theme(wolt / "wolt" / "lodge-theme.txt", wolt, broken) == {"vars": {}, "dropped": [{"line": 0, "why": "the theme could not be read"}]}
-    assert theme.theme(wolt / "wolt" / "lodge-theme.txt", wolt, tmp_path / "missing.json")["vars"] == {}
-    assert theme.theme(None, wolt, TOKENS_JSON)["vars"] == {}
+    assert theme.theme(wolt, broken) == only("the theme could not be read")
+    assert theme.theme(wolt, tmp_path / "missing.json") == only("the theme could not be read")
+    bad_pair = json.loads(TOKENS_JSON.read_text())
+    bad_pair["pairs"].append({"fg": "color-nope", "bg": "color-paper", "min": 3})
+    broken.write_text(json.dumps(bad_pair))
+    assert theme.theme(wolt, broken) == only("the theme could not be read")
+    assert theme.theme(None, TOKENS_JSON)["vars"] == {}
 
 
-def test_checker_cli(wolt, capsys):
+def test_checker_cli(wolt, capsys, tmp_path):
+    put(wolt, "color-acc: #2f6fd0\nz-index-sheet: 1\n")
     f = wolt / "wolt" / "lodge-theme.txt"
-    f.write_text("color-acc: #2f6fd0\nz-index-sheet: 1\n")
     assert theme.main(["theme.py", "--check", str(f), "--tokens", str(TOKENS_JSON)]) == 1
     out = capsys.readouterr().out
     assert "ok      color-acc: #2f6fd0" in out and "dropped line 2: not a name a theme may change" in out
+    private = tmp_path / "private.txt"
+    private.write_text(SECRET)
+    os.symlink(private, tmp_path / "link.txt")
+    assert theme.main(["theme.py", "--check", str(tmp_path / "link.txt"), "--tokens", str(TOKENS_JSON)]) == 1
+    assert SECRET not in capsys.readouterr().out
