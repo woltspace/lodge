@@ -210,6 +210,13 @@ def keep(thread: str, wolt: str, **changes) -> dict:
     return {"thread": thread, "wolt": wolt, **data}
 
 
+def answered(c: dict | None) -> None:
+    """A wolt whose whole answer is an action line (/react, /rename, /hat, ...) has answered: the chat stops showing it
+    as working. A wolt that acts and then keeps working shows as not working until its next words."""
+    if c:
+        keep(c["thread"], c["wolt"], working_until=None)
+
+
 def member_now(c: dict | None) -> bool:
     """A group member's slot speaks for its wolt only while that wolt is in the group now and the group is open: its
     route, or the uuid behind it, is not a pass that outlives a removal. Read under the lock that changes members, on
@@ -1795,9 +1802,11 @@ async def on_send(frame: dict) -> dict:
         return {"status": "refused", "error": f"{action[0]} works only from a wolt's named session"}
     if action == ["/group-open"]:
         try:
-            return {"status": "delivered", "message_id": group_open(plain(body, wolt), wolt, session, c)}
+            opened = group_open(plain(body, wolt), wolt, session, c)
         except GroupRefused as no:
             return {"status": "refused", "error": str(no)}
+        answered(c if c and c["wolt"] == wolt else None)
+        return {"status": "delivered", "message_id": opened}
     if not session:
         from connector_contract import CAPABILITIES
         if "sender_session" not in CAPABILITIES or not c:
@@ -1873,7 +1882,10 @@ async def on_send(frame: dict) -> dict:
         if not c:
             return {"status":"refused", "error":"a page change needs its chat"}
         code, result = board_change(pid, {"kind":"wolt", "name":wolt}, op, thread=c.get("parent",c["thread"]), writer=session)
-        return {"status":"delivered", "message_id":pid} if code == 200 else {"status":"refused", **result}
+        if code != 200:
+            return {"status":"refused", **result}
+        answered(c if c["wolt"] == wolt else None)
+        return {"status":"delivered", "message_id":pid}
     if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/hat"]:
         words = text.split()
         if not c or c["wolt"] != wolt or len(words) != 2 or not re.fullmatch(r"-|[a-z0-9][a-z0-9_-]{0,31}", words[1]):
@@ -1886,6 +1898,7 @@ async def on_send(frame: dict) -> dict:
         w = next((x for x in wolts() if x["wolt"] == wolt), {"owner": "", "creature": "raccoon"})
         note = append("wolt", wolt=wolt, owner=w["owner"], creature=w["creature"], thread=c.get("parent", c["thread"]), text=line,
                       meta={"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        answered(c)
         return {"status": "delivered", "message_id": note["id"]}
     if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] in (["/group-add"], ["/group-leave"]):
         words = text.split()
@@ -1896,6 +1909,7 @@ async def on_send(frame: dict) -> dict:
             note = change_members(c, wolt, session, words[1][1:] if adding else None)
         except MembersRefused as no:
             return {"status": "refused", "error": str(no)}
+        answered(c)
         return {"status": "delivered", "message_id": note["id"]}
     if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/rename"]:
         name = text[len("/rename"):].strip()
@@ -1909,6 +1923,7 @@ async def on_send(frame: dict) -> dict:
         w = next((x for x in wolts() if x["wolt"] == wolt), {"owner": "", "creature": "raccoon"})
         note = append("wolt", wolt=wolt, owner=w["owner"], creature=w["creature"], thread=root, text=line,
                       meta={"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        answered(c)
         return {"status": "delivered", "message_id": note["id"]}
     if session and frame.get("method") == "message" and text.startswith("/react "):
         parts = text.split()
@@ -1917,6 +1932,7 @@ async def on_send(frame: dict) -> dict:
         code, reply = react(parts[1], "" if parts[2] == "-" else parts[2], c)
         if code != 200:
             return {"status": "refused", "error": reply["error"]}
+        answered(c)
         return {"status": "delivered", "message_id": reply["of"]}
     if not c:  # a session writing to you first: a chat of its own, which your answer continues with that session
         if not wolt or wolt not in {w["wolt"] for w in wolts()}:

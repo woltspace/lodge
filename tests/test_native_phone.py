@@ -1015,6 +1015,49 @@ def test_a_member_leaves_but_never_the_lead_or_below_two(phone):
     assert got["status"] == "refused"  # not a group route
 
 
+def test_a_wolt_whose_whole_answer_is_a_reaction_is_no_longer_working(phone):
+    c, _ = new_chat(phone)
+    S = "softie-react-chat-123456"
+    c = phone.keep(c["thread"], "softie", chosen=True, session=S)
+    m = phone.append("human", email=ME, text="did it work?", thread=c["thread"])
+    asyncio.run(phone.hand_in(c, m))
+    assert phone.state(0)["working_in"] == {"softie": [c["thread"]]}
+    refused = asyncio.run(phone.on_send(notification(phone.route_of(c), "/react nothing-here 👍", S)))
+    assert refused["status"] == "refused" and phone.state(0)["working_in"] == {"softie": [c["thread"]]}
+    assert asyncio.run(phone.on_send(notification(phone.route_of(c), "/react last 👍", S)))["status"] == "delivered"
+    assert phone.state(0)["working_in"] == {}
+
+
+def working(phone, c):
+    phone.keep(c["thread"], c["wolt"], working_until=time.time() + 300)  # as hand_in marks it
+    assert phone.state(0)["working_in"] == {c["wolt"]: [c.get("parent", c["thread"])]}
+
+
+@pytest.mark.parametrize("line", ["/rename Dam plans", "/hat beret", "/group-open @commie Dam review\nfirst words", "/page-change"])
+def test_a_wolt_whose_whole_answer_is_an_action_line_is_no_longer_working(phone, tmp_path, line):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    phone.set_look = lambda wolt, look: (200, {"ok": True})
+    c, _ = new_chat(phone)
+    S = "softie-act-chat-123456"
+    c = phone.keep(c["thread"], "softie", chosen=True, session=S)
+    if line == "/page-change":
+        (tmp_path / "plan.html").write_text("<title>Plan</title><p>First</p>")
+        frame = dict(notification(phone.route_of(c), "here", S), method="document", filename="plan.html", path=str(tmp_path / "plan.html"))
+        line = "/page-change " + asyncio.run(phone.on_send(frame))["message_id"] + ' {"value":5}'
+    working(phone, c)
+    assert asyncio.run(phone.on_send(notification(phone.route_of(c), line, S)))["status"] == "delivered"
+    assert phone.state(0)["working_in"] == {}
+
+
+@pytest.mark.parametrize("who,line", [("softie", "/group-add @astre"), ("otto", "/group-leave")])
+def test_a_member_whose_whole_answer_is_a_group_change_is_no_longer_working(phone, who, line):
+    thread, slot = three_wolt_group(phone)
+    c = phone.keep(uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + who).hex, who, parent=thread)
+    working(phone, c)
+    assert asyncio.run(phone.on_send(notification(slot(who), line, who + "-x-chat-123456")))["status"] == "delivered"
+    assert phone.state(0)["working_in"] == {}
+
+
 def test_voice_upload_and_playback(door):
     phone, ask = door
     cookie = log_in(phone, ask)
