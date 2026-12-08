@@ -216,8 +216,8 @@ export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }
 }
 
 // a lodge phone, the wolt's card: what drives it (harness, model), its hat, and the ways in: its chat or a new one
-const HARNESS: Record<string, string> = { claude: "Claude Code", codex: "Codex", openai: "Codex", antigravity: "Antigravity", agy: "Antigravity", gemini: "Gemini", opencode: "OpenCode", hermes: "Hermes", pi: "Pi" };
-const MODEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" };
+export const HARNESS: Record<string, string> = { claude: "Claude Code", codex: "Codex", openai: "Codex", antigravity: "Antigravity", agy: "Antigravity", gemini: "Gemini", opencode: "OpenCode", hermes: "Hermes", pi: "Pi" };
+export const MODEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" };
 function WoltMore({ w, color, hat, onMessage, onNewChat }: { w: Wolt; color: string; hat: string; onMessage?: (wolt: string) => void; onNewChat?: (wolt: string) => void }) {
   const harness = w.harness ? HARNESS[w.harness] || w.harness : "", model = w.model ? MODEL[w.model] || w.model : "";
   return <>
