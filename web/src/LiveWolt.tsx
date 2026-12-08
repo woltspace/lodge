@@ -51,14 +51,3 @@ export function LiveGroup({ wolts, size = 24, most = 3, unread = 0 }: {
     {more > 0 && <span className="lw-more">+{more}</span>}
   </span>;
 }
-
-// The context "log" for the chat header: how much context the session has left, as a log that gets gnawed down.
-// left = 0..1 (1 = fresh session, 0 = full). Under 25% the log turns ember red, which is the moment to start fresh.
-// The phone does not have this number today; it needs a field from the lodge.
-export function LogBar({ left, width = 72, label = true }: { left: number; width?: number; label?: boolean }) {
-  const f = Math.max(0, Math.min(1, left)), low = f < 0.25;
-  return <span className="lw-logbar" title={`context left: ${Math.round(f * 100)}%`} style={{ "--w": `${width}px`, "--f": f } as CSSProperties}>
-    <span className="lw-logbar-track"><span className={`lw-logbar-wood ${low ? "lw-low" : ""}`} /><span className="lw-logbar-end" /></span>
-    {label && <span className="lw-logbar-n">{Math.round(f * 100)}%</span>}
-  </span>;
-}
