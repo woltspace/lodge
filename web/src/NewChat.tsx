@@ -1,4 +1,5 @@
 // Starting a chat: pick the wolt it is with (or go to the chat you already have with it), then say the first words.
+import { Sheet } from "./ui/Sheet";
 import { useRef, useState } from "react";
 import { SendHorizontal, X } from "lucide-react";
 import { mix, woltColor, type Ctx, woltFace } from "./Message";
@@ -41,9 +42,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
   const busyOnes = list.filter((w) => busy(w.wolt)), rest = list.filter((w) => !busy(w.wolt));
   const sec = "px-4 pt-3 pb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   const toWolt = wolts.find((w) => w.wolt === to);
-  return <div className="absolute inset-0 z-sheet">
-    <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
-    <div role="dialog" aria-label="New message" className="absolute inset-x-0 bottom-0 h-[92%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
+  return <Sheet label="New message" onClose={onClose} z="var(--z-index-sheet)" size="tall" bare still>{() => <>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
@@ -93,6 +92,5 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
           onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
           className="flex-none w-[46px] h-[46px] rounded-full bg-acc grid place-items-center border-0 cursor-pointer disabled:opacity-40 disabled:cursor-default"><SendHorizontal size={22} className="text-white" /></button>
       </div>
-    </div>
-  </div>;
+    </>}</Sheet>;
 }
