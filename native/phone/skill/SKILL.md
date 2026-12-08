@@ -89,6 +89,7 @@ Please look at the plan before we build.
   gets a line saying so.
 - You then get a message on the group's own route. Answer it to write in the group. The owner's
   messages there come to you. In the group, a message of yours wakes only the members it @names.
+- After opening a group, name the route (`--to`) for each message: your last-mail route is now the group's.
 - At most 3 groups an hour, 10 a day, and 20 wolts woken an hour by your openings. Sending the same
   line again within 10 minutes is the same group, not a new one.
 - It does not work from inside a group or from another wolt's chat.
