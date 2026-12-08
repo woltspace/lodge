@@ -9,7 +9,7 @@ import { Map as MapIcon, Bell, BellOff, BellRing, Columns2, FileText, Home as Ho
 import { Command } from "cmdk";
 import { DockviewReact, Orientation, SplitviewReact, themeLight, type ISplitviewPanelProps, type SplitviewApi, type SplitviewReadyEvent, type DockviewApi, type DockviewGroupPanel, type DockviewReadyEvent, type IDockviewPanelHeaderProps, type IDockviewPanelProps } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
-import { Feed } from "./App";
+import { ChatView } from "./App";
 import { DeskList, LodgeHome, Members, Rail, TrayRail, TrayTabs, WoltsPage, titled, waits } from "./Lodge";
 import { LiveGroup, LiveWolt } from "./LiveWolt";
 import * as Popover from "@radix-ui/react-popover";
@@ -51,9 +51,6 @@ const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 // lodge named its address as one this page may frame; else a link to it in the browser. One frame, one switch, for
 // the chat tab and the map's popup alike.
 const chatList = (d: { replies: Map<string, Msg[]> }, chat: Chat) => [chat.root, ...(d.replies.get(chat.id) || [])];
-function TerminalFrame({ url, wolt }: { url: string; wolt: string }) {
-  return <div className="flex-1 min-h-0 relative"><iframe key={url} src={url} title={`${wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-terminal" /></div>;
-}
 function FaceSwitch({ view, set, term, tall }: { view: Face; set: (v: Face) => void; term: { link: string; frame: string }; tall?: boolean }) {
   const pad = tall ? "py-1" : "py-0.5";
   const seg = (v: Face, label: string) => <button type="button" onClick={() => set(v)} className={`px-2.5 ${pad} rounded-full border-0 font-mono text-small cursor-pointer ${view === v ? "bg-acc text-white" : "bg-transparent text-ink"}`}>{label}</button>;
@@ -124,9 +121,9 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   const showTerm = view === "term" && !!term.frame;
   const talk = <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-paper text-ink">
     {toggle}
-    {showTerm ? <TerminalFrame url={term.frame} wolt={wolt} /> : <>
     {/* a page tapped in this chat opens where opener.ts says: this tab's own side (in a group, which has none, a tab) */}
-    <Feed list={[chat.root, ...(d.replies.get(chat.id) || [])]} ctx={{ ...d.ctx, openPage: (id: string) => to.open({ kind: "page", id, thread: chat.id }, "chat") }} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></>}
+    <ChatView list={[chat.root, ...(d.replies.get(chat.id) || [])]} ctx={{ ...d.ctx, openPage: (id: string) => to.open({ kind: "page", id, thread: chat.id }, "chat") }} state={d.state} stick={stick} place={chat.id}
+      terminal={showTerm ? { url: term.frame, wolt } : undefined} />
   </div>;
   const box2 = showTerm ? null : <div className="flex-none relative border-t border-line">{d.composer(chat)}</div>;  // in the terminal you type into the terminal itself  // the message box, the whole width of the tab: under the chat and under its side
   if (!wolt) return <div className="h-full min-h-0 flex flex-col"><div className="flex-1 min-h-0 flex">{talk}</div>{box2}</div>;
@@ -209,8 +206,8 @@ function MapTab() {
           <div><p className="m-0 mb-3 text-body text-ink-soft">No chat with <b className="text-ink">{pop}</b> yet.</p>
             <button type="button" onClick={() => { const w = pop; setPop(""); (d.newWith || d.toWolt)(w); }} className="h-10 px-4 rounded-full border-0 bg-acc text-white font-mono text-ui font-semibold cursor-pointer">Start a chat</button></div></div>
         : view === "term" && term.frame
-        ? <TerminalFrame url={term.frame} wolt={chat.wolt} />
-        : <><div className="flex-1 min-h-0 flex flex-col"><Feed list={list} ctx={d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></div>
+        ? <ChatView list={list} ctx={d.ctx} state={d.state} stick={stick} place={chat.id} terminal={{ url: term.frame, wolt: chat.wolt }} />
+        : <><div className="flex-1 min-h-0 flex flex-col"><ChatView list={list} ctx={d.ctx} state={d.state} stick={stick} place={chat.id} /></div>
           <div className="flex-none relative border-t border-line">{d.composer(chat)}</div></>}
     </div>}
   </div>;

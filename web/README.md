@@ -67,6 +67,9 @@ all go through one `open(surface, from)`: `openHere` in `App.tsx`, which opens a
 dock's own places (tabs, a chat's side, the terminal face) to the dock's `open`. A dock chat tab registers its side
 with the dock, so the side is opened like anything else. `siteFor` in `App.tsx` is the one choice of how a site is
 drawn: live from the lodge's address when the page may frame it (`TrustedSite`), else sealed (`SiteView`).
+A chat's body is one `ChatView` (in `App.tsx`, beside `Feed`): its messages, or its terminal when that face is on. The
+dock's chat tab, the dock map's popup and the phone's chat sheet all draw it; each keeps its own header and message
+box. A wolt tapped on the phone's map opens its chat where `place()` says (a popup over the map).
 
 ## Talking to the lodge
 
