@@ -32,7 +32,7 @@ const SAVED = "lodge-dock-layout", LIST_W = "lodge-dock-list";  // remembered on
 const Slots = createContext<{ list: ReactNode; tabs: ReactNode }>({ list: null, tabs: null });
 const Slot = ({ params }: ISplitviewPanelProps<{ slot: "list" | "tabs" }>) => <div className="h-full w-full min-h-0 min-w-0 flex">{useContext(Slots)[params.slot]}</div>;
 const SIDES = { slot: Slot };
-const CHAT_TABS = 6, SIDE_ON = "lodge-dock-side", SIDE_W = "lodge-dock-side-w", SIDE_OFF = "lodge-dock-side-off";
+const CHAT_TABS = 6, SIDE_ON = "lodge-dock-side", SIDE_W = "lodge-dock-side-w", SIDE_OFF = "lodge-dock-side-off", SIDE_AT = "lodge-dock-side-at";
 type Push = { state: "ask" | "on" | "off" | "none"; turnOn: () => void };  // this device's notifications (push.ts)
 
 // A chat's tab holds the chat and, beside it, what its wolt shows you: its site, its board, the pages it sent here.
@@ -60,8 +60,11 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   const items = [{ key: "site", label: "Site" }, ...(term ? [{ key: "term", label: "Terminal" }] : []), ...(wolt && d.state.status?.[wolt] ? [{ key: "board", label: "Board" }] : []),
     ...[...new Map(pages.filter((x) => !off.includes(x.id)).map((x) => [x.title || x.id, x])).values()].slice(-6).reverse().map((x) => ({ key: "p:" + x.id, label: x.title || "page" }))];  // one tab per title: a page sent again under the same name takes the earlier one's place
   const [open, setOpen] = useState(() => stored(SIDE_ON, "1") === "1");
-  const [at, setAt] = useState("");
-  const here = items.some((t) => t.key === at) ? at : items.find((t) => t.key.startsWith("p:"))?.key || (items.some((t) => t.key === "board") ? "board" : "site");
+  // what the side shows, remembered per chat on this computer: a tab that comes back on screen shows what you left it on.
+  // With nothing picked yet it shows the newest page, else the site; the board only when you pick it.
+  const [at, setAtNow] = useState(() => { try { const v = JSON.parse(stored(SIDE_AT, "{}"))[params.thread]; return typeof v === "string" ? v : ""; } catch { return ""; } });
+  const setAt = (k: string) => { setAtNow(k); try { store(SIDE_AT, JSON.stringify({ ...JSON.parse(stored(SIDE_AT, "{}")), [params.thread]: k })); } catch { /* not remembered */ } };
+  const here = items.some((t) => t.key === at) ? at : items.find((t) => t.key.startsWith("p:"))?.key || "site";
   // a page the wolt sends while you are here comes to the front by itself (not the ones that were already there)
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -74,7 +77,10 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   const box = useRef<HTMLDivElement>(null);
   // how wide the side is: what you last dragged it to, else a little under half; never so wide that the chat is squeezed
   const sideWidth = (all: number) => Math.max(280, Math.min(Number(stored(SIDE_W, "0")) || Math.round(all * 0.45), all - 340));
-  const fit = () => { const side = split.current?.getPanel("side"), all = box.current?.clientWidth || 0; if (side && all) side.api.setSize({ size: openNow.current ? sideWidth(all) : 36 }); };
+  // a tab too narrow for the chat and a usable side shows the side folded to its strip, never squeezed into a sliver
+  const [roomy, setRoomy] = useState(true);
+  const fit = () => { const side = split.current?.getPanel("side"), all = box.current?.clientWidth || 0; if (!side || !all) return;
+    const wide = all >= 300 + 280; setRoomy(wide); side.api.setSize({ size: openNow.current && wide ? sideWidth(all) : 36 }); };
   const openNow = useRef(open); openNow.current = open;
   const sides = (e: SplitviewReadyEvent) => {
     split.current = e.api;
@@ -104,7 +110,7 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   if (!wolt) return <div className="h-full min-h-0 flex flex-col"><div className="flex-1 min-h-0 flex">{talk}</div>{box2}</div>;
   const face = woltFace(wolt, d.state.members.wolts.find((x) => x.wolt === wolt)?.creature), status = d.state.status?.[wolt];
   const answer = (text: string) => d.say(chat.id, text);
-  const side = !open ? <TrayRail wolt={wolt} onOpen={() => fold(true)} /> : <div className="lodge-side flex-1 min-w-0 min-h-0 flex flex-col border-l border-line bg-paper">
+  const side = !open || !roomy ? <TrayRail wolt={wolt} onOpen={() => fold(true)} /> : <div className="lodge-side flex-1 min-w-0 min-h-0 flex flex-col border-l border-line bg-paper">
     <TrayTabs items={items} at={here} wolt={wolt} site onPick={(k) => { setAt(k); if (k === "board") setPlain(false); }} onMin={() => fold(false)} onDrop={(k) => { const title = pages.find((x) => x.id === k.slice(2))?.title; setOff((was) => [...was, ...pages.filter((x) => x.id === k.slice(2) || (!!title && x.title === title)).map((x) => x.id)]); }} />
     <div className="flex-1 min-h-0 relative overflow-hidden [transform:translateZ(0)] [&_[aria-label='Close_the_page']]:hidden [&_[aria-label='Close_the_board']]:hidden">
       {here === "site" ? d.site(wolt)

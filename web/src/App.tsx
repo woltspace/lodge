@@ -1195,7 +1195,9 @@ export function App() {
     if (was.thread === thread && id && id !== was.id && (sheet || (trayFits && trayOpen))) { trayMemo.current[thread] = "p:" + id; setSiteOn(false); setBoard(null); setPaging(id); }
   }, [thread, trayPages[0]?.id]);
   // an open tray is never empty while its chat has something to show: with nothing picked, it takes the newest page, or else the board
+  // Not under the dock: each chat tab there keeps its own side, and a board opened from here would be a new tab each time.
   useEffect(() => {
+    if (dockRef.current) return;
     if (!(sheet || (trayFits && thread && trayOpen)) || paging || boardOn || siteOn) return;
     if (trayPages[0]) setPaging(trayPages[0].id); else if (trayWolt && state.status?.[trayWolt]) openBoard(trayWolt);
   }, [lodgeDesk, broad, sheet, thread, trayOpen, paging, boardOn, siteOn, trayPages[0]?.id]);
@@ -1204,7 +1206,7 @@ export function App() {
   useEffect(() => {
     if (trayFor.current === thread) return;
     trayFor.current = thread;
-    if (!lodgeDesk || !broad) return;
+    if (!lodgeDesk || !broad || dockRef.current) return;  // the dock's chat tabs carry their own side
     const want = trayMemo.current[thread] || "", has = !!(trayWolt && state.status?.[trayWolt]);
     setSiteOn(false);
     if (!thread || !trayOpen) { setPaging(""); setBoard(null); }
