@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ExternalLink, LayoutGrid, ListTodo, MessagesSquare, Plus, SquareTerminal, X } from "lucide-react";
 
-const sheet = "absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]";
+const sheet = "absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]";
 
 function Sheet({ label, title, onClose, children }: { label: string; title: string; onClose: () => void; children: ReactNode }) {
   return <div className="absolute inset-0 z-sheet">

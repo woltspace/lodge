@@ -467,7 +467,7 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
       bye();
     }} style={{ ...wallpaper, transform: leaving ? "translateY(100%)" : drag ? `translateY(${Math.max(full ? 0 : -96, drag.dy)}px)` : undefined, opacity: leaving && !chat ? 0 : undefined,
       transition: drag ? "none" : chat ? "transform .22s cubic-bezier(.2,.8,.2,1)" : "top .25s cubic-bezier(.2,.8,.2,1), transform .22s cubic-bezier(.4,0,1,1), opacity .22s ease-in" }}
-      className={`absolute inset-x-0 bottom-0 ${full ? "top-[env(safe-area-inset-top)]" : "top-[calc(env(safe-area-inset-top)+96px)]"} max-w-[640px] mx-auto ${chat ? "bg-paper" : "bg-paper-veil backdrop-blur-sm"} rounded-t-sheet flex flex-col overflow-hidden shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]`}>
+      className={`absolute inset-x-0 bottom-0 ${full ? "top-[env(safe-area-inset-top)]" : "top-[calc(env(safe-area-inset-top)+96px)]"} max-w-[640px] mx-auto ${chat ? "bg-paper" : "bg-paper-veil backdrop-blur-sm"} rounded-t-sheet flex flex-col overflow-hidden shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]`}>
       <div className="flex-none touch-none bg-sheet-grip border-b border-line" style={{ boxShadow: `inset 0 3px 0 ${color}` }}
         {...grip}>
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mt-2" />
@@ -1152,7 +1152,7 @@ export function App() {
   // a picture opened full size: drawn over the phone's page and over the dock alike
   const viewer = viewing && <Viewer urls={viewing.urls} names={viewing.names} at={viewing.at} close={() => setViewing(null)} />;
   const voiceUi = <>
-      {error && <div onClick={() => setError("")} className="absolute left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-overlay font-mono text-xs bg-panel text-acc border border-acc px-3 py-1.5 rounded-lg cursor-pointer shadow-[0_2px_10px_#18100a1f]">&gt; {error}</div>}
+      {error && <div onClick={() => setError("")} className="absolute left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom))] z-overlay font-mono text-xs bg-panel text-acc border border-acc px-3 py-1.5 rounded-lg cursor-pointer shadow-raise">&gt; {error}</div>}
       {listening !== false && <Listening sprite={woltFace(me?.wolt, me?.creature)} audio={listening} onSend={voiceStart} onDone={voice} onBlocked={() => setMicBlocked(true)} />}
   </>;
   // the real message box for one chat, wherever that chat is shown (a dock tab): its words, files, voice and tray go to that chat

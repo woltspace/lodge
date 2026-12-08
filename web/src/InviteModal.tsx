@@ -35,7 +35,7 @@ export function LinkModal({ title, sub, get, note, onClose }: { title: string; s
   const share = () => navigator.share({ title: "shellphone", text: "Join my shellphone room", url }).catch(() => {});
   return <div className="fixed inset-0 z-modal grid place-items-center px-4">
     <div onClick={onClose} className="absolute inset-0 bg-scrim-deep backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
-    <div role="dialog" aria-label={title} className="relative w-[min(440px,100%)] bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden">
+    <div role="dialog" aria-label={title} className="relative w-[min(440px,100%)] bg-paper rounded-2xl shadow-dialog animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden">
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
         <span className="w-9 h-9 rounded-full bg-acc-tint grid place-items-center"><UserPlus size={18} className="text-acc" /></span>
         <div className="flex-1 min-w-0"><div className="font-semibold text-lead">{title}</div><div className="text-note text-dim">{sub}</div></div>

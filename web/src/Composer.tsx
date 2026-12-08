@@ -90,7 +90,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
     onLodgeCommand?.(s.tag);
   };
   const round = "flex-none w-[46px] h-[46px] rounded-full bg-acc grid place-items-center border-0 cursor-pointer";
-  const menu = "absolute left-2.5 right-2.5 bottom-full mb-1 bg-panel border border-line rounded-field overflow-hidden shadow-[0_2px_10px_#18100a1f]";
+  const menu = "absolute left-2.5 right-2.5 bottom-full mb-1 bg-panel border border-line rounded-field overflow-hidden shadow-raise";
   const sec = "px-3.5 pt-2.5 pb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   const who = "flex items-center gap-2.5 w-full text-left px-3.5 py-1.5 border-0 bg-transparent cursor-pointer active:bg-line";
 

@@ -43,7 +43,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
   const toWolt = wolts.find((w) => w.wolt === to);
   return <div className="absolute inset-0 z-sheet">
     <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
-    <div role="dialog" aria-label="New message" className="absolute inset-x-0 bottom-0 h-[92%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
+    <div role="dialog" aria-label="New message" className="absolute inset-x-0 bottom-0 h-[92%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">

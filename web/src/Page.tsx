@@ -15,7 +15,7 @@ export function LinkAsk({ url, close }: { url: string; close: () => void }) {
   return <div className="fixed inset-0 z-viewer flex items-end justify-center" onClick={close}>
     <div className="absolute inset-0 bg-scrim-light animate-[fadein_.12s_ease-out]" />
     <div role="dialog" aria-label="Open this link?" onClick={(e) => e.stopPropagation()}
-      className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-[0_12px_40px_#18100a40] animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
+      className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-lift animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
       <div className="text-ui text-dim">The page wants to open</div>
       <div className="mt-0.5 text-title font-semibold break-all">{u.hostname}</div>
       <div className="mt-0.5 font-mono text-small text-dim break-all line-clamp-3">{u.href}</div>
@@ -111,7 +111,7 @@ export function PageViewer({ id, mark, ctx, close, tab, docked, bare }: { id: st
   };
   // on a computer screen: a window over the chat, the chat faded behind it (a click outside closes it); on a phone, the whole screen
   const wide = !tab && !docked && typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
-  const sheet = <div className={wide ? "relative z-[1] flex flex-col bg-paper w-[min(1100px,92vw)] h-[88vh] rounded-2xl overflow-hidden shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)]" : "fixed inset-0 z-dialog flex flex-col bg-paper"} role="dialog" aria-label={page?.title || "Page"}
+  const sheet = <div className={wide ? "relative z-[1] flex flex-col bg-paper w-[min(1100px,92vw)] h-[88vh] rounded-2xl overflow-hidden shadow-dialog animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)]" : "fixed inset-0 z-dialog flex flex-col bg-paper"} role="dialog" aria-label={page?.title || "Page"}
     style={wide ? undefined : { transform: dy ? `translateY(${dy}px)` : undefined, transition: from.current === null ? "transform .2s" : "none" }}>
     {!bare && <div {...(wide || tab || docked ? {} : pull)} className="flex-none touch-none border-b border-line bg-panel pt-[env(safe-area-inset-top)]">
       {wide || tab || docked ? <div className="h-2" /> : <div className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-line" />}
@@ -190,7 +190,7 @@ export function PageInline({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const open = (e: { stopPropagation: () => void }) => { e.stopPropagation(); ctx.openPage?.(p.id); };
   if (talky) return <PageTile m={m} ctx={ctx} />;
   return <div ref={box} className="mt-1.5 mb-0.5 w-full">
-    <div className="relative w-full overflow-hidden rounded-xl border border-line bg-white shadow-[0_2px_10px_#18100a1f] aspect-[4/5] sm:aspect-video">
+    <div className="relative w-full overflow-hidden rounded-xl border border-line bg-white shadow-raise aspect-[4/5] sm:aspect-video">
       {html && near && !still ? <SealedFrame ref={frame} title={p.title} html={html}
         className="absolute inset-0 h-full w-full border-0" />
         : failed ? <div className="absolute inset-0 grid place-items-center font-mono text-xs text-dim">couldn't load this page here: ⤢ to open it</div>

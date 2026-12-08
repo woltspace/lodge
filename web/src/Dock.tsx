@@ -188,7 +188,7 @@ function MapTab() {
   const term = (() => { try { return chat && d.lodgeBase && termUrl && new URL(termUrl).origin === new URL(d.lodgeBase).origin ? termUrl : ""; } catch { return ""; } })();
   const seg = (v: PopView, label: string) => <button type="button" onClick={() => setView(v)} className={`px-2.5 py-1 rounded-full border-0 font-mono text-small cursor-pointer ${view === v ? "bg-acc text-white" : "bg-transparent text-ink"}`}>{label}</button>;
   return <div className="h-full min-h-0 flex overflow-hidden relative" onPointerDownCapture={pop ? outDown : undefined} onPointerUpCapture={pop ? outUp : undefined}><LodgeMap tab state={d.state} chats={d.chats} onWolt={d.toWolt} onCard={pick} />
-    {pop && <div className="map-pop absolute z-20 right-3 top-14 bottom-3 max-w-[calc(100%-24px)] flex flex-col rounded-2xl overflow-hidden bg-paper text-ink border border-line shadow-[0_10px_40px_#30251840] animate-[fadein_.15s_ease-out]" style={{ width }}>
+    {pop && <div className="map-pop absolute z-20 right-3 top-14 bottom-3 max-w-[calc(100%-24px)] flex flex-col rounded-2xl overflow-hidden bg-paper text-ink border border-line shadow-dock-float animate-[fadein_.15s_ease-out]" style={{ width }}>
       <div role="separator" aria-orientation="vertical" aria-label="Drag to resize" title="Drag to resize" onPointerDown={grab} className="absolute left-0 top-0 bottom-0 w-2 z-10 cursor-ew-resize hover:bg-acc-edge" />
       <div className="flex-none flex items-center gap-2 pl-3 pr-1.5 py-2 border-b border-line bg-pane-head">
         {/* the wolt's card, for now the usual one over the page: a better place for it is still to be found */}
@@ -280,7 +280,7 @@ function Palette({ open, onOpen, api, to, openChat, toggleList, newChat, push, r
   const terms = d.state.terminals || {};
   return <Command.Dialog open={open} onOpenChange={onOpen} label="Do anything" loop
     overlayClassName="fixed inset-0 z-palette-scrim bg-scrim-light"
-    contentClassName="fixed left-1/2 top-[14vh] z-palette w-[min(620px,92vw)] -translate-x-1/2 rounded-2xl border border-line bg-panel text-ink shadow-[0_18px_60px_#18100a59] overflow-hidden">
+    contentClassName="fixed left-1/2 top-[14vh] z-palette w-[min(620px,92vw)] -translate-x-1/2 rounded-2xl border border-line bg-panel text-ink shadow-palette overflow-hidden">
     <Command.Input autoFocus placeholder="Open a chat, a site, a board, a terminal… or move this tab" className="w-full border-0 border-b border-line bg-transparent px-4 py-3.5 font-mono text-body text-ink outline-none placeholder:text-dim" />
     <Command.List className="max-h-[52vh] overflow-y-auto p-1.5">
       <Command.Empty className="px-3 py-6 text-center font-mono text-small text-dim">Nothing by that name.</Command.Empty>
