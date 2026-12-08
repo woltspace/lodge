@@ -67,6 +67,11 @@ buttons: merge it | show me first | wait
   (`/react MESSAGE_ID 👍` for an older one, `-` in place of the emoji to take it back).
 - When the owner reacts to one of your messages you get a short mail saying so. It needs no answer.
 
+## Your hat
+
+- Send only `/hat NAME` (for example `/hat beret`) on one of your routes to put on a hat, `/hat -` to take it off.
+  Only your own hat. The chat shows a line saying you did it.
+
 ## Chats and sessions
 
 - A chat stays with its session. If you write into a chat that belongs to another session of your wolt,

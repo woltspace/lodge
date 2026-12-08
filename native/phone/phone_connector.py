@@ -1726,7 +1726,7 @@ async def on_send(frame: dict) -> dict:
     if not c and named.startswith("c_"):
         return {"status": "refused", "error": "unknown chat route"}
     action = plain(body, wolt or (c or {}).get("wolt", "")).split(maxsplit=1)[:1] if frame.get("method") == "message" else []
-    if action in (["/group-open"], ["/rename"]) and (not session or not wolt):
+    if action in (["/group-open"], ["/rename"], ["/hat"]) and (not session or not wolt):
         return {"status": "refused", "error": f"{action[0]} works only from a wolt's named session"}
     if action == ["/group-open"]:
         try:
@@ -1809,6 +1809,19 @@ async def on_send(frame: dict) -> dict:
             return {"status":"refused", "error":"a page change needs its chat"}
         code, result = board_change(pid, {"kind":"wolt", "name":wolt}, op, thread=c.get("parent",c["thread"]), writer=session)
         return {"status":"delivered", "message_id":pid} if code == 200 else {"status":"refused", **result}
+    if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/hat"]:
+        words = text.split()
+        if not c or c["wolt"] != wolt or len(words) != 2 or not re.fullmatch(r"-|[a-z0-9][a-z0-9_-]{0,31}", words[1]):
+            return {"status": "refused", "error": "use /hat NAME (or /hat - to take it off) on one of your own routes"}
+        hat = "" if words[1] == "-" else words[1]
+        code, result = await asyncio.to_thread(set_look, wolt, {"hat": hat})  # only its own: the wolt the session is
+        if code != 200:
+            return {"status": "refused", "error": result["error"]}
+        line = f"{wolt} put on the {hat}" if hat else f"{wolt} took its hat off"
+        w = next((x for x in wolts() if x["wolt"] == wolt), {"owner": "", "creature": "raccoon"})
+        note = append("wolt", wolt=wolt, owner=w["owner"], creature=w["creature"], thread=c.get("parent", c["thread"]), text=line,
+                      meta={"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        return {"status": "delivered", "message_id": note["id"]}
     if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/rename"]:
         name = text[len("/rename"):].strip()
         if not c or c["wolt"] != wolt or not name:
