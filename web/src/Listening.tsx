@@ -64,7 +64,7 @@ export function Listening({ sprite, audio, onSend, onDone, onBlocked }: { sprite
   };
   const round = "w-[72px] h-[72px] rounded-full grid place-items-center cursor-pointer border-0";
   return (
-    <div className="fixed inset-0 z-[2000] bg-[#18100a55]" data-busy>
+    <div className="fixed inset-0 z-[2000] bg-scrim" data-busy>
       <div role="dialog" aria-label="Listening" className="absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+48px)] max-w-[640px] mx-auto flex flex-col px-[18px] pt-2 pb-[calc(24px+env(safe-area-inset-bottom))] bg-paper rounded-t-[14px] animate-[rise_.22s_ease-out]">
         <div className="w-9 h-[5px] mx-auto mb-4 rounded bg-line" />
         <div className="flex items-center gap-2.5">
@@ -78,7 +78,7 @@ export function Listening({ sprite, audio, onSend, onDone, onBlocked }: { sprite
         <div className="flex-1" />
         <div className="flex justify-center gap-14">
           <div><button type="button" aria-label="Cancel" className={`${round} bg-line`} onClick={() => stop(false)}>
-            <svg viewBox="0 0 24 24" className="w-[30px] h-[30px] fill-none stroke-[#5c4d3c] stroke-[2.6] [stroke-linecap:round]"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            <svg viewBox="0 0 24 24" className="w-[30px] h-[30px] fill-none stroke-ink-soft stroke-[2.6] [stroke-linecap:round]"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
             <span className="block mt-2 text-center text-dim font-mono text-xs">cancel</span></div>
           <div><button type="button" aria-label="Send" className={`${round} bg-go shadow-[0_4px_14px_#2e9d5755]`} onClick={() => stop(true)}>
             <svg viewBox="0 0 24 24" className="w-[30px] h-[30px] fill-none stroke-white stroke-[2.6] [stroke-linecap:round] [stroke-linejoin:round]"><path d="M12 19V5M5 12l7-7 7 7" /></svg></button>

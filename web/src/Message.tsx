@@ -66,7 +66,7 @@ function Player({ src, seconds, seed, guess }: { src?: string; seconds?: number;
       onPointerDown={() => setPressed(true)} onPointerUp={() => setPressed(false)} onPointerLeave={() => setPressed(false)} onPointerCancel={() => setPressed(false)}
       style={{ transform: pressed ? "scale(.85)" : undefined }}
       className="relative flex-none w-8 h-8 rounded-full bg-acc grid place-items-center border-0 cursor-pointer disabled:opacity-40 transition-transform duration-100 touch-manipulation">
-      {want && !sounding && <i className="absolute -inset-[3px] rounded-full border-2 border-[#c4531e33] border-t-acc animate-spin" />}
+      {want && !sounding && <i className="absolute -inset-[3px] rounded-full border-2 border-acc-edge border-t-acc animate-spin" />}
       <svg viewBox="0 0 24 24" className="w-4 h-4 fill-white">{want ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}</svg>
     </button>
     <div className="flex-1 h-7 flex items-center gap-[2px] cursor-pointer" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (a.current && len) a.current.currentTime = ((e.clientX - r.left) / r.width) * len; }}>
@@ -111,7 +111,7 @@ function File({ f, ctx }: { f: FileInfo; ctx: Ctx }) {
   if (IMAGE.test(f.type)) return <img src={f.url} alt={f.name} onClick={() => ctx.view([f.url], 0, [f.name])} className="block max-w-[min(260px,68vw)] max-h-[320px] rounded-lg cursor-zoom-in mb-1" />;
   if (VIDEO.test(f.type)) return <div className="relative w-fit mb-1">
     <video src={f.url} controls playsInline preload="metadata" className="block max-w-[min(260px,68vw)] rounded-lg" />
-    <ShareButton url={f.url} name={f.name} className="absolute top-1.5 right-1.5 bg-[#000a] text-white border-0" />
+    <ShareButton url={f.url} name={f.name} className="absolute top-1.5 right-1.5 bg-photo-badge text-white border-0" />
   </div>;
   return <FileCard f={f} />;
 }
@@ -181,11 +181,11 @@ function Asks({ m, ctx, options, notes, color }: { m: Msg; ctx: Ctx; options: st
       return <button key={o} type="button" data-tap disabled={!live} onClick={(e) => { e.stopPropagation(); ctx.sayIn?.(thread, o); }}
         className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-[11px] border-[1.5px] font-mono font-semibold text-[14px] text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
         style={first ? { background: color, borderColor: color, color: "#fff" }
-          : live ? { background: "#ffffffb8", borderColor: mix(color, "#ffffff", 0.55), color }
-          : on ? { background: "#ffffffb8", borderColor: color, color: "#1d1611" }
-          : { background: "transparent", borderColor: "#18100a18", color: "#8a7b6a" }}>
+          : live ? { background: "var(--color-bubble-glass)", borderColor: mix(color, "#ffffff", 0.55), color }
+          : on ? { background: "var(--color-bubble-glass)", borderColor: color, color: "var(--color-ink-bubble)" }
+          : { background: "transparent", borderColor: "var(--color-bubble-line)", color: "#8a7b6a" }}>
         <span className="min-w-0 break-words">{on ? "✓ " : ""}{o}
-          {notes[i] && <span className="block mt-0.5 font-sans font-normal text-[12.5px] leading-snug" style={{ opacity: first ? 0.9 : 0.75, color: first ? "#fff" : live || on ? "#1d1611" : undefined }}>{notes[i]}</span>}</span>
+          {notes[i] && <span className="block mt-0.5 font-sans font-normal text-[12.5px] leading-snug" style={{ opacity: first ? 0.9 : 0.75, color: first ? "#fff" : live || on ? "var(--color-ink-bubble)" : undefined }}>{notes[i]}</span>}</span>
       </button>; })}
   </div>;
 }

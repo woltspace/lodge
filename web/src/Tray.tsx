@@ -7,7 +7,7 @@ const sheet = "absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto fle
 
 function Sheet({ label, title, onClose, children }: { label: string; title: string; onClose: () => void; children: ReactNode }) {
   return <div className="absolute inset-0 z-[1650]">
-    <div onClick={onClose} className="absolute inset-0 bg-[#18100a55] animate-[fadein_.15s_ease-out]" />
+    <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div role="dialog" aria-label={label} className={sheet}>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />

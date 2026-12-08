@@ -13,7 +13,7 @@ import type { Ctx } from "./Message";
 export function LinkAsk({ url, close }: { url: string; close: () => void }) {
   const u = new URL(url);
   return <div className="fixed inset-0 z-[3000] flex items-end justify-center" onClick={close}>
-    <div className="absolute inset-0 bg-[#18100a40] animate-[fadein_.12s_ease-out]" />
+    <div className="absolute inset-0 bg-scrim-light animate-[fadein_.12s_ease-out]" />
     <div role="dialog" aria-label="Open this link?" onClick={(e) => e.stopPropagation()}
       className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-[0_12px_40px_#18100a40] animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
       <div className="text-[13px] text-dim">The page wants to open</div>
@@ -31,7 +31,7 @@ export function PageTile({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const p = m.page!;
   return <button type="button" data-tap onClick={() => ctx.openPage?.(p.id)}
     className="mt-1 mb-0.5 flex w-[min(260px,68vw)] items-center gap-2.5 rounded-xl border border-line bg-paper px-3 py-2.5 text-left cursor-pointer">
-    <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-[#fbe9df]"><FileCode2 size={20} className="text-acc" /></span>
+    <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-acc-soft"><FileCode2 size={20} className="text-acc" /></span>
     <span className="min-w-0 flex-1">
       <b className="block truncate text-[15px]">{p.title || "Page"}</b>
       {p.line && <span className="block truncate text-[13px] text-dim">{p.line}</span>}
@@ -135,7 +135,7 @@ export function PageViewer({ id, mark, ctx, close, tab, docked, bare }: { id: st
   const asking = ask ? <LinkAsk url={ask} close={() => setAsk("")} /> : null;
   if (!wide) return <>{sheet}{asking}</>;
   return <div className="fixed inset-0 z-[2900] grid place-items-center">
-    <div onClick={close} className="absolute inset-0 bg-[#18100a59] backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
+    <div onClick={close} className="absolute inset-0 bg-scrim-deep backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
     {sheet}{asking}
   </div>;
 }

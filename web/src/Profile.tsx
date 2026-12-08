@@ -86,7 +86,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           {mayWolt && <button type="button" disabled={busy} onClick={() => act(() => setWolt(w!.wolt, w!.paused ? "on" : "paused"))}
             className={`${chip} border-line bg-white ${w!.paused ? "text-acc" : "text-ink"}`}>{w!.paused ? <><Play size={15} />Bring back</> : <><Pause size={15} />Pause</>}</button>}
           {mayWolt && state.me === state.host && state.main !== undefined && <button type="button" disabled={busy} onClick={() => act(() => crown(state.main === w!.wolt ? null : w!.wolt))}
-            className={`${chip} ${state.main === w!.wolt ? "border-acc bg-[#f6e2d6] text-acc" : "border-line bg-white text-ink"}`}><Crown size={15} />{state.main === w!.wolt ? "Main agent ✓" : "Make main agent"}</button>}
+            className={`${chip} ${state.main === w!.wolt ? "border-acc bg-acc-selected text-acc" : "border-line bg-white text-ink"}`}><Crown size={15} />{state.main === w!.wolt ? "Main agent ✓" : "Make main agent"}</button>}
           {mayWolt && (asking
             ? <><button type="button" disabled={busy} onClick={() => act(async () => { const r = await setWolt(w!.wolt, "removed"); if (!r) onClose(); return r; })} className={`${chip} border-acc bg-acc text-white`}>Remove {w!.wolt}</button>
               <button type="button" onClick={() => setAsking(false)} className={`${chip} border-line bg-white text-dim`}>Keep</button></>
@@ -100,7 +100,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
         {working.length > 0 && <>
           <div className={sec}>Working on it now</div>
           {working.map((t) => { const r = byId.get(t); return <button type="button" key={t || "main"} onClick={() => t && onOpen(t)}
-            className="w-full flex items-center gap-2 py-2 px-2.5 mb-1 rounded-xl border border-line bg-[#fffdf6] gnaw-row text-left cursor-pointer">
+            className="w-full flex items-center gap-2 py-2 px-2.5 mb-1 rounded-xl border border-line bg-panel gnaw-row text-left cursor-pointer">
             {t && <ThreadHat id={t} className="w-5 h-5" />}<span className="flex-1 min-w-0 truncate font-mono text-[13px] font-semibold">{t ? threadTitle(r) : "a new chat"}</span><span className="lore font-mono text-[11px] font-semibold">gnawing…</span></button>; })}
         </>}
         {wolts.length > 0 && <>
@@ -191,7 +191,7 @@ export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }
   wolt: string; current: string; terminal?: string; onPick: (name: string) => void; onNew: () => void; onClose: () => void;
 }) {
   return <div className="absolute inset-0 z-[1650]">
-    <div onClick={onClose} className="absolute inset-0 bg-[#18100a55] animate-[fadein_.15s_ease-out]" />
+    <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div role="dialog" aria-label="Sessions" className="absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-[18px] shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />

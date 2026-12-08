@@ -87,7 +87,7 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
       const Tag = href ? "a" : "div";
       return <Tag key={w.wolt} {...(Tag === "a" ? { href, target: "_blank", rel: "noopener noreferrer" } : {})}
         {...(Tag === "div" ? {} : { "data-tap": true, title: `${w.wolt}'s terminal`, "aria-label": `${w.wolt} is working: open its terminal` })}
-        className={`gnaw-row flex-[0_1_300px] min-w-0 flex items-center gap-1.5 pl-[3px] pr-[9px] py-[3px] bg-[#fffdf6ee] border border-line rounded-lg font-mono font-semibold text-xs text-left whitespace-nowrap no-underline ${Tag === "div" ? "" : "cursor-pointer hover:border-acc"}`}>
+        className={`gnaw-row flex-[0_1_300px] min-w-0 flex items-center gap-1.5 pl-[3px] pr-[9px] py-[3px] bg-panel-glass border border-line rounded-lg font-mono font-semibold text-xs text-left whitespace-nowrap no-underline ${Tag === "div" ? "" : "cursor-pointer hover:border-acc"}`}>
         <WorkingLore wolt={w.wolt} creature={w.creature} away={!!away[w.wolt]} />
       </Tag>; })}
   </div>;
@@ -191,8 +191,8 @@ function Viewer({ urls, names, at, close }: { urls: string[]; names?: string[]; 
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); if (e.key === "ArrowRight") go(i + 1); if (e.key === "ArrowLeft") go(i - 1); };
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
   }, [i]);
-  const btn = "fixed w-11 h-11 grid place-items-center rounded-full bg-[#000c] border-2 border-white text-white text-xl cursor-pointer shadow-[0_2px_8px_#0008]";
-  return <div className="fixed inset-0 z-[3000] bg-[#000e]"
+  const btn = "fixed w-11 h-11 grid place-items-center rounded-full bg-viewer-button border-2 border-white text-white text-xl cursor-pointer shadow-[0_2px_8px_#0008]";
+  return <div className="fixed inset-0 z-[3000] bg-viewer"
     // one tap closes (unless zoomed in), two quick taps zoom in where you tapped, or back out
     onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; clearTimeout(tap.current);
       if (Date.now() - lastTap.current < 300) { lastTap.current = 0; zoomers.current[i]?.toggle(e.clientX, e.clientY); return; }
@@ -213,7 +213,7 @@ function Viewer({ urls, names, at, close }: { urls: string[]; names?: string[]; 
       {!zoomed && i < urls.length - 1 && <button type="button" aria-label="Next" onClick={() => go(i + 1)} className={btn + " right-3 top-1/2 -translate-y-1/2 hidden sm:grid"}>›</button>}
     </>}
     <button type="button" aria-label="Close" onClick={close} className={btn + " top-[calc(12px+env(safe-area-inset-top))] right-3"}>✕</button>
-    {!zoomed && <ShareButton key={urls[i]} url={urls[i]} name={names?.[i]} className="fixed top-[calc(12px+env(safe-area-inset-top))] left-3 h-11 min-w-11 bg-[#000c] border-2 border-white text-white shadow-[0_2px_8px_#0008]" />}
+    {!zoomed && <ShareButton key={urls[i]} url={urls[i]} name={names?.[i]} className="fixed top-[calc(12px+env(safe-area-inset-top))] left-3 h-11 min-w-11 bg-viewer-button border-2 border-white text-white shadow-[0_2px_8px_#0008]" />}
   </div>;
 }
 
@@ -451,7 +451,7 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
       {extra && <span className="flex-none max-sm:hidden">{extra}</span>}
       {who}
       {side && <button type="button" aria-label={side.label || (side.on ? "Hide the side pane" : "Show the side pane")} title={side.label || "Who's in it, pages, files"} onClick={side.flip}
-        className={`relative flex-none w-8 h-8 grid place-items-center border-0 bg-transparent cursor-pointer rounded-md hover:bg-[#18100a0d] ${side.on ? "text-ink" : "text-dim"}`}><PanelRight size={17} />
+        className={`relative flex-none w-8 h-8 grid place-items-center border-0 bg-transparent cursor-pointer rounded-md hover:bg-wash ${side.on ? "text-ink" : "text-dim"}`}><PanelRight size={17} />
         {!!side.count && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-acc text-white font-mono font-semibold text-[10px] leading-4 text-center">{side.count}</span>}</button>}
     </div>
     {/* on a phone the top line is full (back, name, faces, side pane): the switch gets a slim line of its own under it */}
@@ -459,7 +459,7 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
     {children}
   </div>;
   return <div className="absolute inset-0 z-[1580]">
-    <div onClick={bye} className={`absolute inset-0 bg-[#18100a55] animate-[fadein_.15s_ease-out] transition-opacity duration-200 ${leaving ? "opacity-0" : ""}`} />
+    <div onClick={bye} className={`absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out] transition-opacity duration-200 ${leaving ? "opacity-0" : ""}`} />
     <div role="dialog" aria-label="Thread" onClick={(e) => {  // like iMessage: a tap on the see-through space beside the messages drops you back to the chat
       const t = e.target as HTMLElement;
       if (t.closest("[data-bubble],[data-composer],button,a,input,textarea,img,audio,video,[role=button],[data-tap]") || !t.closest("[data-feed]")) return;
@@ -467,8 +467,8 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
       bye();
     }} style={{ ...wallpaper, transform: leaving ? "translateY(100%)" : drag ? `translateY(${Math.max(full ? 0 : -96, drag.dy)}px)` : undefined, opacity: leaving && !chat ? 0 : undefined,
       transition: drag ? "none" : chat ? "transform .22s cubic-bezier(.2,.8,.2,1)" : "top .25s cubic-bezier(.2,.8,.2,1), transform .22s cubic-bezier(.4,0,1,1), opacity .22s ease-in" }}
-      className={`absolute inset-x-0 bottom-0 ${full ? "top-[env(safe-area-inset-top)]" : "top-[calc(env(safe-area-inset-top)+96px)]"} max-w-[640px] mx-auto ${chat ? "bg-paper" : "bg-[#f5f1e88c] backdrop-blur-sm"} rounded-t-[18px] flex flex-col overflow-hidden shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]`}>
-      <div className="flex-none touch-none bg-[#fffdf680] border-b border-line" style={{ boxShadow: `inset 0 3px 0 ${color}` }}
+      className={`absolute inset-x-0 bottom-0 ${full ? "top-[env(safe-area-inset-top)]" : "top-[calc(env(safe-area-inset-top)+96px)]"} max-w-[640px] mx-auto ${chat ? "bg-paper" : "bg-paper-veil backdrop-blur-sm"} rounded-t-[18px] flex flex-col overflow-hidden shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]`}>
+      <div className="flex-none touch-none bg-sheet-grip border-b border-line" style={{ boxShadow: `inset 0 3px 0 ${color}` }}
         {...grip}>
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mt-2" />
         <div className={`flex items-center gap-2 ${chat ? "pl-1" : "pl-4"} pr-1.5 pb-1.5`}>

@@ -42,7 +42,7 @@ export function Reactable({ m, ctx, mine, children }: { m: Msg; ctx: Ctx; mine: 
   const pick = (emoji: string) => { close(); ctx.react!(m.id, ctx.myReaction?.(m.id) === emoji ? "" : emoji); };
   const lift = () => (box.current?.querySelector("[data-bubble]") || box.current)!.getBoundingClientRect();
   const emojis = (big: boolean) => QUICK.map((e) => <button key={e} type="button" role="menuitem" aria-label={`React ${e}`} onClick={(ev) => { ev.stopPropagation(); pick(e); }}
-    className={`${big ? "w-10 h-10 text-[24px]" : "w-9 h-9 text-[21px]"} grid place-items-center rounded-full border-0 cursor-pointer leading-none transition-transform active:scale-90 hover:scale-110 ${ctx.myReaction?.(m.id) === e ? "bg-[#18100a14]" : "bg-transparent"}`}>{e}</button>);
+    className={`${big ? "w-10 h-10 text-[24px]" : "w-9 h-9 text-[21px]"} grid place-items-center rounded-full border-0 cursor-pointer leading-none transition-transform active:scale-90 hover:scale-110 ${ctx.myReaction?.(m.id) === e ? "bg-wash-strong" : "bg-transparent"}`}>{e}</button>);
   const acts = [...messageActions(m, ctx), { id: "info", label: "Info", icon: <Info size={19} />, run: () => setInfo(true) }];
   return (
     <div ref={box} className="relative group/react min-w-0 max-w-full [@media(hover:none)]:select-none [-webkit-touch-callout:none]" data-react-own
@@ -61,7 +61,7 @@ export function Reactable({ m, ctx, mine, children }: { m: Msg; ctx: Ctx; mine: 
       }}>
       {children}
       <button type="button" data-tap aria-label="React" onClick={(e) => { e.stopPropagation(); setOpen((o) => (o ? false : { at: "pop" })); }}
-        className={`hidden [@media(hover:hover)]:grid absolute top-1 ${mine ? "-left-8" : "-right-8"} w-7 h-7 place-items-center rounded-full border-0 bg-transparent text-dim cursor-pointer opacity-0 group-hover/react:opacity-100 hover:bg-[#18100a0d] transition-opacity`}>
+        className={`hidden [@media(hover:hover)]:grid absolute top-1 ${mine ? "-left-8" : "-right-8"} w-7 h-7 place-items-center rounded-full border-0 bg-transparent text-dim cursor-pointer opacity-0 group-hover/react:opacity-100 hover:bg-wash transition-opacity`}>
         <SmilePlus size={16} /></button>
       {open && open.at === "pop" && <div className={`absolute z-[40] bottom-full mb-1.5 ${mine ? "right-0" : "left-0"} flex flex-col ${mine ? "items-end" : "items-start"} gap-1.5 animate-[fadein_.12s_ease-out]`}>
         <div role="menu" aria-label="React to this message" className="flex items-center gap-0.5 rounded-full bg-white border border-line shadow-[0_6px_24px_#18100a2e] px-1.5 py-1">{emojis(false)}</div>
@@ -88,7 +88,7 @@ function Dim({ label, onClose, children }: { label: string; onClose: () => void;
   }, []);
   return <div role="dialog" aria-label={label} className={`fixed inset-0 z-[3100] select-none animate-[fadein_.15s_ease-out] ${gone ? "opacity-0" : ""}`}
     onPointerDown={() => { if (gone) return; setGone(true); setTimeout(onClose, 350); }} onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
-    <div className="absolute inset-0 bg-[#18100a59] backdrop-blur-[6px]" />
+    <div className="absolute inset-0 bg-scrim-deep backdrop-blur-[6px]" />
     {children}
   </div>;
 }
@@ -137,7 +137,7 @@ export function Reactions({ m, ctx, mine }: { m: Msg; ctx: Ctx; mine: boolean })
   return <div className={`flex -mt-1.5 relative z-[1] ${mine ? "justify-end pr-1" : "pl-1"}`}>
     <button type="button" data-tap title={names} aria-label={`Reactions: ${names}`} aria-haspopup="dialog"
       onClick={(e) => { e.stopPropagation(); setOpen(true); }}
-      className={`inline-flex items-center gap-0.5 h-6 px-1.5 rounded-full border text-[13px] leading-none cursor-pointer shadow-[0_1px_2px_#18100a1f] ${list.some((r) => r.who === me) ? "bg-[#fff4ec] border-acc" : "bg-white border-line"}`}>
+      className={`inline-flex items-center gap-0.5 h-6 px-1.5 rounded-full border text-[13px] leading-none cursor-pointer shadow-[0_1px_2px_#18100a1f] ${list.some((r) => r.who === me) ? "bg-acc-mine border-acc" : "bg-white border-line"}`}>
       {by.slice(0, 3).map(([emoji]) => <span key={emoji}>{emoji}</span>)}{list.length > 1 && <span className="ml-0.5 font-mono text-[11px] text-dim">{list.length}</span>}
     </button>
     {open && createPortal(<ReactedSheet m={m} ctx={ctx} onClose={() => setOpen(false)} />, document.body)}
@@ -169,11 +169,11 @@ function ReactedSheet({ m, ctx, onClose }: { m: Msg; ctx: Ctx; onClose: () => vo
     return personAvatar(p.name, p.color, worn.people[p.email]);
   };
   const pill = (key: string, label: ReactNode, n: number) => <button key={key} type="button" onClick={() => setOnly(key)} aria-pressed={sel === key}
-    className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-[15px] leading-none cursor-pointer ${sel === key ? "bg-[#fff4ec] border-acc" : "bg-white border-line"}`}>
+    className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-[15px] leading-none cursor-pointer ${sel === key ? "bg-acc-mine border-acc" : "bg-white border-line"}`}>
     {label}<span className="font-mono text-[12px] text-dim">{n}</span></button>;
   return <div role="dialog" aria-label="Who reacted" className="fixed inset-0 z-[3100] flex items-end [@media(min-width:900px)]:items-center justify-center animate-[fadein_.15s_ease-out]"
     onClick={(e) => { e.stopPropagation(); onClose(); }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
-    <div className="absolute inset-0 bg-[#18100a59]" />
+    <div className="absolute inset-0 bg-scrim-deep" />
     <div onClick={(e) => e.stopPropagation()}
       className="relative w-full max-h-[70vh] [@media(min-width:900px)]:w-[400px] [@media(min-width:900px)]:max-h-[60vh] flex flex-col bg-white rounded-t-[22px] [@media(min-width:900px)]:rounded-[18px] shadow-[0_8px_30px_#18100a40] pb-[calc(12px+var(--sab,0px))] animate-[pop_.18s_ease-out]">
       <div className="mx-auto mt-2 w-10 h-1 rounded-full bg-line [@media(min-width:900px)]:hidden" />
@@ -190,7 +190,7 @@ function ReactedSheet({ m, ctx, onClose }: { m: Msg; ctx: Ctx; onClose: () => vo
               {mineRow && <div className="text-[13px] text-dim">Tap to remove</div>}</div>
             <span className="text-[24px] leading-none">{r.emoji}</span></>;
           return mineRow
-            ? <button key={r.who} type="button" onClick={() => ctx.react?.(m.id, "")} className="w-full flex items-center gap-3.5 px-5 py-2 border-0 bg-transparent cursor-pointer hover:bg-[#18100a08]">{row}</button>
+            ? <button key={r.who} type="button" onClick={() => ctx.react?.(m.id, "")} className="w-full flex items-center gap-3.5 px-5 py-2 border-0 bg-transparent cursor-pointer hover:bg-wash-faint">{row}</button>
             : <div key={r.who} className="flex items-center gap-3.5 px-5 py-2">{row}</div>;
         })}
       </div>
@@ -210,7 +210,7 @@ function InfoSheet({ m, onClose }: { m: Msg; onClose: () => void }) {
   ];
   return <div role="dialog" aria-label="Message info" className="fixed inset-0 z-[3100] flex items-end [@media(min-width:900px)]:items-center justify-center animate-[fadein_.15s_ease-out]"
     onClick={(e) => { e.stopPropagation(); onClose(); }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
-    <div className="absolute inset-0 bg-[#18100a59]" />
+    <div className="absolute inset-0 bg-scrim-deep" />
     <div onClick={(e) => e.stopPropagation()}
       className="relative w-full max-h-[70vh] [@media(min-width:900px)]:w-[440px] flex flex-col bg-white rounded-t-[22px] [@media(min-width:900px)]:rounded-[18px] shadow-[0_8px_30px_#18100a40] pb-[calc(12px+var(--sab,0px))] animate-[pop_.18s_ease-out]">
       <div className="mx-auto mt-2 w-10 h-1 rounded-full bg-line [@media(min-width:900px)]:hidden" />

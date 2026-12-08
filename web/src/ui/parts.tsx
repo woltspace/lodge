@@ -27,7 +27,7 @@ export function Action({ icon, label, onClick, main, disabled }: { icon: ReactNo
 export function Actions({ children }: { children: ReactNode }) { return <div className="flex gap-2 pt-1">{children}</div>; }
 
 // a coloured dot for a state: working, waiting, resting, awake, off
-export const DOT = { working: "var(--color-acc)", waiting: "#d9a13a", resting: "#5a6aa8", awake: "var(--color-go)", off: "#c8bba6" } as const;
+export const DOT = { working: "var(--color-acc)", waiting: "var(--color-state-waiting)", resting: "var(--color-state-resting)", awake: "var(--color-go)", off: "var(--color-state-off)" } as const;
 export function Dot({ state, className = "" }: { state: keyof typeof DOT; className?: string }) {
   return <i aria-hidden className={`inline-block flex-none w-[9px] h-[9px] rounded-full ${className}`} style={{ background: DOT[state] }} />;
 }

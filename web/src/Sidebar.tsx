@@ -66,27 +66,27 @@ export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, re
   const row = (i: Item) => {
     const here = i.id === current, busy = ctx.busy?.(i.id) || [], color = threadColor(i.id), who = crew(i);
     return <button key={i.id} type="button" onClick={() => onOpen(i.id)} aria-current={here || undefined} title={`${name(i.last)}: ${preview(i.last)}`}
-      className={`flex w-[calc(100%-12px)] mx-1.5 items-start gap-2.5 py-3 px-2.5 my-0.5 rounded-xl border-0 text-left cursor-pointer ${here ? "" : "bg-transparent hover:bg-[#ffffff90]"}`}
+      className={`flex w-[calc(100%-12px)] mx-1.5 items-start gap-2.5 py-3 px-2.5 my-0.5 rounded-xl border-0 text-left cursor-pointer ${here ? "" : "bg-transparent hover:bg-sidebar-row-hover"}`}
       style={here ? { background: mix(color, "#ffffff", 0.82) } : undefined}>
       <i className="flex-none w-2.5 h-2.5 mt-[6px] rounded-full" style={{ background: color }} />
       <span className="flex-1 min-w-0">
         <span className={`block truncate text-[14px] leading-[22px] ${i.n ? "font-bold text-ink" : "text-[#5a5047]"}`}>{threadTitle(i.r)}</span>
-        <span className={`block truncate mt-0.5 text-[13px] leading-[18px] ${i.n ? "text-[#4a4038]" : "text-dim"}`}>{name(i.last)}: {preview(i.last)}</span>
+        <span className={`block truncate mt-0.5 text-[13px] leading-[18px] ${i.n ? "text-ink-mid" : "text-dim"}`}>{name(i.last)}: {preview(i.last)}</span>
       </span>
       <span className="flex-none flex items-center pl-2 h-[24px]" title={who.map((f) => f.name).join(", ")}>
-        {who.slice(0, 3).map((f) => <img key={f.key} src={f.src} alt="" className={`pixel w-[26px] h-[26px] -ml-2 rounded-full ${f.busy ? "gnaw-img" : ""}`} style={{ filter: "drop-shadow(0 0 1px #efe9de)" }} />)}
+        {who.slice(0, 3).map((f) => <img key={f.key} src={f.src} alt="" className={`pixel w-[26px] h-[26px] -ml-2 rounded-full ${f.busy ? "gnaw-img" : ""}`} style={{ filter: "drop-shadow(0 0 1px var(--color-sidebar))" }} />)}
         {who.length > 3 && <span className="ml-0.5 font-mono text-[10px] text-dim">+{who.length - 3}</span>}</span>
       {i.why ? <span className="flex-none mt-0.5 w-[18px] h-[18px] rounded-full bg-acc text-white text-[11px] font-bold leading-[18px] text-center" title="someone tagged you">@</span>
         : <span className="flex-none font-mono text-[10.5px] leading-[22px] text-dim">{short(ago(i.last.at))}</span>}
     </button>;
   };
   const list = [...needs, ...found.filter((i) => !i.why)];
-  return <aside aria-label="Chats" className={`${full ? "w-full min-w-0 flex-1" : "w-[300px] flex-none border-r border-line"} h-full relative flex flex-col ${full ? "bg-paper" : "bg-[#efe9de]"}`}>
+  return <aside aria-label="Chats" className={`${full ? "w-full min-w-0 flex-1" : "w-[300px] flex-none border-r border-line"} h-full relative flex flex-col ${full ? "bg-paper" : "bg-sidebar"}`}>
       <button type="button" aria-label="New chat" title="New chat" onClick={onNew}
         className="absolute right-3 bottom-[calc(14px+env(safe-area-inset-bottom))] z-10 flex items-center gap-1 h-10 pl-3 pr-4 rounded-full border-0 bg-acc text-white font-semibold text-[14px] cursor-pointer shadow-[0_3px_10px_#18100a40] hover:brightness-110 active:scale-95 transition"><Plus size={18} strokeWidth={2.6} />Chat</button>
     <div className="flex-none flex items-center gap-2 pl-1.5 pr-2 pt-[calc(10px+env(safe-area-inset-top))] pb-2">
-      <GentleButton type="button" aria-label={menu ? "Close menu" : "Menu"} onClick={onMenu} className={`relative ${menu ? "z-[1720]" : ""} w-9 h-9 grid place-items-center border-0 bg-transparent text-acc cursor-pointer rounded-lg hover:bg-[#ffffff80]`}><MenuIcon size={20} /></GentleButton>
-      <img src="/room-icon.png" alt="" className="w-8 h-8 rounded-full ring-1 ring-line bg-[#f5f1e8]" />
+      <GentleButton type="button" aria-label={menu ? "Close menu" : "Menu"} onClick={onMenu} className={`relative ${menu ? "z-[1720]" : ""} w-9 h-9 grid place-items-center border-0 bg-transparent text-acc cursor-pointer rounded-lg hover:bg-sidebar-button-hover`}><MenuIcon size={20} /></GentleButton>
+      <img src="/room-icon.png" alt="" className="w-8 h-8 rounded-full ring-1 ring-line bg-paper" />
       <div className="flex-1 min-w-0 font-mono font-semibold text-acc truncate"><span className="text-dim">~/</span>{title}</div>
     </div>
     {home ? <PullHome onRefresh={onRefresh}>{home}</PullHome> : <>{/* the sky above the faces stays tucked until you pull down for it */}
@@ -98,7 +98,7 @@ export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, re
     {/* who's here, in a slider: Humans | Agents. The switch slides, and the row slides with it. Faces with their hats,
         agents gnawing when they're on something; tap one for its card */}
     <div className="flex-none pb-2 border-b border-line overflow-hidden">
-      <div className="relative mx-3 mb-1.5 grid grid-cols-2 p-[3px] rounded-[10px] bg-[#e3dacb]">
+      <div className="relative mx-3 mb-1.5 grid grid-cols-2 p-[3px] rounded-[10px] bg-well">
         <i className="absolute top-[3px] bottom-[3px] left-[3px] w-[calc(50%-3px)] rounded-[8px] bg-white shadow-[0_1px_3px_#18100a26] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)]"
           style={{ transform: crowd === "agents" ? "translateX(100%)" : "none" }} />
         {(["humans", "agents"] as const).map((c) => <button key={c} type="button" onClick={() => pickCrowd(c)} aria-pressed={crowd === c}
@@ -131,7 +131,7 @@ export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, re
           className={`flex-none w-[56px] flex flex-col items-center p-0 border-0 bg-transparent cursor-pointer ${m.awake ? "" : "opacity-60"}`}>
           <span className={`relative block ${m.busy ? "" : m.awake ? "idle-bob" : ""}`} style={{ animationDelay: `${(i % 5) * -0.6}s` }}>
             <img src={woltAvatar(w.creature, color, worn.wolts[w.wolt], mix(color, "#ffffff", 0.78))} alt="" className={`pixel block w-11 h-11 ${m.busy ? "gnaw-img" : ""}`} />
-            <i className={`absolute right-0.5 bottom-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#efe9de] ${m.busy ? "bg-acc" : m.awake ? "bg-go" : "bg-[#c9bfae]"}`} />
+            <i className={`absolute right-0.5 bottom-0.5 w-2.5 h-2.5 rounded-full border-2 border-sidebar ${m.busy ? "bg-acc" : m.awake ? "bg-go" : "bg-resting"}`} />
           </span>
           <span className="max-w-full truncate font-mono text-[10.5px] font-semibold" style={{ color }}>{w.wolt}{state.main === w.wolt && <span className="text-acc">★</span>}</span>
           {m.busy ? <span key={tick} className="lore new max-w-full truncate font-mono font-semibold text-[9.5px]">{v[(tick + w.wolt.length) % v.length]}</span>

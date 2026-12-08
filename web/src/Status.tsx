@@ -27,18 +27,18 @@ export function StatusLine({ wolt, status, answer, lastAt, onBoard }: { wolt: st
   return <>
     <span className="flex items-center gap-1.5 min-w-0 -ml-1.5 pl-1.5">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex-1 min-w-0 flex items-center gap-1.5 border-0 bg-transparent p-0 text-left cursor-pointer">
-        <i className="flex-none w-[7px] h-[7px] rounded-full bg-[#2f9e5b]" />
+        <i className="flex-none w-[7px] h-[7px] rounded-full bg-working" />
         <span className="min-w-0 truncate text-[12.5px] text-ink">{status.now || "—"}</span>
-        {waiting > 0 && <span className="flex-none rounded-full bg-[#fbf1dc] text-[#9a6b0c] text-[10.5px] font-bold px-1.5 py-px">{waiting} for you</span>}
+        {waiting > 0 && <span className="flex-none rounded-full bg-waiting-bg text-waiting-deep text-[10.5px] font-bold px-1.5 py-px">{waiting} for you</span>}
       </button>
       {onBoard && <button type="button" aria-label={`${wolt}'s board`} onClick={() => { setOpen(false); onBoard(); }}
         className="flex-none h-6 -my-1 inline-flex items-center gap-1 rounded-full border border-line bg-white px-2 text-[11.5px] font-semibold text-acc cursor-pointer active:scale-95 transition-transform"><LayoutDashboard size={12} />Board</button>}
-      <button type="button" aria-label="Hide the status" onClick={() => hide(true)} className="flex-none w-6 h-6 -my-1 grid place-items-center rounded-full border-0 bg-transparent text-dim cursor-pointer active:bg-[#18100a14]"><X size={13} /></button>
+      <button type="button" aria-label="Hide the status" onClick={() => hide(true)} className="flex-none w-6 h-6 -my-1 grid place-items-center rounded-full border-0 bg-transparent text-dim cursor-pointer active:bg-wash-strong"><X size={13} /></button>
     </span>
     {/* the board: drops over the chat from the bar, same paper as the bar, so it reads as the bar unfolding */}
     {open && <div className="absolute left-0 right-0 top-full z-20 px-4 pt-1 pb-3 bg-paper border-b border-line shadow-[0_6px_14px_#18100a1a] animate-[fadein_.12s_ease-out]">
       {status.waiting.map((w, i) => <div key={i} className="mb-2.5">
-        <div className="text-[13.5px]"><b className="text-[#9a6b0c]">Waiting on you: </b>{w.ask}</div>
+        <div className="text-[13.5px]"><b className="text-waiting-deep">Waiting on you: </b>{w.ask}</div>
         {w.choices.length > 0 && <div className="flex gap-1.5 mt-1.5">{w.choices.map((c, j) => <button key={c} type="button" onClick={() => { answer(`↩ ${w.ask}\n${c}`); setOpen(false); }}
           className={`flex-1 h-9 rounded-[10px] text-[13.5px] font-semibold cursor-pointer active:scale-95 transition-transform ${j === 0 ? "bg-acc text-white border-0" : "bg-white border border-line"}`}>{c}</button>)}</div>}
       </div>)}
@@ -82,7 +82,7 @@ export function WoltBoard({ wolt, face, answer, close, fallback }: { wolt: strin
       : <div className="flex-1 grid place-items-center font-mono text-sm text-dim">{gone ? "No board to show right now." : "…"}</div>}
     <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-[10.5px] text-dim">🔒 Sealed, like any page a wolt sends: it can't read the chat, your phone or the internet.</div>
     {say && <div className="fixed inset-0 z-[3000] flex items-end justify-center" onClick={() => setSay("")}>
-      <div className="absolute inset-0 bg-[#18100a40] animate-[fadein_.12s_ease-out]" />
+      <div className="absolute inset-0 bg-scrim-light animate-[fadein_.12s_ease-out]" />
       <div role="dialog" aria-label="Send this?" onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-[0_12px_40px_#18100a40] animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
         <div className="text-[13px] text-dim">Send to {wolt}, as your message</div>
@@ -97,7 +97,7 @@ export function WoltBoard({ wolt, face, answer, close, fallback }: { wolt: strin
   </div>;
 }
 
-const DOT: Record<Event["kind"], string> = { now: "#2f9e5b", asked: "#d99a1e", you: "#c4531e", shipped: "#3b6ea8" };
+const DOT: Record<Event["kind"], string> = { now: "var(--color-working)", asked: "var(--color-waiting)", you: "var(--color-acc)", shipped: "var(--color-shipped)" };
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const dayOf = (t: number) => { const d = new Date(t * 1000), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
   return d.toDateString() === now.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }); };
@@ -119,15 +119,15 @@ export function StatusBoard({ wolt, face, status, history, answer, close, histor
         <div className="min-w-0 flex-1"><div className="font-semibold text-[16px] truncate">{wolt}'s board{historyOnly ? " · history" : ""}</div><div className="text-[12px] text-dim">kept by {wolt}</div></div>
         <button type="button" aria-label="Close the board" onClick={close} className="w-10 h-10 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={22} /></button>
       </div>
-      {!historyOnly && <div className="flex mt-2.5 p-[3px] rounded-[10px] bg-[#18100a0d]">
+      {!historyOnly && <div className="flex mt-2.5 p-[3px] rounded-[10px] bg-wash">
         {(["now", "history"] as const).map((t) => <button key={t} type="button" onClick={() => setTab(t)}
           className={`flex-1 h-8 rounded-lg border-0 text-[13px] font-semibold cursor-pointer ${tab === t ? "bg-white text-ink shadow-[0_1px_3px_#18100a22]" : "bg-transparent text-dim"}`}>{t === "now" ? "Now" : "History"}</button>)}
       </div>}
     </div>
     <div className="flex-1 overflow-y-auto px-4 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
       {tab === "now" ? <>
-        <div className={card}><p className={h}><span className="text-[#2f9e5b]">●</span> Now</p>{status.now || "—"}</div>
-        {status.waiting.length > 0 && <div className={card + " border-[#ecd9a8]"}><p className={h + " !text-[#9a6b0c]"}>Waiting on you · {status.waiting.length}</p>
+        <div className={card}><p className={h}><span className="text-working">●</span> Now</p>{status.now || "—"}</div>
+        {status.waiting.length > 0 && <div className={card + " border-waiting-line"}><p className={h + " !text-waiting-deep"}>Waiting on you · {status.waiting.length}</p>
           {status.waiting.map((w, i) => <div key={i} className={i ? "mt-3" : ""}>{w.ask}
             {w.choices.length > 0 && <div className="flex gap-1.5 mt-1.5">{w.choices.map((c, j) => <button key={c} type="button" onClick={() => { answer(`↩ ${w.ask}\n${c}`); close(); }}
               className={`flex-1 h-9 rounded-[10px] text-[13.5px] font-semibold cursor-pointer active:scale-95 transition-transform ${j === 0 ? "bg-acc text-white border-0" : "bg-white border border-line"}`}>{c}</button>)}</div>}</div>)}</div>}

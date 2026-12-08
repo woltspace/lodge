@@ -177,7 +177,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
 @keyframes bob { 50% { translate: 0 -2px; } }
 @keyframes glow { 50% { box-shadow: 0 0 0 1px #c4531e44, 0 2px 12px #c4531e22; } }
 @keyframes step { from { transform: translateY(6px); opacity: 0; } }
-@keyframes landed { 0%, 45% { background: #c4531e2e; } }
+@keyframes landed { 0%, 45% { background: var(--color-acc-drop); } }
 .landed { animation: landed 3s ease-out; }
 @keyframes slidein { from { transform: translateX(40%); opacity: .6; } }
 @keyframes fadein { from { opacity: 0; transform: translateY(4px); } }
@@ -213,7 +213,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
 @property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
 
 /* your own bubbles on a computer screen are in the chat's colour: tags and links on them stay readable */
-.tinted .text-acc { color: #fff; } .tinted b.text-acc { text-decoration: underline; text-underline-offset: 2px; } .tinted code { color: #2a231c; }
+.tinted .text-acc { color: #fff; } .tinted b.text-acc { text-decoration: underline; text-underline-offset: 2px; } .tinted code { color: var(--color-ink-tinted-code); }
 
 @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes whirl { 0% { transform: translateY(-60px) rotate(0) scale(.4); opacity: 0; } 18% { transform: translateY(0) rotate(240deg) scale(1.15); opacity: 1; } 100% { transform: translateY(0) rotate(1440deg) scale(1); } }
@@ -265,7 +265,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
 /* The dock trial: dockview's light theme, with the lodge's colours put on its own variables (nothing of its layout is touched). */
 .lodge-dock .dockview-theme-light {
   --dv-group-view-background-color: var(--color-paper);
-  --dv-tabs-and-actions-container-background-color: #d9d0c0;
+  --dv-tabs-and-actions-container-background-color: var(--color-chrome);
   --dv-tabs-and-actions-container-height: 40px;
   --dv-tabs-and-actions-container-font-size: 12px;
   --dv-activegroup-visiblepanel-tab-background-color: var(--color-paper);
@@ -274,26 +274,26 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
   --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--color-ink);
   --dv-inactivegroup-visiblepanel-tab-color: var(--color-ink);
-  --dv-activegroup-hiddenpanel-tab-color: #5c4d3c;
-  --dv-inactivegroup-hiddenpanel-tab-color: #5c4d3c;
-  --dv-tab-divider-color: #18100a26;
-  --dv-separator-border: #c4b89e;
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-ink-soft);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-ink-soft);
+  --dv-tab-divider-color: var(--color-line-faint);
+  --dv-separator-border: var(--color-line-strong);
   --dv-tab-border-radius: 8px 8px 0 0;
-  --dv-drag-over-background-color: #c4531e2e;
+  --dv-drag-over-background-color: var(--color-acc-drop);
   --dv-drag-over-border-color: var(--color-acc);
   --dv-edge-dock-indicator-color: var(--color-acc);
   --dv-active-sash-color: var(--color-acc);
-  --dv-icon-hover-background-color: #18100a14;
+  --dv-icon-hover-background-color: var(--color-wash-strong);
   --dv-paneview-active-outline-color: var(--color-acc);
 }
-.lodge-dock .dv-tabs-and-actions-container { border-bottom: 1px solid #c4b89e; padding: 0 8px; align-items: flex-end; }
+.lodge-dock .dv-tabs-and-actions-container { border-bottom: 1px solid var(--color-line-strong); padding: 0 8px; align-items: flex-end; }
 .lodge-dock .dv-tab { padding: 0; height: 34px; overflow: visible; }
-.lodge-dock .dv-tab.dv-active-tab { box-shadow: inset 0 2px 0 var(--color-acc); border: 1px solid #c4b89e; border-bottom: 0; height: 35px; margin-bottom: -1px; }
-.lodge-dock .dv-tab.dv-inactive-tab:hover { background: #f5f1e866; }
+.lodge-dock .dv-tab.dv-active-tab { box-shadow: inset 0 2px 0 var(--color-acc); border: 1px solid var(--color-line-strong); border-bottom: 0; height: 35px; margin-bottom: -1px; }
+.lodge-dock .dv-tab.dv-inactive-tab:hover { background: var(--color-paper-hover); }
 
 /* Inside a chat's tab, the strip over what the wolt shows you is a step lighter than the dock's own tab strip,
    so the two read as two levels: tabs of the dock above, tabs of this chat's side below. */
-.lodge-side [role="tablist"] { background: #ece6d9; border-bottom-color: var(--color-line); }
+.lodge-side [role="tablist"] { background: var(--color-chrome-raised); border-bottom-color: var(--color-line); }
 
 /* In the lodge's dock the notes under a sealed page, site or board are not shown: they speak of pages from outside
    agents, and here everything shown is from your own wolts. The seal itself is unchanged. */

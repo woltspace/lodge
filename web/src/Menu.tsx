@@ -18,7 +18,7 @@ export function Menu({ open, panel, scrim, touch, close, title, me, host, wolts,
 }) {
   // while a finger drags it, App moves these two directly; otherwise the classes below decide
   return <>
-    <div ref={scrim} onClick={close} {...touch} className={`absolute inset-0 z-[1700] bg-[#18100a55] transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0 pointer-events-none"}`} />
+    <div ref={scrim} onClick={close} {...touch} className={`absolute inset-0 z-[1700] bg-scrim transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0 pointer-events-none"}`} />
     <aside ref={panel} aria-hidden={!open} {...touch} className={`absolute inset-y-0 left-0 z-[1710] w-[84%] max-w-[360px] bg-paper flex flex-col shadow-[8px_0_24px_#18100a22] will-change-transform transition-transform duration-[220ms] ease-[cubic-bezier(.2,.8,.2,1)] ${open ? "" : "-translate-x-full"}`}>
       {/* leaves room on the left for the ☰/✕ button, which stays on top in the same spot */}
       <div className="flex-none flex items-center gap-2.5 pl-[60px] pr-4 pt-[calc(14px+env(safe-area-inset-top))] pb-3 bg-panel border-b border-line">
@@ -27,12 +27,12 @@ export function Menu({ open, panel, scrim, touch, close, title, me, host, wolts,
       <div className="flex-1 overflow-y-auto overscroll-contain pb-5">
         {nav && <><div className={sec}>The lodge</div>
           {([["chats", "Messages", MessageCircle], ["home", "Home", HomeIcon], ["wolts", "Wolts", PawPrint], ["map", "The lodge map", MapIcon], ["apps", "Apps", Hammer]] as const).map(([k, label, Icon]) =>
-            <button key={k} type="button" onClick={() => nav.go(k)} className={`${row} ${nav.at === k ? "bg-[#f6e2d6]" : ""}`}>
+            <button key={k} type="button" onClick={() => nav.go(k)} className={`${row} ${nav.at === k ? "bg-acc-selected" : ""}`}>
               <Icon size={20} className="text-acc" /><span className="flex-1">{label}</span>
               {k === "chats" && nav.waiting > 0 && <span className="min-w-5 h-5 px-1.5 grid place-items-center rounded-full bg-acc text-white font-mono text-[11px]">{nav.waiting}</span>}
               {nav.at === k && <Check size={20} className="text-acc" />}</button>)}</>}
         <div className={sec}>Your rooms</div>
-        <button type="button" onClick={close} className={`${row} bg-[#f6e2d6]`}>
+        <button type="button" onClick={close} className={`${row} bg-acc-selected`}>
           <img src="/room-icon.png" alt="" className="w-[30px] h-[30px] rounded-full" />
           <span className="flex-1 min-w-0 truncate font-mono font-semibold text-sm"><span className="text-dim font-normal">~/</span>{title}</span>
           <Check size={20} className="text-acc" />

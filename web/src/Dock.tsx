@@ -105,12 +105,12 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   }, [!!chat, wolt]);
   if (!chat) return <div className="h-full grid place-items-center bg-paper font-mono text-xs text-dim">This chat is gone.</div>;
   const seg = (v: "chat" | "term", label: string) => <button type="button" onClick={() => setView(v)} className={`px-2.5 py-0.5 rounded-full border-0 font-mono text-[12px] cursor-pointer ${view === v ? "bg-acc text-white" : "bg-transparent text-ink"}`}>{label}</button>;
-  const toggle = wolt && termUrl ? <div className="flex-none flex justify-end px-3 py-1.5 border-b border-line bg-[#f4ede2]">
+  const toggle = wolt && termUrl ? <div className="flex-none flex justify-end px-3 py-1.5 border-b border-line bg-pane-head">
     <span className="inline-flex p-0.5 rounded-full border border-line bg-white">{seg("chat", "chat")}{term ? seg("term", "terminal") : <a href={termUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-0.5 font-mono text-[12px] text-ink no-underline">terminal ↗</a>}</span></div> : null;
   const showTerm = view === "term" && !!term;
   const talk = <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-paper text-ink">
     {toggle}
-    {showTerm ? <div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-[#14110e]" /></div> : <>
+    {showTerm ? <div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-terminal" /></div> : <>
     {/* a page tapped in this chat opens in this tab's own side (in a group, which has no side, as a tab) */}
     <Feed list={[chat.root, ...(d.replies.get(chat.id) || [])]} ctx={wolt ? { ...d.ctx, openPage: (id: string) => { setAt("p:" + id); setOff((was) => was.filter((x) => x !== id)); fold(true); } } : d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></>}
   </div>;
@@ -189,10 +189,10 @@ function MapTab() {
   const seg = (v: PopView, label: string) => <button type="button" onClick={() => setView(v)} className={`px-2.5 py-1 rounded-full border-0 font-mono text-[12px] cursor-pointer ${view === v ? "bg-acc text-white" : "bg-transparent text-ink"}`}>{label}</button>;
   return <div className="h-full min-h-0 flex overflow-hidden relative" onPointerDownCapture={pop ? outDown : undefined} onPointerUpCapture={pop ? outUp : undefined}><LodgeMap tab state={d.state} chats={d.chats} onWolt={d.toWolt} onCard={pick} />
     {pop && <div className="map-pop absolute z-20 right-3 top-14 bottom-3 max-w-[calc(100%-24px)] flex flex-col rounded-2xl overflow-hidden bg-paper text-ink border border-line shadow-[0_10px_40px_#30251840] animate-[fadein_.15s_ease-out]" style={{ width }}>
-      <div role="separator" aria-orientation="vertical" aria-label="Drag to resize" title="Drag to resize" onPointerDown={grab} className="absolute left-0 top-0 bottom-0 w-2 z-10 cursor-ew-resize hover:bg-[#c4531e33]" />
-      <div className="flex-none flex items-center gap-2 pl-3 pr-1.5 py-2 border-b border-line bg-[#f4ede2]">
+      <div role="separator" aria-orientation="vertical" aria-label="Drag to resize" title="Drag to resize" onPointerDown={grab} className="absolute left-0 top-0 bottom-0 w-2 z-10 cursor-ew-resize hover:bg-acc-edge" />
+      <div className="flex-none flex items-center gap-2 pl-3 pr-1.5 py-2 border-b border-line bg-pane-head">
         {/* the wolt's card, for now the usual one over the page: a better place for it is still to be found */}
-        <button type="button" title={`${pop}'s card`} onClick={() => d.card(pop)} className="min-w-0 flex items-center gap-2 -ml-1 pl-1 pr-2 py-0.5 rounded-lg border-0 bg-transparent text-ink cursor-pointer hover:bg-[#18100a0d]">
+        <button type="button" title={`${pop}'s card`} onClick={() => d.card(pop)} className="min-w-0 flex items-center gap-2 -ml-1 pl-1 pr-2 py-0.5 rounded-lg border-0 bg-transparent text-ink cursor-pointer hover:bg-wash">
           <img src={woltFace(pop, d.state.members.wolts.find((x) => x.wolt === pop)?.creature)} alt="" className="pixel w-7 h-7" />
           <b className="text-[14px] truncate">{pop}</b></button>
         {chat ? <span className="ml-auto inline-flex p-0.5 rounded-full border border-line bg-white">{seg("chat", "chat")}{term ? seg("term", "terminal") : termUrl ? <a href={termUrl} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 font-mono text-[12px] text-ink no-underline">terminal ↗</a> : null}</span> : <span className="ml-auto" />}
@@ -200,10 +200,10 @@ function MapTab() {
         <button type="button" aria-label="Close" title="Close (Esc)" onClick={() => setPop("")} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer hover:text-ink"><X size={18} /></button>
       </div>
       {!chat ? <div className="flex-1 min-h-0 grid place-items-center p-6 text-center">
-          <div><p className="m-0 mb-3 text-[14px] text-[#5c4d3c]">No chat with <b className="text-ink">{pop}</b> yet.</p>
+          <div><p className="m-0 mb-3 text-[14px] text-ink-soft">No chat with <b className="text-ink">{pop}</b> yet.</p>
             <button type="button" onClick={() => { const w = pop; setPop(""); (d.newWith || d.toWolt)(w); }} className="h-10 px-4 rounded-full border-0 bg-acc text-white font-mono text-[13px] font-semibold cursor-pointer">Start a chat</button></div></div>
         : view === "term" && term
-        ? <div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${chat.wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-[#14110e]" /></div>
+        ? <div className="flex-1 min-h-0 relative"><iframe key={term} src={term} title={`${chat.wolt}'s terminal`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" allow="clipboard-read; clipboard-write" className="absolute inset-0 w-full h-full border-0 bg-terminal" /></div>
         : <><div className="flex-1 min-h-0 flex flex-col"><Feed list={list} ctx={d.ctx} working={d.state.working || {}} away={d.state.unreachable} stick={stick} place={chat.id} /></div>
           <div className="flex-none relative border-t border-line">{d.composer(chat)}</div></>}
     </div>}
@@ -243,7 +243,7 @@ function TabLabel({ api, params }: IDockviewPanelHeaderProps<{ thread?: string; 
     <span className={`flex-none flex ${on ? "" : "opacity-90"}`}>{c?.group
       ? <LiveGroup unread={c.unread || 0} wolts={c.group.map((w) => ({ wolt: w, creature: creatureOf(w), color: woltColor(w, d.ctx.wolts), working: !!d.state.working?.[w] }))} />
       : <LiveWolt wolt={wolt} creature={creatureOf(wolt)} state={wait ? "waiting" : busy ? "working" : "idle"} color={woltColor(wolt, d.ctx.wolts)} unread={c?.unread || 0} size={30} />}</span>
-    <span className={`min-w-0 truncate font-mono text-[12px] ${on ? "font-semibold" : c?.fresh ? "font-semibold text-ink" : "text-[#5c4d3c]"}`} style={on && !c?.group ? { color: woltColor(wolt, d.ctx.wolts) } : undefined}>
+    <span className={`min-w-0 truncate font-mono text-[12px] ${on ? "font-semibold" : c?.fresh ? "font-semibold text-ink" : "text-ink-soft"}`} style={on && !c?.group ? { color: woltColor(wolt, d.ctx.wolts) } : undefined}>
       {c ? <>{c.group ? <Members names={c.group} ctx={d.ctx} plain={!on} /> : c.wolt}
           {/* two chats with one wolt: each tab says which session it talks to */}
           {c.tag && <span className="font-normal text-dim"> · {c.tag}</span>}</>
@@ -254,8 +254,8 @@ function TabLabel({ api, params }: IDockviewPanelHeaderProps<{ thread?: string; 
         : pg || params.page ? <><FileText size={11} className="inline -mt-0.5 text-dim" /> {pg?.title || "page"}</>
         : <>{wolt}<span className="font-normal text-dim"> · {board ? <><ListChecks size={11} className="inline -mt-0.5" /> board</> : <><Globe size={11} className="inline -mt-0.5" /> site</>}</span></>}</span>
     <button type="button" aria-label="Close this tab" title="Close tab" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); api.close(); }}
-      className={`flex-none w-5 h-5 place-items-center rounded-md border-0 text-dim cursor-pointer hover:text-ink ${on ? "grid bg-transparent hover:bg-[#18100a14]"
-        : "hidden [.dv-tab:hover_&]:grid focus:grid absolute right-1 bg-[#d9d0c0] shadow-[-8px_0_8px_#d9d0c0]"}`}><X size={13} /></button>
+      className={`flex-none w-5 h-5 place-items-center rounded-md border-0 text-dim cursor-pointer hover:text-ink ${on ? "grid bg-transparent hover:bg-wash-strong"
+        : "hidden [.dv-tab:hover_&]:grid focus:grid absolute right-1 bg-chrome shadow-[-8px_0_8px_#d9d0c0]"}`}><X size={13} /></button>
   </div></Popover.Anchor>
   {c && <Popover.Portal><Popover.Content side="bottom" align="start" sideOffset={4} onOpenAutoFocus={(e) => e.preventDefault()}
     className="z-[2000] w-[260px] rounded-xl border border-line bg-panel text-ink shadow-[0_8px_28px_#18100a2e] px-3 py-2.5 pointer-events-none">
@@ -275,11 +275,11 @@ function Palette({ open, onOpen, api, to, openChat, toggleList, newChat, push, r
   const d = useContext(Live)!;
   const run = (f: () => void) => () => { onOpen(false); f(); };
   const active = api?.activePanel;
-  const item = "flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-mono text-[13px] text-ink cursor-pointer data-[selected=true]:bg-[#c4531e1f] data-[disabled=true]:opacity-40";
+  const item = "flex items-center gap-2.5 px-2.5 py-2 rounded-lg font-mono text-[13px] text-ink cursor-pointer data-[selected=true]:bg-acc-select data-[disabled=true]:opacity-40";
   const group = "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:text-dim";
   const terms = d.state.terminals || {};
   return <Command.Dialog open={open} onOpenChange={onOpen} label="Do anything" loop
-    overlayClassName="fixed inset-0 z-[2400] bg-[#18100a40]"
+    overlayClassName="fixed inset-0 z-[2400] bg-scrim-light"
     contentClassName="fixed left-1/2 top-[14vh] z-[2500] w-[min(620px,92vw)] -translate-x-1/2 rounded-2xl border border-line bg-panel text-ink shadow-[0_18px_60px_#18100a59] overflow-hidden">
     <Command.Input autoFocus placeholder="Open a chat, a site, a board, a terminal… or move this tab" className="w-full border-0 border-b border-line bg-transparent px-4 py-3.5 font-mono text-[14px] text-ink outline-none placeholder:text-dim" />
     <Command.List className="max-h-[52vh] overflow-y-auto p-1.5">
@@ -293,7 +293,7 @@ function Palette({ open, onOpen, api, to, openChat, toggleList, newChat, push, r
       <Command.Group heading="chats" className={group}>
         {d.chats.map((c) => <Command.Item key={c.id} className={item} value={`chat ${c.group ? c.group.join(" ") : c.wolt} ${titled(c) || ""} ${c.id}`} onSelect={run(() => openChat(c.id))}>
           <img src={woltFace(c.group ? c.group[0] : c.wolt)} alt="" className="pixel flex-none w-[18px] h-[18px]" /><span className="flex-none font-semibold">{c.group ? c.group.join(", ") : c.wolt}</span>
-          <span className="min-w-0 flex-1 truncate text-dim">{titled(c)}</span>{waits(c) && <i className="flex-none w-2 h-2 rounded-full bg-[#d99a1e]" />}</Command.Item>)}
+          <span className="min-w-0 flex-1 truncate text-dim">{titled(c)}</span>{waits(c) && <i className="flex-none w-2 h-2 rounded-full bg-waiting" />}</Command.Item>)}
       </Command.Group>
       <Command.Group heading="wolts" className={group}>
         {d.state.members.wolts.flatMap((w) => [

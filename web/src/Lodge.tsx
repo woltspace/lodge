@@ -19,9 +19,9 @@ import { SealedFrame } from "./Sealed";
 export type Spot = "home" | "messages" | "wolts" | "map";
 
 export function Rail({ at, waiting, onHome, onMessages, onWolts, onMap, onApps, onMenu }: { at: Spot; waiting: number; onHome: () => void; onMessages: () => void; onWolts: () => void; onMap?: () => void; onApps: () => void; onMenu: () => void }) {
-  const b = (on: boolean) => `relative w-11 h-11 grid place-items-center rounded-[10px] border-0 cursor-pointer text-[#e9dfcf] hover:bg-[#3a2a1d] transition-colors ${on ? "bg-[#2a1d13]" : "bg-transparent"}`;
+  const b = (on: boolean) => `relative w-11 h-11 grid place-items-center rounded-[10px] border-0 cursor-pointer text-rail-ink hover:bg-rail-hover transition-colors ${on ? "bg-rail-on" : "bg-transparent"}`;
   const here = (on: boolean) => on ? "page" as const : undefined;
-  return <nav aria-label="Lodge" className="flex-none w-[60px] h-full flex flex-col items-center gap-1.5 py-3 bg-[#18100a]">
+  return <nav aria-label="Lodge" className="flex-none w-[60px] h-full flex flex-col items-center gap-1.5 py-3 bg-rail">
     <img src="/room-icon.png" alt="" className="w-9 h-9 rounded-full mb-2" />
     <button type="button" aria-label="Home" title="Home" aria-current={here(at === "home")} onClick={onHome} className={b(at === "home")}><HomeIcon size={20} /></button>
     <button type="button" aria-label={waiting ? `Messages: ${waiting} waiting on you` : "Messages"} title="Messages" aria-current={here(at === "messages")} onClick={onMessages} className={b(at === "messages")}>
@@ -84,11 +84,11 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
       {shown.map((c) => { const n = list.indexOf(c) + 1, busy = !c.group && !!state.working?.[c.wolt], wait = waits(c);
         return <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? "true" : undefined}
-          className={`w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] border-0 text-left cursor-pointer transition-colors ${c.id === current ? "bg-[#f0d5c8]" : "bg-transparent hover:bg-[#18100a0d]"}`}>
+          className={`w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] border-0 text-left cursor-pointer transition-colors ${c.id === current ? "bg-acc-tab" : "bg-transparent hover:bg-wash"}`}>
           <span className="relative flex-none w-8 h-8">
             {c.group ? c.group.slice(0, 2).map((w, i) => <img key={w} src={woltFace(w)} alt="" className={`pixel absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-paper ring-2 ring-paper ${i ? "left-3" : "left-0 z-[1]"}`} />)
               : <img src={woltFace(c.wolt)} alt="" className="pixel w-8 h-8" />}
-            {(busy || wait) && <i title={wait ? "waiting on you" : "working"} className={`absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-paper ${wait ? "bg-[#d99a1e]" : "bg-[#2f9e5b]"}`} />}
+            {(busy || wait) && <i title={wait ? "waiting on you" : "working"} className={`absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-paper ${wait ? "bg-waiting" : "bg-working"}`} />}
           </span>
           <span className="flex-1 min-w-0">
             <span className="flex items-baseline gap-2">
@@ -101,7 +101,7 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
           </span>
         </button>; })}
       {strangers.map((w) => <button key={w.wolt} type="button" onClick={() => { setQ(""); onWolt(w.wolt); }}
-        className="w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] border-0 bg-transparent hover:bg-[#18100a0d] text-left cursor-pointer">
+        className="w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] border-0 bg-transparent hover:bg-wash text-left cursor-pointer">
         <img src={woltFace(w.wolt, w.creature)} alt="" className="pixel flex-none w-8 h-8" />
         <span className="flex-1 min-w-0"><b className="block truncate font-mono text-[13px]" style={{ color: woltColor(w.wolt, ctx.wolts) }}>{w.wolt}</b><span className="block text-[12.5px] text-dim">Start a chat</span></span></button>)}
       {!shown.length && !strangers.length && <p className="text-center text-dim font-mono text-xs mt-6 px-6">{find ? `Nothing for “${q.trim()}”` : "No chats yet. Start one with the pencil."}</p>}
@@ -112,18 +112,18 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
 // The chats on your desk right now, as tabs over the open one: a face, a name, a dot for working or waiting on you.
 // The list beside it stays the whole inbox; a chat you open joins the tabs, × (or a middle click) takes it off.
 export function ChatTabs({ tabs, current, state, ctx, onOpen, onClose }: { tabs: Chat[]; current: string; state: State; ctx: Ctx; onOpen: (id: string) => void; onClose: (id: string) => void }) {
-  return <div role="tablist" aria-label="Open chats" className="flex-none flex items-end h-9 px-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] bg-[#d9d0c0] border-b border-[#c4b89e] shadow-[inset_0_-1px_0_#18100a0a]">
+  return <div role="tablist" aria-label="Open chats" className="flex-none flex items-end h-9 px-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] bg-chrome border-b border-line-strong shadow-[inset_0_-1px_0_#18100a0a]">
     {tabs.map((c, i) => { const on = c.id === current, busy = !c.group && !!state.working?.[c.wolt], wait = waits(c), afterOn = i > 0 && tabs[i - 1].id === current;
       return <div key={c.id} role="tab" aria-selected={on} tabIndex={0} title={c.group ? c.group.join(", ") : c.wolt}
         onClick={() => onOpen(c.id)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(c.id); } }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(c.id); } }}
         className={`group relative flex-[0_1_180px] min-w-[92px] h-[30px] flex items-center gap-2 pl-2.5 pr-1.5 cursor-pointer select-none transition-colors ${on
-          ? "bg-paper rounded-t-[8px] border border-b-0 border-[#c4b89e] -mb-px h-[31px] shadow-[inset_0_2px_0_var(--color-acc)]"
-          : `hover:bg-[#f5f1e866] rounded-t-[8px] ${i > 0 && !afterOn ? "before:absolute before:left-0 before:top-2 before:bottom-2 before:w-px before:bg-[#18100a26]" : ""}`}`}>
+          ? "bg-paper rounded-t-[8px] border border-b-0 border-line-strong -mb-px h-[31px] shadow-[inset_0_2px_0_var(--color-acc)]"
+          : `hover:bg-paper-hover rounded-t-[8px] ${i > 0 && !afterOn ? "before:absolute before:left-0 before:top-2 before:bottom-2 before:w-px before:bg-line-faint" : ""}`}`}>
         <span className="relative flex-none w-[18px] h-[18px]"><img src={woltFace(c.group ? c.group[0] : c.wolt)} alt="" className={`pixel w-[18px] h-[18px] ${on ? "" : "opacity-80"}`} />
-          {(busy || wait) && <i className={`absolute -right-1 -bottom-1 w-2 h-2 rounded-full ring-2 ${on ? "ring-paper" : "ring-[#d9d0c0]"} ${wait ? "bg-[#d99a1e]" : "bg-[#2f9e5b]"}`} />}</span>
-        <span className={`min-w-0 flex-1 truncate font-mono text-[12px] ${on ? "font-semibold" : c.fresh ? "font-semibold text-ink" : "text-[#5c4d3c]"}`} style={on && !c.group ? { color: woltColor(c.wolt, ctx.wolts) } : undefined}>{c.group ? <Members names={c.group} ctx={ctx} plain={!on} /> : c.wolt}{titled(c) && <span className="font-normal text-dim"> · {titled(c)}</span>}</span>
+          {(busy || wait) && <i className={`absolute -right-1 -bottom-1 w-2 h-2 rounded-full ring-2 ${on ? "ring-paper" : "ring-chrome"} ${wait ? "bg-waiting" : "bg-working"}`} />}</span>
+        <span className={`min-w-0 flex-1 truncate font-mono text-[12px] ${on ? "font-semibold" : c.fresh ? "font-semibold text-ink" : "text-ink-soft"}`} style={on && !c.group ? { color: woltColor(c.wolt, ctx.wolts) } : undefined}>{c.group ? <Members names={c.group} ctx={ctx} plain={!on} /> : c.wolt}{titled(c) && <span className="font-normal text-dim"> · {titled(c)}</span>}</span>
         <button type="button" aria-label="Close this tab" title="Close tab" onClick={(e) => { e.stopPropagation(); onClose(c.id); }}
-          className={`flex-none w-5 h-5 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-[#18100a14] hover:text-ink ${on ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={13} /></button>
+          className={`flex-none w-5 h-5 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-wash-strong hover:text-ink ${on ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={13} /></button>
       </div>; })}
   </div>;
 }
@@ -140,28 +140,28 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
     addEventListener("mousedown", out); addEventListener("keydown", key);
     return () => { removeEventListener("mousedown", out); removeEventListener("keydown", key); };
   }, [menu]);
-  const ctl = "flex-none w-7 h-7 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-[#18100a14] hover:text-ink";
-  return <div role="tablist" aria-label={wolt ? `What ${wolt} shows you` : "Beside the chat"} className={`relative flex-none flex items-center gap-1 ${sheet ? "h-11 pl-0.5" : "h-9 pl-2"} pr-1 bg-[#d9d0c0] border-b border-[#c4b89e]`}>
+  const ctl = "flex-none w-7 h-7 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-wash-strong hover:text-ink";
+  return <div role="tablist" aria-label={wolt ? `What ${wolt} shows you` : "Beside the chat"} className={`relative flex-none flex items-center gap-1 ${sheet ? "h-11 pl-0.5" : "h-9 pl-2"} pr-1 bg-chrome border-b border-line-strong`}>
     {sheet && <button type="button" aria-label="Back to the chat" onClick={onMin} className="flex-none w-9 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>}
     {wolt && (site
       ? <button type="button" role="tab" aria-selected={at === "site"} title={`${wolt}'s site`} onClick={() => onPick("site")}
-          className={`flex-none inline-flex items-center gap-1.5 h-7 pl-1 pr-2 mr-0.5 rounded-md border-0 font-mono text-[12px] cursor-pointer transition-colors ${at === "site" ? "bg-paper text-ink font-semibold shadow-[0_1px_2px_#18100a1f]" : "bg-transparent text-[#5c4d3c] font-semibold hover:bg-[#f5f1e866]"}`}>
+          className={`flex-none inline-flex items-center gap-1.5 h-7 pl-1 pr-2 mr-0.5 rounded-md border-0 font-mono text-[12px] cursor-pointer transition-colors ${at === "site" ? "bg-paper text-ink font-semibold shadow-[0_1px_2px_#18100a1f]" : "bg-transparent text-ink-soft font-semibold hover:bg-paper-hover"}`}>
           <img src={woltFace(wolt)} alt="" className="pixel w-5 h-5" />Site</button>
       : <img src={woltFace(wolt)} alt="" className="pixel flex-none w-5 h-5 mx-1" />)}
     <div className="min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
       {/* a page's tab closes with its own ×, like any tab (the wolt's board is not yours to close) */}
-      {items.filter((t) => t.key !== "site").map((t) => <span key={t.key} className={`group flex-none max-w-[190px] inline-flex items-center h-7 rounded-md transition-colors ${t.key === at ? "bg-paper shadow-[0_1px_2px_#18100a1f]" : "hover:bg-[#f5f1e866]"}`}>
+      {items.filter((t) => t.key !== "site").map((t) => <span key={t.key} className={`group flex-none max-w-[190px] inline-flex items-center h-7 rounded-md transition-colors ${t.key === at ? "bg-paper shadow-[0_1px_2px_#18100a1f]" : "hover:bg-paper-hover"}`}>
         <button type="button" role="tab" aria-selected={t.key === at} title={t.label} onClick={() => onPick(t.key)}
-          className={`min-w-0 truncate h-7 pl-2.5 ${t.key.startsWith("p:") ? "pr-1" : "pr-2.5"} border-0 bg-transparent font-mono text-[12px] cursor-pointer ${t.key === at ? "text-ink font-semibold" : "text-[#5c4d3c]"}`}>{t.label}</button>
+          className={`min-w-0 truncate h-7 pl-2.5 ${t.key.startsWith("p:") ? "pr-1" : "pr-2.5"} border-0 bg-transparent font-mono text-[12px] cursor-pointer ${t.key === at ? "text-ink font-semibold" : "text-ink-soft"}`}>{t.label}</button>
         {t.key.startsWith("p:") && <button type="button" aria-label={`Close ${t.label}`} title="Close" onClick={() => onDrop(t.key)}
-          className={`flex-none w-5 h-5 mr-1 grid place-items-center rounded border-0 bg-transparent text-dim cursor-pointer hover:bg-[#18100a14] hover:text-ink ${t.key === at ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={12} /></button>}
+          className={`flex-none w-5 h-5 mr-1 grid place-items-center rounded border-0 bg-transparent text-dim cursor-pointer hover:bg-wash-strong hover:text-ink ${t.key === at ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={12} /></button>}
       </span>)}
     </div>
-    {items.length > 1 && <button type="button" aria-label="All the tray's tabs" aria-expanded={menu} title="All tabs" onClick={() => setMenu(!menu)} className={`${ctl} ${menu ? "bg-[#18100a14] text-ink" : ""}`}><List size={15} /></button>}
+    {items.length > 1 && <button type="button" aria-label="All the tray's tabs" aria-expanded={menu} title="All tabs" onClick={() => setMenu(!menu)} className={`${ctl} ${menu ? "bg-wash-strong text-ink" : ""}`}><List size={15} /></button>}
     {!sheet && <button type="button" aria-label="Tuck the tray away" title="Tuck away (Alt+\\)" onClick={onMin} className={ctl}><PanelRightClose size={16} /></button>}
     {menu && <><div ref={box} role="menu" className="absolute right-1.5 top-[38px] z-[41] w-[280px] max-h-[60vh] overflow-y-auto py-1 rounded-[10px] border border-line bg-panel shadow-[0_8px_30px_#18100a33]">
-        {items.map((t) => <div key={t.key} className={`flex items-center gap-1 mx-1 pl-2.5 pr-1 rounded-md ${t.key === at ? "bg-[#f0d5c8]" : "hover:bg-[#18100a0d]"}`}>
-          <button type="button" role="menuitem" onClick={() => { setMenu(false); onPick(t.key); }} className={`min-w-0 flex-1 py-1.5 border-0 bg-transparent text-left truncate font-mono text-[12.5px] cursor-pointer ${t.key === at ? "font-semibold text-ink" : "text-[#5c4d3c]"}`}>{t.label}</button>
+        {items.map((t) => <div key={t.key} className={`flex items-center gap-1 mx-1 pl-2.5 pr-1 rounded-md ${t.key === at ? "bg-acc-tab" : "hover:bg-wash"}`}>
+          <button type="button" role="menuitem" onClick={() => { setMenu(false); onPick(t.key); }} className={`min-w-0 flex-1 py-1.5 border-0 bg-transparent text-left truncate font-mono text-[12.5px] cursor-pointer ${t.key === at ? "font-semibold text-ink" : "text-ink-soft"}`}>{t.label}</button>
           {t.key.startsWith("p:") && <button type="button" aria-label={`Take ${t.label} off the tray`} title="Take off the tray" onClick={() => onDrop(t.key)} className={ctl}><X size={13} /></button>}
         </div>)}
       </div></>}
@@ -170,9 +170,9 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
 
 // The tray tucked away: a slim strip at the edge with the one button that brings it back.
 export function TrayRail({ wolt, onOpen }: { wolt: string; onOpen: () => void }) {
-  return <div className="flex-none w-9 h-full flex flex-col items-center gap-2 pt-1 border-l border-[#b3a68c] bg-[#d9d0c0]">
+  return <div className="flex-none w-9 h-full flex flex-col items-center gap-2 pt-1 border-l border-line-deep bg-chrome">
     <button type="button" aria-label="Open the tray" title={`What ${wolt || "this wolt"} shows you (Alt+\\)`} onClick={onOpen}
-      className="w-7 h-7 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-[#f5f1e899] hover:text-ink"><PanelRightOpen size={16} /></button>
+      className="w-7 h-7 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-paper-glass-strong hover:text-ink"><PanelRightOpen size={16} /></button>
     {wolt && <img src={woltFace(wolt)} alt="" className="pixel w-5 h-5 opacity-70" />}
   </div>;
 }
@@ -183,7 +183,7 @@ export function TrayRail({ wolt, onOpen }: { wolt: string; onOpen: () => void })
 export function TrustedSite({ base, wolt }: { base: string; wolt: string }) {
   const [n, setN] = useState(0);
   const url = `${base}/wolt/${encodeURIComponent(wolt)}/site/`;
-  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-[#18100a14] hover:text-ink";
+  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
     <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
       <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-dim">{wolt}'s site · live from your lodge</span>
@@ -227,7 +227,7 @@ export function SiteView({ wolt, full }: { wolt: string; full?: string }) {
     addEventListener("message", hear);
     return () => removeEventListener("message", hear);
   }, []);
-  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-[#18100a14] hover:text-ink";
+  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
     <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
       {page !== "index.html" && <button type="button" onClick={() => setPage("index.html")} className={b} title="The site's front page">⌂</button>}
@@ -244,18 +244,18 @@ export function SiteView({ wolt, full }: { wolt: string; full?: string }) {
 // Your wolts, all of them, in their pixel scene: who is working, who is idle, who waits on you. A tap opens that wolt's chat.
 export function WoltsPage({ state, ctx, chats, strip, onWolt }: { state: State; ctx: Ctx; chats: Chat[]; strip: ReactNode; onWolt: (wolt: string) => void }) {
   const wolts = [...state.members.wolts].sort((a, b) => Number(mood(b, state).busy) - Number(mood(a, state).busy) || Number(mood(b, state).awake) - Number(mood(a, state).awake) || a.wolt.localeCompare(b.wolt));
-  return <div className="flex-1 min-w-0 h-full overflow-y-auto bg-[#ede8de]">
+  return <div className="flex-1 min-w-0 h-full overflow-y-auto bg-home">
     <div className="[&_*]:max-w-none">{strip}</div>
     <div className="max-w-[1100px] mx-auto px-8 py-6">
       <h1 className="lodge-title m-0 text-[32px] leading-tight text-ink">your wolts</h1>
-      <p className="m-0 mt-1 mb-5 text-[14px] text-[#5c4d3c]">{wolts.length} in the lodge · {wolts.filter((w) => mood(w, state).busy).length} working now</p>
+      <p className="m-0 mt-1 mb-5 text-[14px] text-ink-soft">{wolts.length} in the lodge · {wolts.filter((w) => mood(w, state).busy).length} working now</p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
         {wolts.map((w) => { const m = mood(w, state), wait = chats.some((c) => c.wolt === w.wolt && waits(c)), color = woltColor(w.wolt, ctx.wolts);
           return <button key={w.wolt} type="button" onClick={() => onWolt(w.wolt)}
             className={`block w-full min-w-0 text-center rounded-[14px] border border-line bg-panel px-3 pt-4 pb-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc hover:-translate-y-0.5 transition ${m.awake ? "" : "opacity-70"}`}>
             <img src={woltFace(w.wolt, w.creature)} alt="" className={`pixel w-16 h-16 mx-auto ${m.busy ? "gnaw-img" : m.awake ? "idle-bob" : ""}`} />
             <b className="block mt-2 truncate font-mono text-[13px]" style={{ color }}>{w.wolt}</b>
-            <span className={`block font-mono text-[11px] ${wait ? "text-[#b9800f]" : m.busy ? "text-[#2f9e5b]" : "text-dim"}`}>{wait ? "waiting on you" : m.word}</span>
+            <span className={`block font-mono text-[11px] ${wait ? "text-waiting-ink" : m.busy ? "text-working" : "text-dim"}`}>{wait ? "waiting on you" : m.word}</span>
           </button>; })}
       </div>
     </div>
@@ -270,7 +270,7 @@ function Quote() {
   const [i, setI] = useState(() => Math.floor(Math.random() * QUOTES.length)), [on, setOn] = useState(true);
   useEffect(() => { let swap = 0; const t = window.setInterval(() => { setOn(false); swap = window.setTimeout(() => { setI(Math.floor(Math.random() * QUOTES.length)); setOn(true); }, 400); }, 8000);
     return () => { clearInterval(t); clearTimeout(swap); }; }, []);
-  return <p className="relative z-[1] m-0 mt-5 px-4 py-2.5 rounded-[10px] border border-line bg-[#f5f1e8cc] font-mono text-[12.5px] text-[#5c4d3c] transition-opacity duration-300" style={{ opacity: on ? 1 : 0 }}>» {QUOTES[i]}</p>;
+  return <p className="relative z-[1] m-0 mt-5 px-4 py-2.5 rounded-[10px] border border-line bg-paper-glass font-mono text-[12.5px] text-ink-soft transition-opacity duration-300" style={{ opacity: on ? 1 : 0 }}>» {QUOTES[i]}</p>;
 }
 
 export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: State; chats: Chat[]; onOpen: (id: string) => void; onWolt: (wolt: string) => void; narrow?: boolean }) {  // narrow: a phone (the map is in its ☰ menu)
@@ -279,30 +279,30 @@ export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: Sta
   const shown = waiting.slice(0, 6), names = (c: Chat) => c.group ? c.group.join(", ") : c.wolt;
   const line = [waiting.length ? `${waiting.length} ${waiting.length === 1 ? "chat waits" : "chats wait"} on you` : "nothing waits on you",
     busy.length ? `${busy.length} ${busy.length === 1 ? "wolt is" : "wolts are"} working` : ""].filter(Boolean).join(" · ");
-  return <div className={narrow ? "w-full bg-[#ede8de]" : "flex-1 h-full overflow-y-auto bg-[#ede8de]"}>
+  return <div className={narrow ? "w-full bg-home" : "flex-1 h-full overflow-y-auto bg-home"}>
   <div className={narrow ? "relative min-h-[calc(100dvh-52px)] overflow-hidden flex flex-col items-center px-4 pb-10" : "relative h-full min-h-[560px] overflow-hidden flex flex-col items-center px-8"}>
     <LodgeScene />
     <h1 className={`lodge-title relative z-[1] ${narrow ? "mt-8 text-[34px]" : "mt-[11vh] text-[44px]"} mb-1.5 leading-[1.1] text-ink text-center`}>{greeting()}</h1>
-    <p className="relative z-[1] m-0 mb-6 text-[15px] text-[#5c4d3c]">{line}</p>
+    <p className="relative z-[1] m-0 mb-6 text-[15px] text-ink-soft">{line}</p>
     <div className="relative z-[1] w-full max-w-[720px] grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] items-start gap-3">
       {shown.map((c) => <button key={c.id} type="button" onClick={() => onOpen(c.id)}
         className="block w-full min-w-0 text-left rounded-[14px] border border-line bg-panel px-3.5 py-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc transition-colors">
-        <span className="block font-mono font-semibold text-[10.5px] tracking-[.1em] uppercase text-[#c98b2a]">waiting on you</span>
+        <span className="block font-mono font-semibold text-[10.5px] tracking-[.1em] uppercase text-waiting-label">waiting on you</span>
         <span className="flex items-center gap-2 mt-1.5"><img src={woltFace(c.group ? c.group[0] : c.wolt)} alt="" className="pixel w-7 h-7 flex-none" />
           <b className="min-w-0 truncate font-mono text-[13px]">{names(c)}</b></span>
-        <span className="mt-1 text-[13px] leading-snug text-[#5c4d3c] line-clamp-2 break-words">{preview(c.last).slice(0, 200)}</span>
+        <span className="mt-1 text-[13px] leading-snug text-ink-soft line-clamp-2 break-words">{preview(c.last).slice(0, 200)}</span>
       </button>)}
       {busy.filter((w) => !shown.some((c) => c.wolt === w)).slice(0, Math.max(0, 6 - shown.length)).map((w) => { const c = chats.find((x) => x.wolt === w);
         return <button key={w} type="button" disabled={!c} onClick={() => c && onOpen(c.id)}
           className="block w-full min-w-0 text-left rounded-[14px] border border-line bg-panel px-3.5 py-3 cursor-pointer disabled:cursor-default shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] enabled:hover:border-acc transition-colors">
-          <span className="block font-mono font-semibold text-[10.5px] tracking-[.1em] uppercase text-[#3a6644]">working</span>
+          <span className="block font-mono font-semibold text-[10.5px] tracking-[.1em] uppercase text-working-ink">working</span>
           <span className="flex items-center gap-2 mt-1.5"><img src={woltFace(w)} alt="" className="pixel w-7 h-7 flex-none" /><b className="min-w-0 truncate font-mono text-[13px]">{w}</b></span>
-          <span className="mt-1 text-[13px] leading-snug text-[#5c4d3c] line-clamp-2 break-words">{(state.status?.[w]?.now || "on something").slice(0, 200)}</span>
+          <span className="mt-1 text-[13px] leading-snug text-ink-soft line-clamp-2 break-words">{(state.status?.[w]?.now || "on something").slice(0, 200)}</span>
         </button>; })}
     </div>
     <Quote />
     {!narrow && <button type="button" onClick={(e) => e.currentTarget.closest(".overflow-y-auto")?.querySelector("section")?.scrollIntoView({ behavior: "smooth" })}
-      className="absolute z-[1] bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border border-line bg-[#f5f1e8cc] font-mono text-[12px] text-[#5c4d3c] cursor-pointer hover:border-acc">the lodge map ↓</button>}
+      className="absolute z-[1] bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border border-line bg-paper-glass font-mono text-[12px] text-ink-soft cursor-pointer hover:border-acc">the lodge map ↓</button>}
   </div>
   {!narrow && <LodgeMap state={state} chats={chats} onWolt={onWolt} />}
   </div>;

@@ -39,7 +39,7 @@ export function FileView({ f, onClose }: { f: FileInfo; onClose: () => void }) {
     addEventListener("keydown", esc, true); return () => removeEventListener("keydown", esc, true);
   }, [onClose]);
   const shareIt = () => share(f.url, f.name).then((r: string) => setNote(r === "again" ? "Tap Share again" : "")).catch(() => setNote("Couldn't share it"));
-  const btn = "flex-none h-10 min-w-10 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full border-0 bg-transparent text-acc cursor-pointer hover:bg-[#18100a0d] text-[14px] font-semibold";
+  const btn = "flex-none h-10 min-w-10 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full border-0 bg-transparent text-acc cursor-pointer hover:bg-wash text-[14px] font-semibold";
   const sep = e === "tsv" ? "\t" : ",";
   const rows = body?.text !== undefined && (e === "csv" || e === "tsv") ? parseCsv(body.text, sep) : null;
   return createPortal(<div role="dialog" aria-label={f.name} onTouchStart={(t) => t.stopPropagation()} onTouchMove={(t) => t.stopPropagation()} onTouchEnd={(t) => t.stopPropagation()} className="fixed inset-0 z-[3000] flex flex-col bg-paper animate-[fadein_.15s_ease-out]">
@@ -57,7 +57,7 @@ export function FileView({ f, onClose }: { f: FileInfo; onClose: () => void }) {
         : rows && !rows.length ? <p className="p-5 text-dim text-sm">This file is empty.</p>
         : rows ? <table className="text-[13px] border-collapse min-w-full">
             <thead className="sticky top-0 bg-panel"><tr>{rows[0].map((c, i) => <th key={i} className="text-left font-semibold px-3 py-2 border-b border-line whitespace-nowrap">{c}</th>)}</tr></thead>
-            <tbody>{rows.slice(1).map((r, i) => <tr key={i} className="odd:bg-[#faf7f1]">{r.map((c, j) => <td key={j} className="px-3 py-1.5 border-b border-line whitespace-pre font-mono align-top">{c}</td>)}</tr>)}</tbody>
+            <tbody>{rows.slice(1).map((r, i) => <tr key={i} className="odd:bg-stripe">{r.map((c, j) => <td key={j} className="px-3 py-1.5 border-b border-line whitespace-pre font-mono align-top">{c}</td>)}</tr>)}</tbody>
           </table>
         : <pre className="m-0 p-4 font-mono text-[12.5px] leading-[1.55] text-ink whitespace-pre-wrap break-words pb-[calc(16px+env(safe-area-inset-bottom))]">{body.text}</pre>}
     </div>

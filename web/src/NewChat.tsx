@@ -29,20 +29,20 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
     return i < 0 ? n : <>{n.slice(0, i)}<b className="text-acc">{n.slice(i, i + v.length)}</b>{n.slice(i + v.length)}</>; };
   const row = (w: Wolt, i: number) => { const now = status?.[w.wolt]?.now;
     return <button key={w.wolt} type="button" onClick={() => pick(w.wolt)} onPointerDown={(e) => e.preventDefault()}
-      className={`w-full flex items-center gap-2.5 px-4 py-2 border-0 border-t border-line text-left cursor-pointer ${v && i === hi ? "bg-[#f6efe4]" : "bg-transparent"}`}>
+      className={`w-full flex items-center gap-2.5 px-4 py-2 border-0 border-t border-line text-left cursor-pointer ${v && i === hi ? "bg-highlight" : "bg-transparent"}`}>
       <img src={woltFace(w.wolt, w.creature)} alt="" className="pixel w-[34px] h-[34px] flex-none" />
       <span className="flex-1 min-w-0">
         <span className="block truncate font-mono font-semibold text-sm" style={{ color: woltColor(w.wolt, ctx.wolts) }}>{mark(w.wolt)}</span>
         <small className="block truncate text-xs text-dim">{busy(w.wolt) ? "working" + (now ? " · " + now : "") : now || "resting"}{group ? "" : hasChat?.(w.wolt) ? " · another chat, new session" : " · new chat"}</small>
       </span>
-      {busy(w.wolt) && <i className="flex-none w-2 h-2 rounded-full bg-[#3aa45b]" />}
+      {busy(w.wolt) && <i className="flex-none w-2 h-2 rounded-full bg-online" />}
       {group && <span className={`flex-none w-6 h-6 rounded-full border-2 grid place-items-center text-[13px] ${many.includes(w.wolt) ? "border-acc bg-acc text-white" : "border-line"}`}>{many.includes(w.wolt) ? "✓" : ""}</span>}
     </button>; };
   const busyOnes = list.filter((w) => busy(w.wolt)), rest = list.filter((w) => !busy(w.wolt));
   const sec = "px-4 pt-3 pb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
   const toWolt = wolts.find((w) => w.wolt === to);
   return <div className="absolute inset-0 z-[1650]">
-    <div onClick={onClose} className="absolute inset-0 bg-[#18100a55] animate-[fadein_.15s_ease-out]" />
+    <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div role="dialog" aria-label="New message" className="absolute inset-x-0 bottom-0 h-[92%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-[18px] shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
@@ -56,12 +56,12 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
       <label className="flex-none flex items-center gap-2 mx-4 mt-1 px-3 py-1.5 min-h-[44px] rounded-xl border border-line bg-white">
         <span className="text-dim text-sm">To:</span>
         {group && many.map((w, i) => { const x = wolts.find((y) => y.wolt === w);
-          return <span key={w} className="inline-flex items-center gap-1 rounded-full bg-[#efe6f7] pl-0.5 pr-1 py-0.5">
+          return <span key={w} className="inline-flex items-center gap-1 rounded-full bg-person-chip pl-0.5 pr-1 py-0.5">
             <img src={woltFace(w, x?.creature)} alt="" className="pixel w-6 h-6" />
             <b className="font-mono text-[13px]" style={{ color: woltColor(w, ctx.wolts) }}>{w}</b>{i === 0 && <small className="text-dim text-[10px]">leads</small>}
             <button type="button" aria-label={`Not ${w}`} onClick={() => pick(w)} className="w-6 h-6 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={13} /></button>
           </span>; })}
-        {!group && toWolt ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[#efe6f7] pl-0.5 pr-1 py-0.5">
+        {!group && toWolt ? <span className="inline-flex items-center gap-1.5 rounded-full bg-person-chip pl-0.5 pr-1 py-0.5">
             <img src={woltFace(toWolt.wolt, toWolt.creature)} alt="" className="pixel w-6 h-6" />
             <b className="font-mono text-[13px]" style={{ color: woltColor(toWolt.wolt, ctx.wolts) }}>{toWolt.wolt}</b>
             <button type="button" aria-label={`Not ${toWolt.wolt}`} onClick={unpick} className="w-6 h-6 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={13} /></button>

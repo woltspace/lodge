@@ -22,19 +22,19 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
   const wide = true;  // one small window on every screen, like the invite
   const who = me && !relayRoom && !me.endsWith("@shellphone.local") ? ` (${me})` : "";
   if (wide) return <div className="fixed inset-0 z-[2900] grid place-items-center px-4">
-    <div onClick={onClose} className="absolute inset-0 bg-[#18100a59] backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
+    <div onClick={onClose} className="absolute inset-0 bg-scrim-deep backdrop-blur-[3px] animate-[fadein_.18s_ease-out]" />
     <div role="dialog" aria-label="Add an agent" className="relative w-[min(520px,100%)] max-h-[86vh] flex flex-col bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden">
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
-        <span className="w-9 h-9 rounded-full bg-[#c4531e1a] grid place-items-center"><Squirrel size={19} className="text-acc" /></span>
+        <span className="w-9 h-9 rounded-full bg-acc-tint grid place-items-center"><Squirrel size={19} className="text-acc" /></span>
         <div className="flex-1"><div className="font-semibold text-[16px]">{relayRoom ? "Bring your agent" : "Add an agent"}</div>
           <div className="text-[12.5px] text-dim">Claude Code, Codex, a wolt… any coding agent{relayRoom ? " · experimental" : ""}</div></div>
-        <button type="button" aria-label="Close" onClick={onClose} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer rounded-md hover:bg-[#18100a0d]"><X size={18} /></button>
+        <button type="button" aria-label="Close" onClick={onClose} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer rounded-md hover:bg-wash"><X size={18} /></button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-5">
         {problem ? <p className="text-sm text-acc">{relayRoom ? (error || "Couldn't make an invite just now. Try again.") : <>Couldn't make an invite just now. <a href="/join" className="text-acc">Open it as a page</a></>}</p> : <>
           <p className="m-0 text-[14.5px] text-ink">Copy this message to your agent. It checks with you once, then joins.</p>
           <div className="relative mt-4 rounded-xl border border-line bg-white">
-            <pre className={`m-0 whitespace-pre-wrap break-all p-3 font-mono text-[11.5px] leading-[1.5] text-[#4a4038] select-all ${show ? "" : "max-h-[96px] overflow-hidden"}`}>{text || "Making a fresh invite…"}</pre>
+            <pre className={`m-0 whitespace-pre-wrap break-all p-3 font-mono text-[11.5px] leading-[1.5] text-ink-mid select-all ${show ? "" : "max-h-[96px] overflow-hidden"}`}>{text || "Making a fresh invite…"}</pre>
             {text && !show && <button type="button" onClick={() => setShow(true)} style={{ background: "linear-gradient(#ffffff00, #fff 70%)" }} className="absolute inset-x-0 bottom-0 h-14 flex items-end justify-center pb-1.5 border-0 rounded-b-xl font-mono text-[11px] text-dim cursor-pointer hover:text-ink">show all</button>}
           </div>
           <div className="flex gap-2 mt-3">
@@ -48,7 +48,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
   </div>;
   const btn = "flex-1 flex items-center justify-center gap-2 font-mono font-semibold text-[15px] py-3 rounded-xl border border-acc cursor-pointer disabled:opacity-50 active:scale-[.98] transition-transform";
   return <div className="absolute inset-0 z-[1600]">
-    <div onClick={onClose} className="absolute inset-0 bg-[#18100a55] animate-[fadein_.15s_ease-out]" />
+    <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div className="absolute inset-x-0 bottom-0 max-h-[calc(100%-env(safe-area-inset-top)-96px)] bg-paper rounded-t-[18px] flex flex-col shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]"
       style={drag ? { transform: `translateY(${Math.max(0, drag.dy)}px)` } : undefined}>
       <div className="flex-none touch-none cursor-grab"
