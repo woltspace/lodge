@@ -6,12 +6,13 @@ import React, { act } from 'react';
 import { createServer } from 'vite';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://lodge.example/' });
-for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'Event', 'MouseEvent'])
+for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'Event', 'MouseEvent', 'localStorage'])
   Object.defineProperty(globalThis, key, { value: dom.window[key], configurable: true });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { createRoot } = await import('react-dom/client');
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
 const { PageTile, LinkAsk } = await vite.ssrLoadModule('/src/Page.tsx');
+const { useSide, setSide } = await vite.ssrLoadModule('/src/side.ts');
 await vite.close();
 
 async function mount(t, element) {
@@ -47,4 +48,24 @@ test('the link prompt shows the destination and cancel closes it', async (t) => 
   assert.equal(link.rel, 'noopener noreferrer');
   await click(dialog.querySelector('button'));
   assert.equal(closed, 1);
+});
+
+// Exercise the actual shared React store with two simultaneous subscribers, as a dock and a tray do.
+test('side memory updates subscribers and keeps other chats separate', async (t) => {
+  function Side({ thread }) {
+    const value = useSide(thread);
+    return React.createElement('output', { 'data-thread': thread }, JSON.stringify(value));
+  }
+  const host = await mount(t, React.createElement(React.Fragment, null,
+    React.createElement(Side, { thread: 'chat-a', key: 'a1' }),
+    React.createElement(Side, { thread: 'chat-a', key: 'a2' }),
+    React.createElement(Side, { thread: 'chat-b', key: 'b' })));
+  await act(async () => setSide('chat-a', { at: 'p:plan', off: ['old'] }));
+  assert.deepEqual([...host.querySelectorAll('[data-thread=chat-a]')].map(e => JSON.parse(e.textContent)),
+    [{ at: 'p:plan', off: ['old'] }, { at: 'p:plan', off: ['old'] }]);
+  assert.deepEqual(JSON.parse(host.querySelector('[data-thread=chat-b]').textContent), {});
+  await act(async () => setSide('chat-b', { at: 'site' }));
+  assert.deepEqual(JSON.parse(localStorage.getItem('lodge-side')), {
+    'chat-a': { at: 'p:plan', off: ['old'] }, 'chat-b': { at: 'site' },
+  });
 });
