@@ -488,19 +488,24 @@ def test_retry_saves_outside_chat_lock_and_removes_unused_copy(door, monkeypatch
     assert len(list((phone.DATA / "uploads").iterdir())) == 1
 
 
-def test_board_and_site_contract(door, monkeypatch):
+def test_site_contract_and_status_is_only_what_a_wolt_is_on(door, monkeypatch):
     phone, ask = door
-    pages = {"status.json": (b'{"board":"board.html"}', "application/json"),
+    status = {"now": "  on the plan  ", "waiting": [{"ask": "Ship it?", "choices": ["Yes"]}], "next": ["tests"], "live": ["v1"], "board": "board.html"}
+    pages = {"status.json": (json.dumps(status).encode(), "application/json"),
              "board.html": (b"my board", "text/html"), "index.html": (b"my site", "text/html")}
     monkeypatch.setattr(phone, "site_get", lambda w, p, *args: pages.get(p) if w == "softie" else None)
     cookie = log_in(phone, ask)
-    for endpoint, content in (("board", "my board"), ("site", "my site")):
-        path = "/api/" + endpoint + "?wolt=softie"
-        assert ask("GET", path, **OTHER_SITE)[0] == 403
-        assert json.loads(ask("GET", path, Cookie=cookie)[2]) == {"html": content}
-        assert ask("GET", path.replace("softie", "unknown"), Cookie=cookie)[0] == 404
-    assert phone.state(0)["status"]["softie"]["board"] == "board.html"
+    path = "/api/site?wolt=softie"
+    assert ask("GET", path, **OTHER_SITE)[0] == 403
+    assert json.loads(ask("GET", path, Cookie=cookie)[2]) == {"html": "my site"}
+    assert ask("GET", path.replace("softie", "unknown"), Cookie=cookie)[0] == 404
     assert ask("GET", "/api/site?wolt=softie&page=../x.html", Cookie=cookie)[0] == 404
+    # the status board is gone: only what the wolt says it is on reaches the page, and there is no board or history to ask for
+    assert phone.state(0)["status"] == {"softie": {"now": "on the plan"}}
+    for gone in ("/api/board?wolt=softie", "/api/status/history?wolt=softie"):
+        assert ask("GET", gone, Cookie=cookie)[0] == 404
+    assert phone.check_status({"waiting": [{"ask": "x"}], "board": "b.html"}) is None
+    assert phone.check_status({"now": ""}) is None and phone.check_status("now") is None
 
 
 def test_the_index_gets_the_lodge_frame_policy_and_other_sites_no_wrapper(door, monkeypatch):
@@ -624,7 +629,7 @@ def test_voice_upload_and_playback(door):
     assert (status, headers["Content-Type"], data) == (200, "audio/ogg", b"OggS-note")
 
 
-def test_sessions_apps_status_history_routes(door, monkeypatch):
+def test_sessions_and_apps_routes(door, monkeypatch):
     import io
     phone, ask = door
     cookie = log_in(phone, ask)
@@ -644,9 +649,6 @@ def test_sessions_apps_status_history_routes(door, monkeypatch):
         return json.loads(body)
     assert read("/api/apps")["apps"][0]["url"] == "https://example.test/apps/desk"
     assert [s["name"] for s in read("/api/sessions?wolt=softie")["sessions"]] == ["one"]
-    for now in ("starting", "done", "done"):
-        phone.log_status("softie", phone.check_status({"now": now}))
-    assert [r["text"] for r in read("/api/status/history?wolt=softie")["history"]] == ["done", "starting"]
 
 
 def test_phone_push_subscription_and_closed_page_delivery(door, monkeypatch):

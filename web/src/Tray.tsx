@@ -1,7 +1,6 @@
-// A lodge phone's ⚡ tray: everything you can do with this chat's wolt, as tiles, so nothing has to be typed.
-// Tiles open sheets and panels on the phone; the / commands still work while they're familiar.
+// A lodge phone's apps: the lodge's apps as a sheet, and one opened in a panel.
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronLeft, ExternalLink, LayoutGrid, ListTodo, MessagesSquare, Plus, SquareTerminal, X } from "lucide-react";
+import { ChevronLeft, ExternalLink, X } from "lucide-react";
 
 const sheet = "absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]";
 
@@ -19,28 +18,6 @@ function Sheet({ label, title, onClose, children }: { label: string; title: stri
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">{children}</div>
     </div>
   </div>;
-}
-
-export type TrayActs = { onNew: () => void; onSessions: () => void; onApps: () => void; onBoard?: () => void; onTerminal?: () => void };
-
-export function Tray({ wolt, current, acts, onClose }: { wolt: string; current: string; acts: TrayActs; onClose: () => void }) {
-  const short = current.replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "");
-  const tiles: { id: string; icon: ReactNode; label: string; run?: () => void }[] = [
-    { id: "new", icon: <Plus size={24} />, label: "New", run: acts.onNew },
-    { id: "sessions", icon: <MessagesSquare size={24} />, label: "Sessions", run: acts.onSessions },
-    { id: "terminal", icon: <SquareTerminal size={24} />, label: "Terminal", run: acts.onTerminal },
-    { id: "apps", icon: <LayoutGrid size={24} />, label: "Apps", run: acts.onApps },
-    { id: "board", icon: <ListTodo size={24} />, label: "Board", run: acts.onBoard },
-  ];
-  return <Sheet label="Tray" title={`${wolt.toUpperCase()}${short ? " · " + short : ""}`} onClose={onClose}>
-    <div className="grid grid-cols-5 gap-1.5 mt-1">
-      {tiles.map((t) => <button key={t.id} type="button" disabled={!t.run} onClick={t.run}
-        className="flex flex-col items-center justify-center gap-1.5 h-[80px] rounded-2xl border border-line bg-white text-ink cursor-pointer active:scale-95 transition-transform disabled:opacity-35 disabled:cursor-default">
-        <span className="text-acc">{t.icon}</span><span className="text-caption font-semibold">{t.label}</span>
-      </button>)}
-    </div>
-    <p className="mt-3 mb-0 text-center text-small text-dim">Typing <b className="font-mono">/</b> still works too.</p>
-  </Sheet>;
 }
 
 export type LodgeApp = { name: string; description: string; emoji: string; keeper: string; running: boolean; url: string };

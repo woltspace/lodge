@@ -56,7 +56,8 @@ session, at https, framed only at the lodge's own address) and the one memory of
 (`lodge-side`, which reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and `lodge-tray-off`).
 
 The screens are being moved onto it one kind at a time; until a kind is moved, its old path in `App.tsx` and
-`Dock.tsx` still decides.
+`Dock.tsx` still decides. Moved so far: the terminal (`/terminal`, ⌘K, the dock chat's chat/terminal switch, the map
+popup, the session sheet's link); `TerminalFrame` and `FaceSwitch` in `Dock.tsx` are its one frame and one switch.
 
 ## Talking to the lodge
 
@@ -86,13 +87,13 @@ Values live in `src/index.css`; each token there has a one-line note. Use a toke
 | Ink | `ink-soft` `ink-mid` `ink-bubble` `ink-tinted-code` | secondary text, code-ish text, text on light and tinted bubbles |
 | Lines | `line-strong` `line-deep` | borders on chrome |
 | Accent tints | `acc-soft` `acc-selected` `acc-tab` `acc-mine` | soft fill, selected row, current chat tab, your own reaction |
-| States | `working` `working-ink` `online` `waiting` `waiting-ink` `waiting-deep` `waiting-label` `waiting-bg` `waiting-line` `resting` `state-waiting` `state-resting` `state-off` `shipped` | a wolt working / waiting on you / resting, someone online, board events, Face state dots |
+| States | `working` `working-ink` `online` `waiting` `waiting-ink` `waiting-label` `waiting-line` `resting` `state-waiting` `state-resting` `state-off` | a wolt working / waiting on you / resting, someone online, Face state dots |
 | Misc colours | `person-chip` `rail` `rail-ink` `rail-hover` `rail-on` `terminal` `viewer` `viewer-button` `photo-badge` | picked person, the dark rail, terminal background, image viewer, label over a picture |
 | Derived from ink / acc | `wash-faint` `wash` `wash-mid` `wash-strong` `bubble-line` `line-faint` `scrim-light` `scrim` `scrim-deep` `acc-wash` `acc-tint` `acc-select` `acc-drop` `acc-edge` | hovers and presses, faint lines, the scrims behind palette / sheets / dialogs, accent washes and drop targets. Computed from `ink` / `acc` with `color-mix` (the `@supports` block under `@theme`; the hex in `@theme` is the same colour for older browsers), so they follow a change of `ink` or `acc` |
 | Type (font size only) | `micro` 9.5 · `tag` 10 · `label` 10.5 · `meta` 11 · `caption` 11.5 · `small` 12 · `note` 12.5 · `ui` 13 · `ui-lg` 13.5 · `body` 14 · `chat` 14.5 · `reading` 15 · `lead` 16 · `title` 17 · `heading` 18 (px) | `text-meta` sets the size only, like `text-[11px]`; Tailwind's `text-xs`/`text-sm` also set a line height |
 | Radius | `chip` `badge` `control` `tile` `field` `bubble-sm` `card` `frame` `sheet` `pane` (5 to 22px) | next to Tailwind's `rounded-md` … `rounded-full`, which stay |
 | Shadows | `hairline` `seg` `card` `raise` `pop` `float` `menu` `drawer` `sheet` `dock-float` `lift` `palette` `dialog` | from a 1px edge to a dialog's deep shadow |
-| Layers (`z-*`) | `page` `tray` `overlay` `sheet` `menu` `menu-panel` `menu-button` `popover` `palette-scrim` `palette` `board` `dialog` `modal` `viewer` `context` | the page-wide stack, bottom to top. Stacking inside one component keeps small numbers (`z-10`, `z-[1]`) |
+| Layers (`z-*`) | `page` `tray` `overlay` `sheet` `menu` `menu-panel` `menu-button` `popover` `palette-scrim` `palette` `dialog` `modal` `viewer` `context` | the page-wide stack, bottom to top. Stacking inside one component keeps small numbers (`z-10`, `z-[1]`) |
 
 Rules:
 - A token name is never both a colour and a font size, or a colour and a shadow (`text-x` and `shadow-x` would be
