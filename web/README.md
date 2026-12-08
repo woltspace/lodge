@@ -58,6 +58,11 @@ session, at https, framed only at the lodge's own address) and the one memory of
 The screens are being moved onto it one kind at a time; until a kind is moved, its old path in `App.tsx` and
 `Dock.tsx` still decides. Moved so far: the terminal (`/terminal`, ⌘K, the dock chat's chat/terminal switch, the map
 popup, the session sheet's link); `TerminalFrame` and `FaceSwitch` in `Dock.tsx` are its one frame and one switch.
+Pages and sites too: a page tapped in any chat, ⌘K's pages and sites, a wolt's site from the chat list, and `/site`
+all go through one `open(surface, from)`: `openHere` in `App.tsx`, which opens a browser tab itself and hands the
+dock's own places (tabs, a chat's side, the terminal face) to the dock's `open`. A dock chat tab registers its side
+with the dock, so the side is opened like anything else. `siteFor` in `App.tsx` is the one choice of how a site is
+drawn: live from the lodge's address when the page may frame it (`TrustedSite`), else sealed (`SiteView`).
 
 ## Talking to the lodge
 

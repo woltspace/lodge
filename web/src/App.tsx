@@ -14,6 +14,7 @@ import { woltAvatar } from "./sprites";
 import { WorkingLore } from "./WorkingLore";
 import { chatTerminal } from "./chatTerminal";
 import { place as placeOf, terminalFor, type From } from "./opener";
+import type { Shown } from "./Dock";
 import { wear, worn } from "./hats";
 import { WoltStrip, type Who } from "./WoltStrip";
 import { Sidebar } from "./Sidebar";
@@ -609,7 +610,7 @@ function NameFirst({ done }: { done: () => void }) {
 }
 
 export function App() {
-  const dockRef = useRef<{ page: (id: string) => void; terminal: (thread: string, from: From) => void } | null>(null);  // set while the dock is up: pages and terminals open as its tabs
+  const dockRef = useRef<{ open: (s: Shown, from: From) => void } | null>(null);  // set while the dock is up: what opens in its tabs, sides and faces
   useFit();
   const { state, msgs, setMsgs, error, setError, person, after, refresh } = useRoom();
   wear(state.looks, state.faces, state.members.wolts.map((w) => w.wolt));  // every face drawn below wears its hat
@@ -657,7 +658,7 @@ export function App() {
       .then((r) => { if (!r || !r.ok) { setMyReacts((o) => { const n = { ...o }; delete n[id]; return n; }); setError("Couldn't react: try again"); } });
   };
   const ctx: Ctx = { openWho: (w: string) => setWho(w), sayIn: (t: string, text: string) => sayIn(t, text), talkTo: (t: string, name: string) => sessionAct("talk", t, name),
-    openSessions: () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); }, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: (id: string) => (dockRef.current ? dockRef.current.page(id) : setPaging(id)), terminals: state.terminals, pages: roomPages,
+    openSessions: () => { if (!thread) return; const { w, ses, term } = chatNow(); setSessions({ wolt: w, current: ses, terminal: term }); }, me: state.me, person, wolts: state.members.wolts, people: state.members.people, seen: state.seen || {}, all: msgs, view: (urls, at = 0, names) => setViewing({ urls, names, at }), retry: (cid) => retryRef.current(cid), openPage: (id: string) => openHere({ kind: "page", id }, "chat"), terminals: state.terminals, pages: roomPages,
     freshChat: (place) => !!place && !state.groups?.[place],
     chatTerminal: (place, wolt) => {
       if (!place || state.groups?.[place]) return undefined;
@@ -1025,11 +1026,26 @@ export function App() {
   // when the lodge allows it, else in the browser (medium and phone always)
   const lodgeBase = wrapper.on ? elsewhere(state.lodge_url) : "";
   const chatTerm = (id: string, wolt: string) => terminalFor(msgs.filter((m) => m.id === id || m.thread === id), wolt, lodgeBase);
-  const openTerminal = (id: string, wolt: string, from: From) => {
-    if (dockRef.current) return dockRef.current.terminal(id, from);
-    const p = placeOf({ kind: "terminal", wolt, thread: id }, { layout: roomy ? "medium" : "phone", from, terminal: chatTerm(id, wolt) });
-    if (p.at === "window") window.open(p.url, "_blank", "noopener");
+  // the whole site of a one-wolt chat's wolt, at the https address its terminal is at (else the lodge's own)
+  const siteUrl = (id: string, wolt: string) => {
+    const terminal = msgs.filter((m) => m.id === id || m.thread === id).filter((m) => m.terminal).at(-1)?.terminal;
+    try { const url = new URL(terminal ? new URL(terminal).origin : elsewhere(state.lodge_url));
+      return url.protocol === "https:" ? `${url.origin}/wolt/${encodeURIComponent(wolt)}/site/` : ""; } catch { return ""; }
   };
+  // A page, a site or a terminal opens where opener.ts says. A new browser tab is opened here; the dock's tabs, sides
+  // and faces by the dock; a page off the dock in the tray when it is up, else full screen (both are paging).
+  const openHere = (s: Shown, from: From) => {
+    const p = placeOf(s, { layout: dockRef.current ? "dock" : roomy ? "medium" : "phone", from, trayOpen: sheet,
+      ...(s.kind === "terminal" ? { terminal: chatTerm(s.thread, s.wolt) } : s.kind === "site" && from === "command" && s.thread ? { siteUrl: siteUrl(s.thread, s.wolt) } : {}) });
+    if (p.at === "window") return void window.open(p.url, "_blank", "noopener");
+    if (p.at === "none") return void (s.kind === "site" && report("Site link is unavailable for this chat."));
+    if (dockRef.current) return dockRef.current.open(s, from);
+    if (s.kind === "page") setPaging(s.id);
+  };
+  // a wolt's site, drawn one way everywhere: live from the lodge's own address when this page may frame it, else sealed
+  const siteFor = (wolt: string, answer?: (text: string) => void, full?: string) => lodgeBase
+    ? <TrustedSite key={wolt} base={lodgeBase} wolt={wolt} answer={answer} /> : <SiteView key={wolt} wolt={wolt} full={full} answer={answer} />;
+  const openTerminal = (id: string, wolt: string, from: From) => openHere({ kind: "terminal", wolt, thread: id }, from);
   // Execute native shortcuts without putting a command message into the conversation.
   function runLodgeCommand(action: "new" | "sessions" | "kill" | "apps" | "terminal" | "site", id: string, wolt: string) {
     if (!id || !wolt || state.groups?.[id]) return report("Choose a one-wolt chat first.");
@@ -1038,17 +1054,7 @@ export function App() {
     if (action === "apps") { setAppsOpen(true); return; }
     const list = msgs.filter((m) => m.id === id || m.thread === id);
     const current = list.filter((m) => m.meta?.session).at(-1)?.meta?.session || "";
-    const terminal = list.filter((m) => m.terminal).at(-1)?.terminal;  // only for the lodge's address, below
-    if (action === "site") {
-      // Open the lodge's site in its own tab, using the same HTTPS origin as the existing site link.
-      try {
-        const base = terminal ? new URL(terminal).origin : elsewhere(state.lodge_url);
-        const url = new URL(base);
-        if (url.protocol !== "https:") throw new Error("no secure lodge address");
-        window.open(`${url.origin}/wolt/${encodeURIComponent(wolt)}/site/`, "_blank", "noopener");
-      } catch { report("Site link is unavailable for this chat."); }
-      return;
-    }
+    if (action === "site") return openHere({ kind: "site", wolt, thread: id }, "command");  // the whole site, in a browser tab
     if (action === "terminal") { openTerminal(id, wolt, "command"); return; }
     setSessions({ wolt, current, terminal: chatTerm(id, wolt).link || undefined });
   }
@@ -1165,7 +1171,7 @@ export function App() {
         <div><div className="font-mono text-acc font-semibold">Pick a chat</div><div className="text-dim text-ui mt-1">or start a new one.</div></div></div>}</div>}
       {sheet && <div className="fixed inset-0 z-overlay flex flex-col bg-paper pt-[env(safe-area-inset-top)] animate-[fadein_.15s_ease-out]">
         <TrayTabs items={[...(trayWolt ? [{ key: "site", label: "Site" }] : []), ...trayItems]} at={trayAt} wolt={trayWolt} site={!!trayWolt} sheet onPick={pickTray} onMin={closeTray} onDrop={dropTray} />
-        <div className="flex-1 min-h-0 relative overflow-hidden [transform:translateZ(0)] [&_[aria-label='Close_the_page']]:hidden">{trayAt === "site" ? (wrapper.on && elsewhere(state.lodge_url) ? <TrustedSite key={trayWolt} base={elsewhere(state.lodge_url)} wolt={trayWolt} answer={trayAnswer} /> : <SiteView key={trayWolt} wolt={trayWolt} full={traySite || undefined} answer={trayAnswer} />) : pageView(true)}
+        <div className="flex-1 min-h-0 relative overflow-hidden [transform:translateZ(0)] [&_[aria-label='Close_the_page']]:hidden">{trayAt === "site" ? siteFor(trayWolt, trayAnswer, traySite || undefined) : pageView(true)}
           {!paging && trayAt !== "site" && <div className="absolute inset-0 grid place-items-center px-8 text-center"><div><div className="font-mono font-semibold text-acc">Nothing here yet</div>
             <div className="mt-1 text-ui text-dim">What {trayWolt || "this wolt"} shows you lands here: its site, and any page it sends in this chat.</div></div></div>}</div></div>}
       </div>
@@ -1206,7 +1212,7 @@ export function App() {
   // the dock: a lodge phone on a wide screen
   if (!loading && wide && !pageTab) return <div className="h-full">{!loading && <Suspense fallback={null}>
     <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => { setOnly(w); setStarting(true); }} lodgeBase={lodgeBase}
-      site={(w, answer) => (wrapper.on && elsewhere(state.lodge_url) ? <TrustedSite key={w} base={elsewhere(state.lodge_url)} wolt={w} answer={answer} /> : <SiteView key={w} wolt={w} answer={answer} />)} /></Suspense>}</div>;
+      site={(w, answer) => siteFor(w, answer)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
   return room;
 }
