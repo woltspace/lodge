@@ -1123,7 +1123,10 @@ export function App() {
     if (was.thread === thread && id && id !== was.id && sheet) { trayMemo.current[thread] = "p:" + id; setSiteOn(false); setBoard(null); setPaging(id); }
   }, [thread, trayPages[0]?.id]);
   // an open tray is never empty while its chat has something to show: with nothing picked, it takes the newest page, or else the board
+  // Not under the dock: this hook still runs there (a sheet left open while the window widened), and a board opened from here
+  // would be a new dock tab each time.
   useEffect(() => {
+    if (dockRef.current) return;
     if (!sheet || paging || boardOn || siteOn) return;
     if (trayPages[0]) setPaging(trayPages[0].id); else if (trayWolt && state.status?.[trayWolt]) openBoard(trayWolt);
   }, [sheet, thread, paging, boardOn, siteOn, trayPages[0]?.id]);

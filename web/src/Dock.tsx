@@ -1,7 +1,7 @@
 // The desk as dockable tabs (dockview). A tab is a hollow frame; what it holds is picked by name ("chat",
 // "site"), so anything can become a tab later (a terminal, a board, an app, a page a wolt made).
 // Dockview does the tabs, the drag to reorder, the drop beside another tab, the resizing and the saved layout:
-// none of that is written here. Opened with ?dock=1 on a wide screen; the usual desk is untouched without it.
+// none of that is written here. A lodge on a screen 1100px or wider opens with it.
 import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Map as MapIcon, Bell, BellOff, BellRing, Columns2, FileText, Home as HomeIcon, PawPrint, Globe, ListChecks, MessageSquare, PanelLeft, PanelRight, RotateCcw, Rows2, SquareTerminal, X, XCircle } from "lucide-react";
 import { Command } from "cmdk";
