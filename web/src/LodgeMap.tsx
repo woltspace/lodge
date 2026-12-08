@@ -69,17 +69,17 @@ export function LodgeMap({ state, chats, onWolt, onCard, onGone, compact, overla
   }, [full]);
 
   if (overlay && !full) return null;
-  const btn = "h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-[#fffdf6e6] font-mono text-[11.5px] text-ink cursor-pointer hover:border-acc";
-  return <section className={tab ? "relative h-full w-full bg-[#cfe3ee]" : full ? `fixed inset-0 ${overlay ? "z-[1600]" : "z-50"} bg-[#cfe3ee]` : compact ? "relative w-full px-3 pb-4" : "relative w-full max-w-[1100px] mx-auto px-6 pb-10"}>
-    {!tab && !full && compact && <div className="px-1 pb-1.5 font-mono font-semibold text-[11px] tracking-[.08em] uppercase text-dim">The lodge map</div>}
+  const btn = "h-8 px-2.5 inline-flex items-center gap-1.5 rounded-full border border-line bg-map-chip font-mono text-caption text-ink cursor-pointer hover:border-acc";
+  return <section className={tab ? "relative h-full w-full bg-[#cfe3ee]" : full ? `fixed inset-0 ${overlay ? "z-overlay" : "z-50"} bg-[#cfe3ee]` : compact ? "relative w-full px-3 pb-4" : "relative w-full max-w-[1100px] mx-auto px-6 pb-10"}>
+    {!tab && !full && compact && <div className="px-1 pb-1.5 font-mono font-semibold text-meta tracking-[.08em] uppercase text-dim">The lodge map</div>}
     {!tab && !full && !compact && <div className="flex items-baseline gap-3 pt-2 pb-2.5">
       <h2 className="lodge-title m-0 text-[26px] leading-tight text-ink">the lodge map</h2>
-      <span className="text-[13px] text-[#5c4d3c]">your wolts at home · drag to look around · tap a wolt to talk</span>
+      <span className="text-ui text-ink-soft">your wolts at home · drag to look around · tap a wolt to talk</span>
     </div>}
-    <div className={full || tab ? "absolute inset-0" : compact ? "relative h-[58vh] min-h-[320px] rounded-[14px] overflow-hidden border border-line" : "relative h-[62vh] min-h-[380px] rounded-[16px] overflow-hidden border border-line shadow-[0_1px_2px_#3025180d,0_8px_24px_#3025181a]"}>
+    <div className={full || tab ? "absolute inset-0" : compact ? "relative h-[58vh] min-h-[320px] rounded-card overflow-hidden border border-line" : "relative h-[62vh] min-h-[380px] rounded-frame overflow-hidden border border-line shadow-[0_1px_2px_#3025180d,0_8px_24px_#3025181a]"}>
       <div ref={box} className="absolute inset-0" />
-      {!ready && <div className="absolute inset-0 grid place-items-center font-mono text-[13px] text-[#5c6f7d] bg-[#cfe3ee]">{failed ? "the map didn't load" : "walking to the lodge…"}</div>}
-      {overlay && <button type="button" onClick={leave} className="absolute left-3 z-10 h-10 pl-2 pr-3.5 inline-flex items-center gap-1 rounded-full border border-line bg-[#fffdf6f0] font-mono text-[13px] text-acc font-semibold cursor-pointer shadow-[0_2px_10px_#30251826]"
+      {!ready && <div className="absolute inset-0 grid place-items-center font-mono text-ui text-[#5c6f7d] bg-[#cfe3ee]">{failed ? "the map didn't load" : "walking to the lodge…"}</div>}
+      {overlay && <button type="button" onClick={leave} className="absolute left-3 z-10 h-10 pl-2 pr-3.5 inline-flex items-center gap-1 rounded-full border border-line bg-map-button font-mono text-ui text-acc font-semibold cursor-pointer shadow-[0_2px_10px_#30251826]"
         style={{ top: "max(12px, env(safe-area-inset-top))" }}><ChevronLeft size={18} />Messages</button>}
       <div className="absolute top-3 right-3 z-10 flex gap-1.5" style={full ? { top: "max(12px, env(safe-area-inset-top))" } : undefined}>
         <button type="button" className={btn} title="The lodge" onClick={() => world.current?.lodge()}><HomeIcon size={14} />lodge</button>

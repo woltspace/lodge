@@ -66,13 +66,13 @@ function Player({ src, seconds, seed, guess }: { src?: string; seconds?: number;
       onPointerDown={() => setPressed(true)} onPointerUp={() => setPressed(false)} onPointerLeave={() => setPressed(false)} onPointerCancel={() => setPressed(false)}
       style={{ transform: pressed ? "scale(.85)" : undefined }}
       className="relative flex-none w-8 h-8 rounded-full bg-acc grid place-items-center border-0 cursor-pointer disabled:opacity-40 transition-transform duration-100 touch-manipulation">
-      {want && !sounding && <i className="absolute -inset-[3px] rounded-full border-2 border-[#c4531e33] border-t-acc animate-spin" />}
+      {want && !sounding && <i className="absolute -inset-[3px] rounded-full border-2 border-acc-edge border-t-acc animate-spin" />}
       <svg viewBox="0 0 24 24" className="w-4 h-4 fill-white">{want ? <path d="M7 5h4v14H7zM13 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}</svg>
     </button>
     <div className="flex-1 h-7 flex items-center gap-[2px] cursor-pointer" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (a.current && len) a.current.currentTime = ((e.clientX - r.left) / r.width) * len; }}>
       {shape.map((v, i) => <i key={i} className={`flex-1 rounded-full transition-colors ${(i + 0.5) / shape.length <= done ? "bg-acc" : "bg-[#c4b8a4]"}`} style={{ height: `${Math.round(v * 100)}%` }} />)}
     </div>
-    <span className="flex-none font-mono text-[11px] text-dim tabular-nums">{shown ? (!len ? "~" : "") + fmt(want || at ? at : shown) : "–:––"}</span>
+    <span className="flex-none font-mono text-meta text-dim tabular-nums">{shown ? (!len ? "~" : "") + fmt(want || at ? at : shown) : "–:––"}</span>
   </div>;
 }
 
@@ -111,7 +111,7 @@ function File({ f, ctx }: { f: FileInfo; ctx: Ctx }) {
   if (IMAGE.test(f.type)) return <img src={f.url} alt={f.name} onClick={() => ctx.view([f.url], 0, [f.name])} className="block max-w-[min(260px,68vw)] max-h-[320px] rounded-lg cursor-zoom-in mb-1" />;
   if (VIDEO.test(f.type)) return <div className="relative w-fit mb-1">
     <video src={f.url} controls playsInline preload="metadata" className="block max-w-[min(260px,68vw)] rounded-lg" />
-    <ShareButton url={f.url} name={f.name} className="absolute top-1.5 right-1.5 bg-[#000a] text-white border-0" />
+    <ShareButton url={f.url} name={f.name} className="absolute top-1.5 right-1.5 bg-photo-badge text-white border-0" />
   </div>;
   return <FileCard f={f} />;
 }
@@ -127,8 +127,8 @@ function FileCard({ f }: { f: FileInfo }) {
     e.preventDefault(); setNote("Opening…");
     share(f.url, f.name).then((r) => setNote(r === "again" ? "Tap again to open" : "")).catch(() => { setNote("Couldn't get it"); setTimeout(() => setNote(""), 2500); });
   };
-  return <div className="flex items-center gap-1 mb-1">{viewing && <FileView f={f} onClose={() => setViewing(false)} />}<a href={f.url} target="_blank" rel="noopener noreferrer" onClick={tap} className="flex min-w-0 items-center gap-2 px-2.5 py-2 border border-line rounded-[10px] bg-paper no-underline text-ink">
-    <span className="text-xl">📄</span><span className="min-w-0"><span className="block font-semibold truncate">{f.name}</span><span className="block font-mono text-[11px] text-dim">{note || <>{f.type.toUpperCase()} · {Math.max(1, Math.round(f.size / 1024))} KB</>}</span></span>
+  return <div className="flex items-center gap-1 mb-1">{viewing && <FileView f={f} onClose={() => setViewing(false)} />}<a href={f.url} target="_blank" rel="noopener noreferrer" onClick={tap} className="flex min-w-0 items-center gap-2 px-2.5 py-2 border border-line rounded-field bg-paper no-underline text-ink">
+    <span className="text-xl">📄</span><span className="min-w-0"><span className="block font-semibold truncate">{f.name}</span><span className="block font-mono text-meta text-dim">{note || <>{f.type.toUpperCase()} · {Math.max(1, Math.round(f.size / 1024))} KB</>}</span></span>
   </a><ShareButton url={f.url} name={f.name} className="flex-none bg-transparent border-0 text-dim" /></div>;
 }
 
@@ -139,7 +139,7 @@ function Activity({ m, ctx }: { m: Msg; ctx: Ctx }) {
   const who = a.by.map((b) => `${b.name}${b.count > 1 ? ` (${b.count})` : ""}`).join(", ");
   return <div className="flex justify-center px-2.5 mt-2" id={m.id}>
     <button type="button" data-tap onClick={() => ctx.openPage?.(a.page)}
-      className="max-w-[85%] truncate rounded-full border-0 bg-line/60 px-3 py-1 font-mono text-[11px] text-dim cursor-pointer">
+      className="max-w-[85%] truncate rounded-full border-0 bg-line/60 px-3 py-1 font-mono text-meta text-dim cursor-pointer">
       ✎ {who} changed <b className="font-semibold text-ink">{a.title}</b> · {time(m.at)}</button>
   </div>;
 }
@@ -160,14 +160,14 @@ function SessionNote({ m, ctx }: { m: Msg; ctx: Ctx }) {
     : m.meta?.note === "switch" && short && directChat ? `Now talking to · ${short}` : short || "the lodge's pick";
   const said = (m.text || "").replace(/^./, (c) => c.toUpperCase());
   return <div id={m.id} className="mt-3 mb-1">
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 px-4 py-0.5 border-0 bg-transparent font-mono text-[11px] text-dim cursor-pointer active:opacity-60">
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 px-4 py-0.5 border-0 bg-transparent font-mono text-meta text-dim cursor-pointer active:opacity-60">
       <span className="flex-1 border-t border-line" />
       <span className="flex-none flex items-center gap-1.5 max-w-[75%]"><Icon size={13} className="flex-none text-acc" /><span className="truncate">{words}</span><span className="flex-none">· {time(m.at)}</span><ChevronDown size={12} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} /></span>
       <span className="flex-1 border-t border-line" />
     </button>
     {open && <div className="mx-auto mt-1.5 max-w-[min(340px,82%)] rounded-xl border border-line bg-white px-3 py-2 text-center">
-      <p className="m-0 text-[12.5px] leading-snug text-ink">{said}</p>
-      {ctx.openSessions && <button type="button" onClick={ctx.openSessions} className="mt-1.5 inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line bg-paper font-mono text-[11.5px] font-semibold text-acc cursor-pointer active:opacity-60"><MessagesSquare size={13} />Sessions</button>}
+      <p className="m-0 text-note leading-snug text-ink">{said}</p>
+      {ctx.openSessions && <button type="button" onClick={ctx.openSessions} className="mt-1.5 inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-line bg-paper font-mono text-caption font-semibold text-acc cursor-pointer active:opacity-60"><MessagesSquare size={13} />Sessions</button>}
     </div>}
   </div>;
 }
@@ -183,13 +183,13 @@ function Asks({ m, ctx, options, notes, color }: { m: Msg; ctx: Ctx; options: st
   return <div className="mt-2 mb-1 flex flex-col gap-1.5" role="group" aria-label="Choices">
     {options.map((o, i) => { const on = picked === o, first = i === 0 && live;
       return <button key={o} type="button" data-tap disabled={!live} onClick={(e) => { e.stopPropagation(); ctx.sayIn?.(thread, o); }}
-        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-[11px] border-[1.5px] font-mono font-semibold text-[14px] text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
+        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-bubble-sm border-[1.5px] font-mono font-semibold text-body text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
         style={first ? { background: color, borderColor: color, color: "#fff" }
-          : live ? { background: "#ffffffb8", borderColor: mix(color, "#ffffff", 0.55), color }
-          : on ? { background: "#ffffffb8", borderColor: color, color: "#1d1611" }
-          : { background: "transparent", borderColor: "#18100a18", color: "#8a7b6a" }}>
+          : live ? { background: "var(--color-bubble-glass)", borderColor: mix(color, "#ffffff", 0.55), color }
+          : on ? { background: "var(--color-bubble-glass)", borderColor: color, color: "var(--color-ink-bubble)" }
+          : { background: "transparent", borderColor: "var(--color-bubble-line)", color: "#8a7b6a" }}>
         <span className="min-w-0 break-words">{on ? "✓ " : ""}{o}
-          {notes[i] && <span className="block mt-0.5 font-sans font-normal text-[12.5px] leading-snug" style={{ opacity: first ? 0.9 : 0.75, color: first ? "#fff" : live || on ? "#1d1611" : undefined }}>{notes[i]}</span>}</span>
+          {notes[i] && <span className="block mt-0.5 font-sans font-normal text-note leading-snug" style={{ opacity: first ? 0.9 : 0.75, color: first ? "#fff" : live || on ? "var(--color-ink-bubble)" : undefined }}>{notes[i]}</span>}</span>
       </button>; })}
   </div>;
 }
@@ -198,8 +198,8 @@ function OtherSession({ m, ctx }: { m: Msg; ctx?: Ctx }) {
   const ses = m.meta?.from || "", short = m.wolt ? ses.replace(`${m.wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : ses;
   // the chat's own session isn't known yet (the lodge hasn't said): then only who wrote this, no claim about a reply
   if (!m.meta?.session) return null;  // the chat's own session isn't known: the bubble names who wrote it, nothing more to say
-  return <div title={ses} className="mt-1 font-mono text-[10.5px] text-dim">another session ({short}) · your reply goes to this chat's session
-    {ctx?.talkTo && <> · <button type="button" onClick={() => ctx.talkTo!(m.thread || m.id, ses)} className="border-0 bg-transparent p-0 font-mono text-[10.5px] text-acc underline cursor-pointer">talk to {short} here</button></>}</div>;
+  return <div title={ses} className="mt-1 font-mono text-label text-dim">another session ({short}) · your reply goes to this chat's session
+    {ctx?.talkTo && <> · <button type="button" onClick={() => ctx.talkTo!(m.thread || m.id, ses)} className="border-0 bg-transparent p-0 font-mono text-label text-acc underline cursor-pointer">talk to {short} here</button></>}</div>;
 }
 
 export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx: Ctx; firstOfRun: boolean; footer?: ReactNode; wallpaper?: CSSProperties }) {
@@ -231,22 +231,22 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
         {!mine && (firstOfRun ? <button type="button" data-tap onClick={(e) => { e.stopPropagation(); ctx.openWho?.(human ? "p:" + m.email : "w:" + m.wolt); }} aria-label={`${human ? who.name : m.wolt}'s card`}
           className="flex-none self-start p-0 border-0 bg-transparent cursor-pointer hover:-translate-y-0.5 transition-transform"><img src={avatar} alt="" className="pixel w-9 h-9" /></button> : <span className="flex-none w-9" />)}
         <div className={`min-w-0 ${m.page ? "w-[94%] md:w-[min(68%,640px)] items-stretch" : `max-w-[82%] md:max-w-[min(68%,720px)] ${mine ? "items-end" : "items-start"}`} flex flex-col`}><Reactable m={m} ctx={ctx} mine={mine}>
-        <div data-bubble className={`min-w-0 px-3.5 py-2 border rounded-[18px] shadow-[0_1px_1.5px_#18100a14] ${mine
-          ? (firstOfRun ? "rounded-tr-[5px]" : "") : (firstOfRun ? "rounded-tl-[5px]" : "")}`}
+        <div data-bubble className={`min-w-0 px-3.5 py-2 border rounded-sheet shadow-[0_1px_1.5px_#18100a14] ${mine
+          ? (firstOfRun ? "rounded-tr-chip" : "") : (firstOfRun ? "rounded-tl-chip" : "")}`}
           style={{ background: mix(voice, "#ffffff", mine ? 0.8 : human ? 0.86 : WASH), borderColor: mix(voice, "#ffffff", 0.6) }}>
           {!mine && firstOfRun && <div className="flex items-baseline gap-1.5 mb-0.5">
-            <b className="text-[13px]" style={{ color: voice }}>{human ? who.name : m.wolt}</b>
-            {!human && owner && <span className="font-mono text-[10.5px] text-dim">{owner === ctx.me ? "yours" : who.name + "'s"}</span>}
-            {human && who.guest && <span title="Came in with the invite link: this name wasn't checked" className="font-mono text-[10.5px] px-1 rounded border border-line text-dim">guest</span>}</div>}
+            <b className="text-ui" style={{ color: voice }}>{human ? who.name : m.wolt}</b>
+            {!human && owner && <span className="font-mono text-label text-dim">{owner === ctx.me ? "yours" : who.name + "'s"}</span>}
+            {human && who.guest && <span title="Came in with the invite link: this name wasn't checked" className="font-mono text-label px-1 rounded border border-line text-dim">guest</span>}</div>}
           {m.files?.length ? relayRoom ? <div className="font-mono text-xs opacity-80 mb-1">[{m.files.length === 1 ? "a file" : m.files.length + " files"}, not shown in this room yet]</div> : <Files m={m} ctx={ctx} /> : null}
           {m.pending && m.files?.length && !m.audio ? <div className="h-5 leading-5 mb-1 text-xs text-dim flex items-center gap-1.5 animate-[pulse-soft_1.4s_ease-in-out_infinite]"><i className="w-[11px] h-[11px] border-2 border-line border-t-acc rounded-full animate-spin" />{m.progress || "sending"}</div> : null}
-          {m.audio ? <div className="min-w-[260px]"><Voice m={m} ctx={ctx} /></div> : ask.text ? <div className="text-[14.5px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
+          {m.audio ? <div className="min-w-[260px]"><Voice m={m} ctx={ctx} /></div> : ask.text ? <div className="text-chat leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
           {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} color={woltColor(m.wolt, ctx.wolts)} />}
           {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
           {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />
           {m.page && <PageInline m={m} ctx={ctx} />}
-          <div className="flex justify-end items-center gap-1 -mb-0.5 font-mono text-[10px] text-dim">
+          <div className="flex justify-end items-center gap-1 -mb-0.5 font-mono text-tag text-dim">
             {wroteShort && <span title={wrote} className="truncate max-w-[60%]">{wroteShort} ·</span>}
             {time(m.at)}
             {readers.length > 0 && <span className="inline-flex gap-px" title={"Read by " + readers.join(", ")}>
@@ -267,15 +267,15 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
       <div data-bubble className={`${footer ? "min-w-[210px]" : "min-w-0"} rounded-xl border ${wallpaper ? "px-2.5 pt-2.5 pb-1.5 bg-paper" : `px-2.5 py-1.5 ${solid.backgroundColor ? "" : "bg-panel"}`} border-line`}
         style={wallpaper ? { ...wallpaper } : solid}>
         <div className={wallpaper ? `rounded-lg border px-2.5 py-1.5 ${solid.backgroundColor ? "" : "bg-panel"} border-line` : ""} style={wallpaper ? solid : undefined}>
-        {!mine && firstOfRun && <div className="font-mono text-[11px] text-dim lowercase mb-0.5" style={!human ? { color: woltColor(m.wolt, ctx.wolts) } : undefined}>[{name}]{human && who.guest && <span title="Came in with the invite link: this name wasn't checked" className="ml-1 px-1 rounded border border-line normal-case">guest</span>}</div>}
+        {!mine && firstOfRun && <div className="font-mono text-meta text-dim lowercase mb-0.5" style={!human ? { color: woltColor(m.wolt, ctx.wolts) } : undefined}>[{name}]{human && who.guest && <span title="Came in with the invite link: this name wasn't checked" className="ml-1 px-1 rounded border border-line normal-case">guest</span>}</div>}
         {m.files?.length ? relayRoom ? <div className="font-mono text-xs text-dim mb-1">[{m.files.length === 1 ? "a file" : m.files.length + " files"}, not shown in this room yet]</div> : <Files m={m} ctx={ctx} /> : null}
-        {m.audio ? <Voice m={m} ctx={ctx} /> : ask.text ? <div className="text-[15px] leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
+        {m.audio ? <Voice m={m} ctx={ctx} /> : ask.text ? <div className="text-reading leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><Words text={ask.text} ctx={ctx} /></div> : null}
         {ask.options.length > 0 && <Asks m={m} ctx={ctx} options={ask.options} notes={ask.notes} color={woltColor(m.wolt, ctx.wolts)} />}
         {m.failed && !m.audio && <Unsent m={m} ctx={ctx} />}
         {m.meta?.from && <OtherSession m={m} ctx={ctx} />}
           <Card msg={m} all={ctx.all} />
         {m.page && <PageInline m={m} ctx={ctx} />}
-        <div className="flex justify-end items-center gap-1 mt-0.5 font-mono text-[10px] text-dim">
+        <div className="flex justify-end items-center gap-1 mt-0.5 font-mono text-tag text-dim">
           {wroteShort && <span title={wrote} className="truncate max-w-[60%]">{wroteShort} ·</span>}
           {time(m.at)}
           {readers.length > 0 && <span className="inline-flex gap-px" title={"Read by " + readers.join(", ")}>

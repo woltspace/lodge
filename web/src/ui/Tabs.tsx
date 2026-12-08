@@ -22,7 +22,7 @@ export function Tabs({ items, at, onPick, label, id, className = "" }: {
     {items.map((t) => { const on = t.key === at;
       return <button key={t.key} type="button" role="tab" aria-selected={on} data-key={t.key} title={t.title}
         aria-controls={id ? `${id}-panel` : undefined} tabIndex={on ? 0 : -1} onClick={() => onPick(t.key)}
-        className={`px-2.5 py-1 rounded-lg border-0 font-mono text-[12px] cursor-pointer truncate ${on ? "bg-white text-ink shadow-[0_1px_2px_#18100a1a]" : "bg-transparent text-dim hover:text-ink"}`}>
+        className={`px-2.5 py-1 rounded-control border-0 font-mono text-small cursor-pointer truncate ${on ? "bg-white text-ink shadow-seg" : "bg-transparent text-dim hover:text-ink"}`}>
         {t.label}{t.count ? ` · ${t.count}` : ""}</button>; })}
   </div>;
 }

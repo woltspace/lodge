@@ -25,5 +25,5 @@ export default function Pdf({ data }: { data: ArrayBuffer }) {
     }).catch((e: Error) => !gone && setError(e.message || "Couldn't read this PDF"));
     return () => { gone = true; task.destroy(); };
   }, [data]);
-  return <div ref={box} className="py-3 bg-[#ece6da] min-h-full">{error && <p className="p-5 text-acc text-sm">{error}</p>}</div>;
+  return <div ref={box} className="py-3 bg-pdf min-h-full">{error && <p className="p-5 text-acc text-sm">{error}</p>}</div>;
 }
