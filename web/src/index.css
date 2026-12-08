@@ -278,7 +278,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
   --dv-inactivegroup-hiddenpanel-tab-color: var(--color-ink-soft);
   --dv-tab-divider-color: var(--color-line-faint);
   --dv-separator-border: var(--color-line-strong);
-  --dv-tab-border-radius: 8px 8px 0 0;
+  --dv-tab-border-radius: var(--radius-control) var(--radius-control) 0 0;
   --dv-drag-over-background-color: var(--color-acc-drop);
   --dv-drag-over-border-color: var(--color-acc);
   --dv-edge-dock-indicator-color: var(--color-acc);
@@ -302,7 +302,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
 .lodge-dock [data-site-bar] { display: none; }
 
 /* A Lodge-shaped activity cue changes shape only while squeezed to a point. */
-.chat-working-glyph { position:absolute; left:50%; bottom:-12px; transform:translateX(-50%); display:grid; place-items:center; width:17px; height:14px; border-radius:7px; background:var(--color-paper); }
+.chat-working-glyph { position:absolute; left:50%; bottom:-12px; transform:translateX(-50%); display:grid; place-items:center; width:17px; height:14px; border-radius:var(--radius-badge); background:var(--color-paper); }
 .chat-working-glyph-icon { animation:chat-glyph 2.4s ease-in-out infinite; transform-origin:center; }
 @keyframes chat-glyph { 0%,100% { transform:scale(.1); } 50% { transform:scale(1); } }
 @media (prefers-reduced-motion:reduce) { .chat-working-glyph-icon { animation:none; transform:none; } }

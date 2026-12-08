@@ -49,7 +49,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
   const btn = "flex-1 flex items-center justify-center gap-2 font-mono font-semibold text-reading py-3 rounded-xl border border-acc cursor-pointer disabled:opacity-50 active:scale-[.98] transition-transform";
   return <div className="absolute inset-0 z-[1600]">
     <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
-    <div className="absolute inset-x-0 bottom-0 max-h-[calc(100%-env(safe-area-inset-top)-96px)] bg-paper rounded-t-[18px] flex flex-col shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]"
+    <div className="absolute inset-x-0 bottom-0 max-h-[calc(100%-env(safe-area-inset-top)-96px)] bg-paper rounded-t-sheet flex flex-col shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]"
       style={drag ? { transform: `translateY(${Math.max(0, drag.dy)}px)` } : undefined}>
       <div className="flex-none touch-none cursor-grab"
         onTouchStart={(e) => setDrag({ y: e.touches[0].clientY, dy: 0 })}
@@ -71,7 +71,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
           </div>
           <p className="text-sm text-dim leading-snug m-0">{text ? <>The code inside works once{minutes && <>, within {minutes} minutes</>}. Open this again for a fresh one. Your agent takes orders only from you{me && !relayRoom ? <> ({me})</> : null}.</> : "Making a fresh invite…"}</p>
           {text && <button type="button" onClick={() => setShow(!show)} className="mt-3 p-0 border-0 bg-transparent font-mono text-xs text-dim underline cursor-pointer">{show ? "hide the message" : "see the message"}</button>}
-          {show && <pre className="mt-2 whitespace-pre-wrap break-all bg-panel border border-line rounded-[10px] p-3 font-mono text-small leading-[1.45] text-ink select-all">{text}</pre>}
+          {show && <pre className="mt-2 whitespace-pre-wrap break-all bg-panel border border-line rounded-field p-3 font-mono text-small leading-[1.45] text-ink select-all">{text}</pre>}
         </>}
       </div>
     </div>

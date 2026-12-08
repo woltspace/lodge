@@ -32,7 +32,7 @@
 @keyframes lw-sleep{0%,100%{transform:scale(1.03,.96)}50%{transform:scale(.99,1.01)}}
 
 /* new messages: a small round count on the wolt's top-left corner, kept inside the tab (the strip clips above it) */
-.lw-badge{left:-5px;top:-2px;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:7px;background:var(--color-acc);color:#fff;
+.lw-badge{left:-5px;top:-2px;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:var(--radius-badge);background:var(--color-acc);color:#fff;
  font:700 9px/14px ui-monospace,Menlo,monospace;text-align:center;box-shadow:0 0 0 1.5px var(--color-paper,#f5f1e8);z-index:3}
 
 /* a group: its wolts side by side, a little overlapped */

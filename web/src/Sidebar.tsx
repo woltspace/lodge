@@ -90,7 +90,7 @@ export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, re
       <div className="flex-1 min-w-0 font-mono font-semibold text-acc truncate"><span className="text-dim">~/</span>{title}</div>
     </div>
     {home ? <PullHome onRefresh={onRefresh}>{home}</PullHome> : <>{/* the sky above the faces stays tucked until you pull down for it */}
-    <label className="flex-none mx-3 mb-2.5 flex items-center gap-2 px-2.5 py-1.5 rounded-[9px] bg-white border border-line text-dim focus-within:border-acc">
+    <label className="flex-none mx-3 mb-2.5 flex items-center gap-2 px-2.5 py-1.5 rounded-tile bg-white border border-line text-dim focus-within:border-acc">
       <Search size={14} />
       <input ref={box} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); e.currentTarget.blur(); } if (e.key === "Enter" && found[0]) { onOpen(found[0].id); setQ(""); e.currentTarget.blur(); } }}
         placeholder="Jump to a chat…" className="flex-1 min-w-0 border-0 outline-none bg-transparent text-ui text-ink" />
@@ -98,8 +98,8 @@ export function Sidebar({ full, home, onRefresh, onInvite, state, ctx, roots, re
     {/* who's here, in a slider: Humans | Agents. The switch slides, and the row slides with it. Faces with their hats,
         agents gnawing when they're on something; tap one for its card */}
     <div className="flex-none pb-2 border-b border-line overflow-hidden">
-      <div className="relative mx-3 mb-1.5 grid grid-cols-2 p-[3px] rounded-[10px] bg-well">
-        <i className="absolute top-[3px] bottom-[3px] left-[3px] w-[calc(50%-3px)] rounded-[8px] bg-white shadow-[0_1px_3px_#18100a26] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)]"
+      <div className="relative mx-3 mb-1.5 grid grid-cols-2 p-[3px] rounded-field bg-well">
+        <i className="absolute top-[3px] bottom-[3px] left-[3px] w-[calc(50%-3px)] rounded-control bg-white shadow-[0_1px_3px_#18100a26] transition-transform duration-300 ease-[cubic-bezier(.2,.8,.2,1)]"
           style={{ transform: crowd === "agents" ? "translateX(100%)" : "none" }} />
         {(["humans", "agents"] as const).map((c) => <button key={c} type="button" onClick={() => pickCrowd(c)} aria-pressed={crowd === c}
           className={`relative z-[1] py-1 border-0 bg-transparent font-mono text-caption font-semibold cursor-pointer transition-colors ${crowd === c ? "text-ink" : "text-dim"}`}>

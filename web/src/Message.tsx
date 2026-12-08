@@ -127,7 +127,7 @@ function FileCard({ f }: { f: FileInfo }) {
     e.preventDefault(); setNote("Opening…");
     share(f.url, f.name).then((r) => setNote(r === "again" ? "Tap again to open" : "")).catch(() => { setNote("Couldn't get it"); setTimeout(() => setNote(""), 2500); });
   };
-  return <div className="flex items-center gap-1 mb-1">{viewing && <FileView f={f} onClose={() => setViewing(false)} />}<a href={f.url} target="_blank" rel="noopener noreferrer" onClick={tap} className="flex min-w-0 items-center gap-2 px-2.5 py-2 border border-line rounded-[10px] bg-paper no-underline text-ink">
+  return <div className="flex items-center gap-1 mb-1">{viewing && <FileView f={f} onClose={() => setViewing(false)} />}<a href={f.url} target="_blank" rel="noopener noreferrer" onClick={tap} className="flex min-w-0 items-center gap-2 px-2.5 py-2 border border-line rounded-field bg-paper no-underline text-ink">
     <span className="text-xl">📄</span><span className="min-w-0"><span className="block font-semibold truncate">{f.name}</span><span className="block font-mono text-meta text-dim">{note || <>{f.type.toUpperCase()} · {Math.max(1, Math.round(f.size / 1024))} KB</>}</span></span>
   </a><ShareButton url={f.url} name={f.name} className="flex-none bg-transparent border-0 text-dim" /></div>;
 }
@@ -179,7 +179,7 @@ function Asks({ m, ctx, options, notes, color }: { m: Msg; ctx: Ctx; options: st
   return <div className="mt-2 mb-1 flex flex-col gap-1.5" role="group" aria-label="Choices">
     {options.map((o, i) => { const on = picked === o, first = i === 0 && live;
       return <button key={o} type="button" data-tap disabled={!live} onClick={(e) => { e.stopPropagation(); ctx.sayIn?.(thread, o); }}
-        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-[11px] border-[1.5px] font-mono font-semibold text-body text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
+        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-bubble-sm border-[1.5px] font-mono font-semibold text-body text-left ${live ? "cursor-pointer active:scale-[.99] transition-transform" : "cursor-default"}`}
         style={first ? { background: color, borderColor: color, color: "#fff" }
           : live ? { background: "var(--color-bubble-glass)", borderColor: mix(color, "#ffffff", 0.55), color }
           : on ? { background: "var(--color-bubble-glass)", borderColor: color, color: "var(--color-ink-bubble)" }
@@ -227,8 +227,8 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
         {!mine && (firstOfRun ? <button type="button" data-tap onClick={(e) => { e.stopPropagation(); ctx.openWho?.(human ? "p:" + m.email : "w:" + m.wolt); }} aria-label={`${human ? who.name : m.wolt}'s card`}
           className="flex-none self-start p-0 border-0 bg-transparent cursor-pointer hover:-translate-y-0.5 transition-transform"><img src={avatar} alt="" className="pixel w-9 h-9" /></button> : <span className="flex-none w-9" />)}
         <div className={`min-w-0 ${m.page ? "w-[94%] md:w-[min(68%,640px)] items-stretch" : `max-w-[82%] md:max-w-[min(68%,720px)] ${mine ? "items-end" : "items-start"}`} flex flex-col`}><Reactable m={m} ctx={ctx} mine={mine}>
-        <div data-bubble className={`min-w-0 px-3.5 py-2 border rounded-[18px] shadow-[0_1px_1.5px_#18100a14] ${mine
-          ? (firstOfRun ? "rounded-tr-[5px]" : "") : (firstOfRun ? "rounded-tl-[5px]" : "")}`}
+        <div data-bubble className={`min-w-0 px-3.5 py-2 border rounded-sheet shadow-[0_1px_1.5px_#18100a14] ${mine
+          ? (firstOfRun ? "rounded-tr-chip" : "") : (firstOfRun ? "rounded-tl-chip" : "")}`}
           style={{ background: mix(voice, "#ffffff", mine ? 0.8 : human ? 0.86 : WASH), borderColor: mix(voice, "#ffffff", 0.6) }}>
           {!mine && firstOfRun && <div className="flex items-baseline gap-1.5 mb-0.5">
             <b className="text-ui" style={{ color: voice }}>{human ? who.name : m.wolt}</b>

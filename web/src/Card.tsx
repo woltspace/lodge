@@ -4,7 +4,7 @@ import { useState } from "react";
 import { sendText, type CardNode, type Msg } from "./room";
 
 const safeUrl = (u: unknown) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : undefined);
-const box = "border border-line rounded-[10px] bg-panel";
+const box = "border border-line rounded-field bg-panel";
 const btn = "font-mono font-semibold text-xs text-acc border border-acc bg-panel rounded-lg px-2.5 py-1 no-underline cursor-pointer";
 
 function Block({ node, msg, answered }: { node: CardNode; msg: Msg; answered?: string }) {

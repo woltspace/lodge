@@ -76,7 +76,7 @@ export function LodgeMap({ state, chats, onWolt, onCard, onGone, compact, overla
       <h2 className="lodge-title m-0 text-[26px] leading-tight text-ink">the lodge map</h2>
       <span className="text-ui text-ink-soft">your wolts at home · drag to look around · tap a wolt to talk</span>
     </div>}
-    <div className={full || tab ? "absolute inset-0" : compact ? "relative h-[58vh] min-h-[320px] rounded-[14px] overflow-hidden border border-line" : "relative h-[62vh] min-h-[380px] rounded-[16px] overflow-hidden border border-line shadow-[0_1px_2px_#3025180d,0_8px_24px_#3025181a]"}>
+    <div className={full || tab ? "absolute inset-0" : compact ? "relative h-[58vh] min-h-[320px] rounded-card overflow-hidden border border-line" : "relative h-[62vh] min-h-[380px] rounded-frame overflow-hidden border border-line shadow-[0_1px_2px_#3025180d,0_8px_24px_#3025181a]"}>
       <div ref={box} className="absolute inset-0" />
       {!ready && <div className="absolute inset-0 grid place-items-center font-mono text-ui text-[#5c6f7d] bg-[#cfe3ee]">{failed ? "the map didn't load" : "walking to the lodge…"}</div>}
       {overlay && <button type="button" onClick={leave} className="absolute left-3 z-10 h-10 pl-2 pr-3.5 inline-flex items-center gap-1 rounded-full border border-line bg-map-button font-mono text-ui text-acc font-semibold cursor-pointer shadow-[0_2px_10px_#30251826]"

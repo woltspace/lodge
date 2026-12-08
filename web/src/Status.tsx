@@ -40,7 +40,7 @@ export function StatusLine({ wolt, status, answer, lastAt, onBoard }: { wolt: st
       {status.waiting.map((w, i) => <div key={i} className="mb-2.5">
         <div className="text-ui-lg"><b className="text-waiting-deep">Waiting on you: </b>{w.ask}</div>
         {w.choices.length > 0 && <div className="flex gap-1.5 mt-1.5">{w.choices.map((c, j) => <button key={c} type="button" onClick={() => { answer(`↩ ${w.ask}\n${c}`); setOpen(false); }}
-          className={`flex-1 h-9 rounded-[10px] text-ui-lg font-semibold cursor-pointer active:scale-95 transition-transform ${j === 0 ? "bg-acc text-white border-0" : "bg-white border border-line"}`}>{c}</button>)}</div>}
+          className={`flex-1 h-9 rounded-field text-ui-lg font-semibold cursor-pointer active:scale-95 transition-transform ${j === 0 ? "bg-acc text-white border-0" : "bg-white border border-line"}`}>{c}</button>)}</div>}
       </div>)}
       {status.next.length > 0 && <div className="text-ui text-dim"><b className="text-ink">Next: </b>{status.next.join(" · ")}</div>}
       {onBoard && <button type="button" onClick={() => { setOpen(false); onBoard(); }}
@@ -109,7 +109,7 @@ export function StatusBoard({ wolt, face, status, history, answer, close, histor
 }) {
   const [tab, setTab] = useState<"now" | "history">(historyOnly ? "history" : "now");
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") close(); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
-  const card = "bg-white border border-line rounded-[14px] px-3 py-2.5 mb-2.5 text-body", h = "m-0 mb-1 font-mono font-semibold text-meta tracking-[.08em] uppercase text-dim";
+  const card = "bg-white border border-line rounded-card px-3 py-2.5 mb-2.5 text-body", h = "m-0 mb-1 font-mono font-semibold text-meta tracking-[.08em] uppercase text-dim";
   const days: [string, Event[]][] = [];
   for (const e of history || []) { const d = dayOf(e.at); if (days.at(-1)?.[0] === d) days.at(-1)![1].push(e); else days.push([d, [e]]); }
   return <div role="dialog" aria-label={`${wolt}'s board`} className="fixed inset-0 z-[2800] flex flex-col bg-paper animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
@@ -119,7 +119,7 @@ export function StatusBoard({ wolt, face, status, history, answer, close, histor
         <div className="min-w-0 flex-1"><div className="font-semibold text-lead truncate">{wolt}'s board{historyOnly ? " · history" : ""}</div><div className="text-small text-dim">kept by {wolt}</div></div>
         <button type="button" aria-label="Close the board" onClick={close} className="w-10 h-10 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={22} /></button>
       </div>
-      {!historyOnly && <div className="flex mt-2.5 p-[3px] rounded-[10px] bg-wash">
+      {!historyOnly && <div className="flex mt-2.5 p-[3px] rounded-field bg-wash">
         {(["now", "history"] as const).map((t) => <button key={t} type="button" onClick={() => setTab(t)}
           className={`flex-1 h-8 rounded-lg border-0 text-ui font-semibold cursor-pointer ${tab === t ? "bg-white text-ink shadow-[0_1px_3px_#18100a22]" : "bg-transparent text-dim"}`}>{t === "now" ? "Now" : "History"}</button>)}
       </div>}
@@ -130,7 +130,7 @@ export function StatusBoard({ wolt, face, status, history, answer, close, histor
         {status.waiting.length > 0 && <div className={card + " border-waiting-line"}><p className={h + " !text-waiting-deep"}>Waiting on you · {status.waiting.length}</p>
           {status.waiting.map((w, i) => <div key={i} className={i ? "mt-3" : ""}>{w.ask}
             {w.choices.length > 0 && <div className="flex gap-1.5 mt-1.5">{w.choices.map((c, j) => <button key={c} type="button" onClick={() => { answer(`↩ ${w.ask}\n${c}`); close(); }}
-              className={`flex-1 h-9 rounded-[10px] text-ui-lg font-semibold cursor-pointer active:scale-95 transition-transform ${j === 0 ? "bg-acc text-white border-0" : "bg-white border border-line"}`}>{c}</button>)}</div>}</div>)}</div>}
+              className={`flex-1 h-9 rounded-field text-ui-lg font-semibold cursor-pointer active:scale-95 transition-transform ${j === 0 ? "bg-acc text-white border-0" : "bg-white border border-line"}`}>{c}</button>)}</div>}</div>)}</div>}
         {status.next.length > 0 && <div className={card}><p className={h}>Next</p><ul className="m-0 pl-[18px] list-disc">{status.next.map((n) => <li key={n}>{n}</li>)}</ul></div>}
         {(status.live?.length || 0) > 0 && <div className={card}><p className={h}>Live</p><ul className="m-0 pl-[18px] list-disc">{status.live!.map((n) => <li key={n}>{n}</li>)}</ul></div>}
       </> : history === null ? <p className="text-center text-dim font-mono text-xs mt-8">…</p>

@@ -90,7 +90,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
     onLodgeCommand?.(s.tag);
   };
   const round = "flex-none w-[46px] h-[46px] rounded-full bg-acc grid place-items-center border-0 cursor-pointer";
-  const menu = "absolute left-2.5 right-2.5 bottom-full mb-1 bg-panel border border-line rounded-[10px] overflow-hidden shadow-[0_2px_10px_#18100a1f]";
+  const menu = "absolute left-2.5 right-2.5 bottom-full mb-1 bg-panel border border-line rounded-field overflow-hidden shadow-[0_2px_10px_#18100a1f]";
   const sec = "px-3.5 pt-2.5 pb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   const who = "flex items-center gap-2.5 w-full text-left px-3.5 py-1.5 border-0 bg-transparent cursor-pointer active:bg-line";
 
@@ -125,9 +125,9 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
           <div className="px-3.5 pt-2 font-mono text-tag text-dim uppercase">More</div>
           {lodgeSlash.filter((s) => !["new", "sessions", "site"].includes(s.tag)).map((s) => { const Icon = s.tag === "board" ? ListTodo : s.tag === "terminal" ? SquareTerminal : s.tag === "apps" ? LayoutGrid : s.tag === "kill" ? Square : CircleHelp; const i = lodgeSlash.indexOf(s); return <GentleButton key={s.tag} type="button" onMouseDown={keep} onClick={() => runCommand(s)} className={`flex w-full items-center gap-3 px-3.5 py-2 min-h-12 border-0 border-b border-line text-left cursor-pointer hover:bg-paper ${slashCursor === i ? "bg-paper" : "bg-transparent"}`}><Icon size={20} className="text-acc flex-none" /><span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-ink">{s.label}</span><span className="block text-xs text-dim">{s.description}</span></span></GentleButton>; })}</> : <p className="m-0 px-3.5 py-3 text-xs text-dim">No matching suggestions. You can still type any command.</p>}
       </motion.div>}</AnimatePresence>
-      {deaf.length > 0 && <div className="flex items-center gap-2 mx-1 mb-2 px-3 py-2 rounded-[10px] border border-acc bg-acc-soft text-sm"><Pause size={15} className="flex-none text-acc" />
+      {deaf.length > 0 && <div className="flex items-center gap-2 mx-1 mb-2 px-3 py-2 rounded-field border border-acc bg-acc-soft text-sm"><Pause size={15} className="flex-none text-acc" />
         <span><b className="font-mono">{deaf.join(", ")}</b> {deaf.length > 1 ? "are" : "is"} paused and won't get this.</span></div>}
-      {lodgeCommandsAllowed && files.length > 0 && text.startsWith("/") && <div className="mx-1 mb-2 px-3 py-2 rounded-[10px] border border-line bg-paper text-xs text-dim">Commands aren't run with attachments. Send them separately.</div>}
+      {lodgeCommandsAllowed && files.length > 0 && text.startsWith("/") && <div className="mx-1 mb-2 px-3 py-2 rounded-field border border-line bg-paper text-xs text-dim">Commands aren't run with attachments. Send them separately.</div>}
       {full && <div className="pl-11 pb-1 text-xs text-acc">{MOST} at most in one message</div>}
       {soon && <div className={menu + " right-auto min-w-60"}>
         {([[Mic, "Voice note", "mic"], [Paperclip, "Photo or file", "file"]] as const).map(([Icon, label, what]) => (
@@ -156,7 +156,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
         {/* the words are drawn by the layer underneath, so an @name shows in the room's colour as you type, like in a sent message;
             the box on top stays a plain textarea (its own letters are transparent, its caret and selection are not) */}
         <div className="relative flex-1 min-w-0 mb-px">
-          <div ref={mirror} aria-hidden className={`absolute inset-0 overflow-hidden pointer-events-none bg-paper border border-transparent rounded-[10px] px-3 ${showSlashButton ? "pr-11" : ""} py-2.5 text-base leading-snug text-ink whitespace-pre-wrap break-words`}>
+          <div ref={mirror} aria-hidden className={`absolute inset-0 overflow-hidden pointer-events-none bg-paper border border-transparent rounded-field px-3 ${showSlashButton ? "pr-11" : ""} py-2.5 text-base leading-snug text-ink whitespace-pre-wrap break-words`}>
             {text.split(/((?:^|\s)@[\w-]+)/g).map((part, i) => { const m = part.match(/^(\s?)@([\w-]+)$/);
               return m && known.has(m[2].toLowerCase()) ? <span key={i}>{m[1]}<span className="text-acc">@{m[2]}</span></span> : part; })}{"\u200b"}
           </div>
@@ -176,7 +176,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
               const f = [...e.clipboardData.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((x): x is File => !!x);
               if (f.length && !relayRoom) { e.preventDefault(); attach(f); }  // a room through the relay carries text only, for now
             }}
-            className={`relative block w-full resize-none bg-transparent text-transparent caret-ink border border-line rounded-[10px] px-3 ${showSlashButton ? "pr-11" : ""} py-2.5 text-base leading-snug outline-none focus:shadow-[0_0_0_1px_var(--color-acc)] placeholder:font-mono placeholder:text-dim`} />
+            className={`relative block w-full resize-none bg-transparent text-transparent caret-ink border border-line rounded-field px-3 ${showSlashButton ? "pr-11" : ""} py-2.5 text-base leading-snug outline-none focus:shadow-[0_0_0_1px_var(--color-acc)] placeholder:font-mono placeholder:text-dim`} />
           {showSlashButton && <GentleButton type="button" aria-label={lodgeSlash !== null ? "Close slash commands" : "Open slash commands"} aria-expanded={lodgeSlash !== null} aria-controls={slashId}
             onMouseDown={keep} onClick={() => { commandTaken.current = false; setCommandHelp(false); setSlashCursor(-1); const open = lodgeSlash !== null; setSlashOpen(!open); setSlashDismissed(open); }}
             className="absolute right-1 bottom-1 w-9 h-9 grid place-items-center rounded-lg border-0 bg-transparent font-mono text-sm font-semibold text-acc cursor-pointer hover:bg-line">/</GentleButton>}

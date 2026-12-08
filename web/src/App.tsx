@@ -467,7 +467,7 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
       bye();
     }} style={{ ...wallpaper, transform: leaving ? "translateY(100%)" : drag ? `translateY(${Math.max(full ? 0 : -96, drag.dy)}px)` : undefined, opacity: leaving && !chat ? 0 : undefined,
       transition: drag ? "none" : chat ? "transform .22s cubic-bezier(.2,.8,.2,1)" : "top .25s cubic-bezier(.2,.8,.2,1), transform .22s cubic-bezier(.4,0,1,1), opacity .22s ease-in" }}
-      className={`absolute inset-x-0 bottom-0 ${full ? "top-[env(safe-area-inset-top)]" : "top-[calc(env(safe-area-inset-top)+96px)]"} max-w-[640px] mx-auto ${chat ? "bg-paper" : "bg-paper-veil backdrop-blur-sm"} rounded-t-[18px] flex flex-col overflow-hidden shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]`}>
+      className={`absolute inset-x-0 bottom-0 ${full ? "top-[env(safe-area-inset-top)]" : "top-[calc(env(safe-area-inset-top)+96px)]"} max-w-[640px] mx-auto ${chat ? "bg-paper" : "bg-paper-veil backdrop-blur-sm"} rounded-t-sheet flex flex-col overflow-hidden shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]`}>
       <div className="flex-none touch-none bg-sheet-grip border-b border-line" style={{ boxShadow: `inset 0 3px 0 ${color}` }}
         {...grip}>
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mt-2" />
@@ -600,7 +600,7 @@ function NameFirst({ done }: { done: () => void }) {
       <div className="font-mono font-semibold text-acc text-lg mb-2">&gt; you're invited</div>
       <p className="text-sm text-dim leading-snug mb-4">What should the humans and agents here call you?</p>
       <input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="your name"
-        className="w-full bg-panel border border-line rounded-[10px] px-3 py-2.5 text-base outline-none focus:shadow-[0_0_0_1px_var(--color-acc)] mb-3" />
+        className="w-full bg-panel border border-line rounded-field px-3 py-2.5 text-base outline-none focus:shadow-[0_0_0_1px_var(--color-acc)] mb-3" />
       <button type="submit" disabled={!name.trim() || busy} className="w-full font-mono font-semibold text-sm px-4 py-2.5 rounded-lg border-0 bg-acc text-white cursor-pointer disabled:opacity-40">{busy ? "joining…" : "join the room"}</button>
       {problem && <p className="text-xs text-acc mt-3">{problem}</p>}
       <p className="text-xs text-dim mt-4">You'll show as a guest: nobody checked this name.</p>

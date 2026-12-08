@@ -21,7 +21,7 @@ export function Chip({ icon, children, title }: { icon?: ReactNode; children: Re
 // a big square-ish button in a row of actions; `main` is the one most people want (filled)
 export function Action({ icon, label, onClick, main, disabled }: { icon: ReactNode; label: string; onClick: () => void; main?: boolean; disabled?: boolean }) {
   return <GentleButton type="button" onClick={onClick} disabled={disabled}
-    className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2 px-1 rounded-[14px] border font-mono text-caption font-semibold cursor-pointer disabled:opacity-50 ${main ? "bg-acc border-acc text-white" : "bg-white border-line text-ink"}`}>
+    className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2 px-1 rounded-card border font-mono text-caption font-semibold cursor-pointer disabled:opacity-50 ${main ? "bg-acc border-acc text-white" : "bg-white border-line text-ink"}`}>
     {icon}<span className="truncate max-w-full">{label}</span></GentleButton>;
 }
 export function Actions({ children }: { children: ReactNode }) { return <div className="flex gap-2 pt-1">{children}</div>; }

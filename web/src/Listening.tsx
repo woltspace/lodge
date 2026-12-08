@@ -65,7 +65,7 @@ export function Listening({ sprite, audio, onSend, onDone, onBlocked }: { sprite
   const round = "w-[72px] h-[72px] rounded-full grid place-items-center cursor-pointer border-0";
   return (
     <div className="fixed inset-0 z-[2000] bg-scrim" data-busy>
-      <div role="dialog" aria-label="Listening" className="absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+48px)] max-w-[640px] mx-auto flex flex-col px-[18px] pt-2 pb-[calc(24px+env(safe-area-inset-bottom))] bg-paper rounded-t-[14px] animate-[rise_.22s_ease-out]">
+      <div role="dialog" aria-label="Listening" className="absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+48px)] max-w-[640px] mx-auto flex flex-col px-[18px] pt-2 pb-[calc(24px+env(safe-area-inset-bottom))] bg-paper rounded-t-card animate-[rise_.22s_ease-out]">
         <div className="w-9 h-[5px] mx-auto mb-4 rounded bg-line" />
         <div className="flex items-center gap-2.5">
           <img src={sprite} alt="" className="pixel w-[42px] h-[42px] animate-[bob_2.8s_ease-in-out_infinite]" />

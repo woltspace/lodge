@@ -48,7 +48,7 @@ export function Sheet({ label, onClose, head = () => <div className="pt-2"><Grab
     <div onClick={bye} className={`absolute inset-0 animate-[fadein_.15s_ease-out] ${wide ? "bg-scrim-deep backdrop-blur-[3px]" : "bg-scrim"}`} />
     <div ref={panel} {...(wide ? {} : swipe)} role="dialog" aria-label={label} style={wide ? { maxHeight: "84vh", width: `min(${width}px, 92vw)` } : { height: size === "tall" ? "92dvh" : "max(340px, 46dvh)" }}
       className={wide ? "relative flex flex-col bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"
-        : "absolute inset-x-0 bottom-0 max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-[18px] shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"}>
+        : "absolute inset-x-0 bottom-0 max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"}>
       {head(bye)}
       <div ref={body} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))]">{children(bye)}</div>
     </div>

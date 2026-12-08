@@ -19,7 +19,7 @@ import { SealedFrame } from "./Sealed";
 export type Spot = "home" | "messages" | "wolts" | "map";
 
 export function Rail({ at, waiting, onHome, onMessages, onWolts, onMap, onApps, onMenu }: { at: Spot; waiting: number; onHome: () => void; onMessages: () => void; onWolts: () => void; onMap?: () => void; onApps: () => void; onMenu: () => void }) {
-  const b = (on: boolean) => `relative w-11 h-11 grid place-items-center rounded-[10px] border-0 cursor-pointer text-rail-ink hover:bg-rail-hover transition-colors ${on ? "bg-rail-on" : "bg-transparent"}`;
+  const b = (on: boolean) => `relative w-11 h-11 grid place-items-center rounded-field border-0 cursor-pointer text-rail-ink hover:bg-rail-hover transition-colors ${on ? "bg-rail-on" : "bg-transparent"}`;
   const here = (on: boolean) => on ? "page" as const : undefined;
   return <nav aria-label="Lodge" className="flex-none w-[60px] h-full flex flex-col items-center gap-1.5 py-3 bg-rail">
     <img src="/room-icon.png" alt="" className="w-9 h-9 rounded-full mb-2" />
@@ -66,12 +66,12 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
     <div className="flex-none px-3 pt-2.5 pb-2.5 border-b border-line">
       <div className={`flex items-center gap-1.5 ${noSearch ? "" : "mb-2"}`}>
         <h2 className="flex-1 m-0 pl-0.5 font-mono font-semibold text-reading text-ink">Messages</h2>
-      <button type="button" aria-label="New chat" title="New chat" onClick={onNew} className="flex-none w-8 h-8 grid place-items-center rounded-[10px] border border-line bg-panel text-ink cursor-pointer hover:border-acc hover:text-acc transition-colors"><SquarePen size={17} /></button>
+      <button type="button" aria-label="New chat" title="New chat" onClick={onNew} className="flex-none w-8 h-8 grid place-items-center rounded-field border border-line bg-panel text-ink cursor-pointer hover:border-acc hover:text-acc transition-colors"><SquarePen size={17} /></button>
       {onCollapse && <button type="button" aria-label="Collapse the list" title="Collapse the list" onClick={onCollapse}
-        className="flex-none w-8 h-8 grid place-items-center rounded-[10px] border border-line bg-panel text-dim cursor-pointer hover:border-acc hover:text-acc transition-colors"><PanelLeftClose size={17} /></button>}
+        className="flex-none w-8 h-8 grid place-items-center rounded-field border border-line bg-panel text-dim cursor-pointer hover:border-acc hover:text-acc transition-colors"><PanelLeftClose size={17} /></button>}
       </div>
       {!noSearch && <div className="flex">
-      <label className="flex-1 min-w-0 flex items-center gap-2 h-9 px-2.5 rounded-[10px] bg-panel border border-line focus-within:border-acc">
+      <label className="flex-1 min-w-0 flex items-center gap-2 h-9 px-2.5 rounded-field bg-panel border border-line focus-within:border-acc">
         <Search size={15} className="text-dim flex-none" />
         <input data-chat-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search"
           onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); e.currentTarget.blur(); } if (e.key === "Enter" && shown[0]) { onOpen(shown[0].id); setQ(""); e.currentTarget.blur(); } }}
@@ -84,7 +84,7 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
       {shown.map((c) => { const n = list.indexOf(c) + 1, busy = !c.group && !!state.working?.[c.wolt], wait = waits(c);
         return <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-current={c.id === current ? "true" : undefined}
-          className={`w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] border-0 text-left cursor-pointer transition-colors ${c.id === current ? "bg-acc-tab" : "bg-transparent hover:bg-wash"}`}>
+          className={`w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-field border-0 text-left cursor-pointer transition-colors ${c.id === current ? "bg-acc-tab" : "bg-transparent hover:bg-wash"}`}>
           <span className="relative flex-none w-8 h-8">
             {c.group ? c.group.slice(0, 2).map((w, i) => <img key={w} src={woltFace(w)} alt="" className={`pixel absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-paper ring-2 ring-paper ${i ? "left-3" : "left-0 z-[1]"}`} />)
               : <img src={woltFace(c.wolt)} alt="" className="pixel w-8 h-8" />}
@@ -101,7 +101,7 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
           </span>
         </button>; })}
       {strangers.map((w) => <button key={w.wolt} type="button" onClick={() => { setQ(""); onWolt(w.wolt); }}
-        className="w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] border-0 bg-transparent hover:bg-wash text-left cursor-pointer">
+        className="w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-field border-0 bg-transparent hover:bg-wash text-left cursor-pointer">
         <img src={woltFace(w.wolt, w.creature)} alt="" className="pixel flex-none w-8 h-8" />
         <span className="flex-1 min-w-0"><b className="block truncate font-mono text-ui" style={{ color: woltColor(w.wolt, ctx.wolts) }}>{w.wolt}</b><span className="block text-note text-dim">Start a chat</span></span></button>)}
       {!shown.length && !strangers.length && <p className="text-center text-dim font-mono text-xs mt-6 px-6">{find ? `Nothing for “${q.trim()}”` : "No chats yet. Start one with the pencil."}</p>}
@@ -117,8 +117,8 @@ export function ChatTabs({ tabs, current, state, ctx, onOpen, onClose }: { tabs:
       return <div key={c.id} role="tab" aria-selected={on} tabIndex={0} title={c.group ? c.group.join(", ") : c.wolt}
         onClick={() => onOpen(c.id)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(c.id); } }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(c.id); } }}
         className={`group relative flex-[0_1_180px] min-w-[92px] h-[30px] flex items-center gap-2 pl-2.5 pr-1.5 cursor-pointer select-none transition-colors ${on
-          ? "bg-paper rounded-t-[8px] border border-b-0 border-line-strong -mb-px h-[31px] shadow-[inset_0_2px_0_var(--color-acc)]"
-          : `hover:bg-paper-hover rounded-t-[8px] ${i > 0 && !afterOn ? "before:absolute before:left-0 before:top-2 before:bottom-2 before:w-px before:bg-line-faint" : ""}`}`}>
+          ? "bg-paper rounded-t-control border border-b-0 border-line-strong -mb-px h-[31px] shadow-[inset_0_2px_0_var(--color-acc)]"
+          : `hover:bg-paper-hover rounded-t-control ${i > 0 && !afterOn ? "before:absolute before:left-0 before:top-2 before:bottom-2 before:w-px before:bg-line-faint" : ""}`}`}>
         <span className="relative flex-none w-[18px] h-[18px]"><img src={woltFace(c.group ? c.group[0] : c.wolt)} alt="" className={`pixel w-[18px] h-[18px] ${on ? "" : "opacity-80"}`} />
           {(busy || wait) && <i className={`absolute -right-1 -bottom-1 w-2 h-2 rounded-full ring-2 ${on ? "ring-paper" : "ring-chrome"} ${wait ? "bg-waiting" : "bg-working"}`} />}</span>
         <span className={`min-w-0 flex-1 truncate font-mono text-small ${on ? "font-semibold" : c.fresh ? "font-semibold text-ink" : "text-ink-soft"}`} style={on && !c.group ? { color: woltColor(c.wolt, ctx.wolts) } : undefined}>{c.group ? <Members names={c.group} ctx={ctx} plain={!on} /> : c.wolt}{titled(c) && <span className="font-normal text-dim"> · {titled(c)}</span>}</span>
@@ -159,7 +159,7 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
     </div>
     {items.length > 1 && <button type="button" aria-label="All the tray's tabs" aria-expanded={menu} title="All tabs" onClick={() => setMenu(!menu)} className={`${ctl} ${menu ? "bg-wash-strong text-ink" : ""}`}><List size={15} /></button>}
     {!sheet && <button type="button" aria-label="Tuck the tray away" title="Tuck away (Alt+\\)" onClick={onMin} className={ctl}><PanelRightClose size={16} /></button>}
-    {menu && <><div ref={box} role="menu" className="absolute right-1.5 top-[38px] z-[41] w-[280px] max-h-[60vh] overflow-y-auto py-1 rounded-[10px] border border-line bg-panel shadow-[0_8px_30px_#18100a33]">
+    {menu && <><div ref={box} role="menu" className="absolute right-1.5 top-[38px] z-[41] w-[280px] max-h-[60vh] overflow-y-auto py-1 rounded-field border border-line bg-panel shadow-[0_8px_30px_#18100a33]">
         {items.map((t) => <div key={t.key} className={`flex items-center gap-1 mx-1 pl-2.5 pr-1 rounded-md ${t.key === at ? "bg-acc-tab" : "hover:bg-wash"}`}>
           <button type="button" role="menuitem" onClick={() => { setMenu(false); onPick(t.key); }} className={`min-w-0 flex-1 py-1.5 border-0 bg-transparent text-left truncate font-mono text-note cursor-pointer ${t.key === at ? "font-semibold text-ink" : "text-ink-soft"}`}>{t.label}</button>
           {t.key.startsWith("p:") && <button type="button" aria-label={`Take ${t.label} off the tray`} title="Take off the tray" onClick={() => onDrop(t.key)} className={ctl}><X size={13} /></button>}
@@ -252,7 +252,7 @@ export function WoltsPage({ state, ctx, chats, strip, onWolt }: { state: State; 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
         {wolts.map((w) => { const m = mood(w, state), wait = chats.some((c) => c.wolt === w.wolt && waits(c)), color = woltColor(w.wolt, ctx.wolts);
           return <button key={w.wolt} type="button" onClick={() => onWolt(w.wolt)}
-            className={`block w-full min-w-0 text-center rounded-[14px] border border-line bg-panel px-3 pt-4 pb-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc hover:-translate-y-0.5 transition ${m.awake ? "" : "opacity-70"}`}>
+            className={`block w-full min-w-0 text-center rounded-card border border-line bg-panel px-3 pt-4 pb-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc hover:-translate-y-0.5 transition ${m.awake ? "" : "opacity-70"}`}>
             <img src={woltFace(w.wolt, w.creature)} alt="" className={`pixel w-16 h-16 mx-auto ${m.busy ? "gnaw-img" : m.awake ? "idle-bob" : ""}`} />
             <b className="block mt-2 truncate font-mono text-ui" style={{ color }}>{w.wolt}</b>
             <span className={`block font-mono text-meta ${wait ? "text-waiting-ink" : m.busy ? "text-working" : "text-dim"}`}>{wait ? "waiting on you" : m.word}</span>
@@ -270,7 +270,7 @@ function Quote() {
   const [i, setI] = useState(() => Math.floor(Math.random() * QUOTES.length)), [on, setOn] = useState(true);
   useEffect(() => { let swap = 0; const t = window.setInterval(() => { setOn(false); swap = window.setTimeout(() => { setI(Math.floor(Math.random() * QUOTES.length)); setOn(true); }, 400); }, 8000);
     return () => { clearInterval(t); clearTimeout(swap); }; }, []);
-  return <p className="relative z-[1] m-0 mt-5 px-4 py-2.5 rounded-[10px] border border-line bg-paper-glass font-mono text-note text-ink-soft transition-opacity duration-300" style={{ opacity: on ? 1 : 0 }}>» {QUOTES[i]}</p>;
+  return <p className="relative z-[1] m-0 mt-5 px-4 py-2.5 rounded-field border border-line bg-paper-glass font-mono text-note text-ink-soft transition-opacity duration-300" style={{ opacity: on ? 1 : 0 }}>» {QUOTES[i]}</p>;
 }
 
 export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: State; chats: Chat[]; onOpen: (id: string) => void; onWolt: (wolt: string) => void; narrow?: boolean }) {  // narrow: a phone (the map is in its ☰ menu)
@@ -286,7 +286,7 @@ export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: Sta
     <p className="relative z-[1] m-0 mb-6 text-reading text-ink-soft">{line}</p>
     <div className="relative z-[1] w-full max-w-[720px] grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] items-start gap-3">
       {shown.map((c) => <button key={c.id} type="button" onClick={() => onOpen(c.id)}
-        className="block w-full min-w-0 text-left rounded-[14px] border border-line bg-panel px-3.5 py-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc transition-colors">
+        className="block w-full min-w-0 text-left rounded-card border border-line bg-panel px-3.5 py-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc transition-colors">
         <span className="block font-mono font-semibold text-label tracking-[.1em] uppercase text-waiting-label">waiting on you</span>
         <span className="flex items-center gap-2 mt-1.5"><img src={woltFace(c.group ? c.group[0] : c.wolt)} alt="" className="pixel w-7 h-7 flex-none" />
           <b className="min-w-0 truncate font-mono text-ui">{names(c)}</b></span>
@@ -294,7 +294,7 @@ export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: Sta
       </button>)}
       {busy.filter((w) => !shown.some((c) => c.wolt === w)).slice(0, Math.max(0, 6 - shown.length)).map((w) => { const c = chats.find((x) => x.wolt === w);
         return <button key={w} type="button" disabled={!c} onClick={() => c && onOpen(c.id)}
-          className="block w-full min-w-0 text-left rounded-[14px] border border-line bg-panel px-3.5 py-3 cursor-pointer disabled:cursor-default shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] enabled:hover:border-acc transition-colors">
+          className="block w-full min-w-0 text-left rounded-card border border-line bg-panel px-3.5 py-3 cursor-pointer disabled:cursor-default shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] enabled:hover:border-acc transition-colors">
           <span className="block font-mono font-semibold text-label tracking-[.1em] uppercase text-working-ink">working</span>
           <span className="flex items-center gap-2 mt-1.5"><img src={woltFace(w)} alt="" className="pixel w-7 h-7 flex-none" /><b className="min-w-0 truncate font-mono text-ui">{w}</b></span>
           <span className="mt-1 text-ui leading-snug text-ink-soft line-clamp-2 break-words">{(state.status?.[w]?.now || "on something").slice(0, 200)}</span>

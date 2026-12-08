@@ -117,7 +117,7 @@ function Lifted({ rect, mine, bar, actions, onClose, children }: { rect: DOMRect
   return <Dim label="Message options" onClose={onClose}>
     {bar && <div role="menu" aria-label="React to this message" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} style={{ top: top - BAR - GAP, ...side }}
       className="absolute flex items-center gap-0.5 rounded-full bg-white shadow-[0_8px_30px_#18100a40] px-1.5 py-1.5 animate-[pop_.18s_ease-out]">{bar}</div>}
-    <div aria-hidden style={{ top, width: rect.width, maxHeight: height, ...side }} className="absolute overflow-hidden pointer-events-none rounded-[18px] [&>*]:!m-0"><Still.Provider value={true}>{children}</Still.Provider></div>
+    <div aria-hidden style={{ top, width: rect.width, maxHeight: height, ...side }} className="absolute overflow-hidden pointer-events-none rounded-sheet [&>*]:!m-0"><Still.Provider value={true}>{children}</Still.Provider></div>
     {actions.length > 0 && <div role="menu" aria-label="Message actions" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} style={{ top: top + height + GAP, ...side }}
       className="absolute min-w-[220px] rounded-2xl bg-white shadow-[0_8px_30px_#18100a40] py-2 animate-[fadein_.18s_ease-out]">
       {actions.map((a) => <ActionRow key={a.id} a={a} done={onClose} />)}
@@ -175,7 +175,7 @@ function ReactedSheet({ m, ctx, onClose }: { m: Msg; ctx: Ctx; onClose: () => vo
     onClick={(e) => { e.stopPropagation(); onClose(); }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
     <div className="absolute inset-0 bg-scrim-deep" />
     <div onClick={(e) => e.stopPropagation()}
-      className="relative w-full max-h-[70vh] [@media(min-width:900px)]:w-[400px] [@media(min-width:900px)]:max-h-[60vh] flex flex-col bg-white rounded-t-[22px] [@media(min-width:900px)]:rounded-[18px] shadow-[0_8px_30px_#18100a40] pb-[calc(12px+var(--sab,0px))] animate-[pop_.18s_ease-out]">
+      className="relative w-full max-h-[70vh] [@media(min-width:900px)]:w-[400px] [@media(min-width:900px)]:max-h-[60vh] flex flex-col bg-white rounded-t-pane [@media(min-width:900px)]:rounded-sheet shadow-[0_8px_30px_#18100a40] pb-[calc(12px+var(--sab,0px))] animate-[pop_.18s_ease-out]">
       <div className="mx-auto mt-2 w-10 h-1 rounded-full bg-line [@media(min-width:900px)]:hidden" />
       <div className="px-5 pt-3 pb-2 text-[20px] font-semibold">{list.length} {list.length === 1 ? "Reaction" : "Reactions"}</div>
       <div className="flex gap-2 px-5 pb-3 overflow-x-auto">
@@ -212,7 +212,7 @@ function InfoSheet({ m, onClose }: { m: Msg; onClose: () => void }) {
     onClick={(e) => { e.stopPropagation(); onClose(); }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
     <div className="absolute inset-0 bg-scrim-deep" />
     <div onClick={(e) => e.stopPropagation()}
-      className="relative w-full max-h-[70vh] [@media(min-width:900px)]:w-[440px] flex flex-col bg-white rounded-t-[22px] [@media(min-width:900px)]:rounded-[18px] shadow-[0_8px_30px_#18100a40] pb-[calc(12px+var(--sab,0px))] animate-[pop_.18s_ease-out]">
+      className="relative w-full max-h-[70vh] [@media(min-width:900px)]:w-[440px] flex flex-col bg-white rounded-t-pane [@media(min-width:900px)]:rounded-sheet shadow-[0_8px_30px_#18100a40] pb-[calc(12px+var(--sab,0px))] animate-[pop_.18s_ease-out]">
       <div className="mx-auto mt-2 w-10 h-1 rounded-full bg-line [@media(min-width:900px)]:hidden" />
       <div className="px-5 pt-3 pb-2 text-[20px] font-semibold">Info</div>
       {m.terminal && <a href={m.terminal} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
