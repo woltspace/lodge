@@ -53,7 +53,11 @@ face, the chat pane, a popup over the map, the tray sheet, an overlay, or a brow
 close rule (`closeOf`). `tests/opener.test.mjs` holds the whole table: read it before changing where something opens,
 and change it there first. The same file holds the one terminal rule (`terminalFor`: the link for the chat's current
 session, at https, framed only at the lodge's own address) and the one memory of what each chat's side or tray shows
-(`lodge-side`, which reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and `lodge-tray-off`).
+(`lodge-side`; until it is first written it reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and
+`lodge-tray-off`). `src/side.ts` holds that memory for the page: the dock's chat tabs and the tray read it with
+`useSide(thread)` and change it with `setSide`, so both widths agree and a reload keeps it. The tray itself is one
+state in `App.tsx`, `{ on, at }`, put away when the dock comes up. The layout widths come from `DOCK_MIN` and
+`MEDIUM_MIN` there too.
 
 The screens are being moved onto it one kind at a time; until a kind is moved, its old path in `App.tsx` and
 `Dock.tsx` still decides. Moved so far: the terminal (`/terminal`, ⌘K, the dock chat's chat/terminal switch, the map
@@ -113,15 +117,29 @@ Rules:
 
 ## Look: the kit
 
-Shared pieces live in `src/ui/`; `src/ui/README.md` lists each one. Start there before writing a sheet, a button, a
-pill, a switch, a tab row or a face.
+Shared pieces live in `src/ui/`; `src/ui/README.md` describes each one. Start there before writing a sheet, a
+button, a pill, a switch, a tab row or a face.
 
-- One bottom sheet (`Sheet`). Do not hand-write another.
-- Buttons that do something press with `Press` (the one press feel). An icon-only button must carry a label.
-  A switch and a tab row stay still on purpose: the change of view is the feedback.
-- A wolt's or a person's picture is a `Face`. Do not hand-roll a round pixel image.
+- `Press`: the one press feel (a small spring shrink, off with reduced motion). `press="none"` for a button that
+  must not move. `GentleButton` is a thin wrapper over it.
+- `IconButton`: an icon alone, with a required `label`. Sizes `sm` 32, `md` 36, `lg` 40; tones `plain`, `outline`,
+  `accent`.
+- `Button`: words. Tones `main` (filled), `plain`, `quiet`, `warm`, `on`; sizes `sm` and `md` (the mono pill of a
+  card's actions), `lg` (the big button of a decision: Cancel / Send).
+- `Pill`: a pill you press, lit when `on`. `Chip` (in `parts`) is the one that does nothing.
+- `Switch`: two to four ways of seeing one thing (chat · terminal); arrow keys move it.
+- `Tabs`: a row of tabs inside a panel; arrow keys, an optional `count`.
+- `Face`: a wolt's or a person's picture, sizes `xs` to `lg`, framed only with a `ring`.
+- `Sheet`: the one bottom sheet, a centred dialog on a wide screen. Sizes `half` (the default), `tall` and `fit`
+  (as tall as its content); `bare` when the sheet brings its own header and scroller. Do not hand-write another.
+  `still` (no drag, no slide-out) exists only until the phone behaviour of the sheets is unified.
+- Buttons that do something press; a switch and a tab row stay still on purpose: the change of view is the feedback.
 - Motion values are named in `src/motionStyle.ts`. Motion never carries meaning on its own, and everything works
   with reduced motion.
+
+Moving hand-written code onto the kit: match exactly, or leave it and list it. A piece that needs a size, tone or
+behaviour the kit doesn't have stays as it is until a change is agreed, and goes in `src/ui/README.md`'s "Not on the
+kit, on purpose". A move that changes what people see is its own PR, with before and after pictures.
 
 ## Behaviour and look stay apart
 

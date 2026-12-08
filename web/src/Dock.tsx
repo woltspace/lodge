@@ -2,6 +2,8 @@
 // "site"), so anything can become a tab later (a terminal, an app, a page a wolt made).
 // Dockview does the tabs, the drag to reorder, the drop beside another tab, the resizing and the saved layout:
 // none of that is written here. A lodge on a screen 1100px or wider opens with it.
+import { Switch } from "./ui/Switch";
+import { IconButton } from "./ui/Button";
 import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Map as MapIcon, Bell, BellOff, BellRing, Columns2, FileText, Home as HomeIcon, PawPrint, Globe, MessageSquare, PanelLeft, PanelRight, RotateCcw, Rows2, SquareTerminal, X, XCircle } from "lucide-react";
 import { Command } from "cmdk";
@@ -18,6 +20,7 @@ import type { Chat } from "./Home";
 import { woltColor, woltFace, type Ctx } from "./Message";
 import type { Msg, State } from "./room";
 import { place as placeOf, terminalFor, type From, type Surface } from "./opener";
+import { setSide, sideOf, useSide } from "./side";
 
 type Data = { state: State; ctx: Ctx; chats: Chat[]; replies: Map<string, Msg[]>; say: (thread: string, text: string) => void; site: (wolt: string, answer?: (text: string) => void) => ReactNode;  // answer: where words its site offers to send go
   composer: (chat: Chat) => ReactNode;  // the desk's real message box, for one chat
@@ -33,7 +36,7 @@ const SAVED = "lodge-dock-layout", LIST_W = "lodge-dock-list";  // remembered on
 const Slots = createContext<{ list: ReactNode; tabs: ReactNode }>({ list: null, tabs: null });
 const Slot = ({ params }: ISplitviewPanelProps<{ slot: "list" | "tabs" }>) => <div className="h-full w-full min-h-0 min-w-0 flex">{useContext(Slots)[params.slot]}</div>;
 const SIDES = { slot: Slot };
-const CHAT_TABS = 6, SIDE_ON = "lodge-dock-side", SIDE_W = "lodge-dock-side-w", SIDE_OFF = "lodge-dock-side-off", SIDE_AT = "lodge-dock-side-at";
+const CHAT_TABS = 6, SIDE_ON = "lodge-dock-side", SIDE_W = "lodge-dock-side-w";
 type Push = { state: "ask" | "on" | "off" | "none"; turnOn: () => void };  // this device's notifications (push.ts)
 
 // A chat's tab holds the chat and, beside it, what its wolt shows you: its site and the pages it sent here.
@@ -66,17 +69,17 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   // pages you closed in this chat's side: remembered on this computer. A page the wolt sends afterwards is a new one and shows.
   // the terminal of the session this chat talks to: the chat's other face, framed when the lodge allows it
   const term = chat && wolt ? terminalFor(chatList(d, chat), wolt, d.lodgeBase) : { link: "", frame: "" };
-  const [off, setOffNow] = useState<string[]>(() => { try { return (JSON.parse(stored(SIDE_OFF, "{}"))[params.thread] || []).filter((x: unknown) => typeof x === "string"); } catch { return []; } });
-  const setOff = (f: (was: string[]) => string[]) => setOffNow((was) => { const now = f(was).slice(-200); try { const all = JSON.parse(stored(SIDE_OFF, "{}")); store(SIDE_OFF, JSON.stringify({ ...all, [params.thread]: now })); } catch { /* not remembered */ } return now; });
+  // what this chat's side is on and the pages you closed in it: the one memory the tray shares (side.ts), kept on this
+  // device. A page the wolt sends afterwards is a new one and shows.
+  const mem = useSide(params.thread), off = mem.off || [], at = mem.at || "";
+  const setOff = (f: (was: string[]) => string[]) => setSide(params.thread, { off: f(sideOf(params.thread).off || []) });
   // the side: the wolt's site and the pages it sent. Its terminal is the chat's other face (the switch on top), not a side tab
   const view = d.face(params.thread), setView = (v: Face) => d.setFace(params.thread, v);
   const items = [{ key: "site", label: "Site" },
     ...[...new Map(pages.filter((x) => !off.includes(x.id)).map((x) => [x.title || x.id, x])).values()].slice(-6).reverse().map((x) => ({ key: "p:" + x.id, label: x.title || "page" }))];  // one tab per title: a page sent again under the same name takes the earlier one's place
   const [open, setOpen] = useState(() => stored(SIDE_ON, "1") === "1");
-  // what the side shows, remembered per chat on this computer: a tab that comes back on screen shows what you left it on.
-  // With nothing picked yet it shows the newest page, else the site.
-  const [at, setAtNow] = useState(() => { try { const v = JSON.parse(stored(SIDE_AT, "{}"))[params.thread]; return typeof v === "string" ? v : ""; } catch { return ""; } });
-  const setAt = (k: string) => { setAtNow(k); try { store(SIDE_AT, JSON.stringify({ ...JSON.parse(stored(SIDE_AT, "{}")), [params.thread]: k })); } catch { /* not remembered */ } };
+  // a tab that comes back on screen shows what you left it on; with nothing picked yet, the newest page, else the site
+  const setAt = (k: string) => setSide(params.thread, { at: k });
   const here = items.some((t) => t.key === at) ? at : items.find((t) => t.key.startsWith("p:"))?.key || "site";
   // a page the wolt sends while you are here comes to the front by itself (not the ones that were already there)
   const known = useRef<Set<string> | null>(null);
@@ -196,9 +199,11 @@ function MapTab() {
         <button type="button" title={`${pop}'s card`} onClick={() => d.card(pop)} className="min-w-0 flex items-center gap-2 -ml-1 pl-1 pr-2 py-0.5 rounded-lg border-0 bg-transparent text-ink cursor-pointer hover:bg-wash">
           <img src={woltFace(pop, d.state.members.wolts.find((x) => x.wolt === pop)?.creature)} alt="" className="pixel w-7 h-7" />
           <b className="text-body truncate">{pop}</b></button>
-        {chat && term.link ? <span className="ml-auto"><FaceSwitch view={view} set={setView} term={term} tall /></span> : <span className="ml-auto" />}
-        {chat && <button type="button" aria-label="Open as a tab" title="Open as a tab" onClick={() => { setPop(""); to.chat(chat.id); }} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer hover:text-ink"><PanelRight size={16} /></button>}
-        <button type="button" aria-label="Close" title="Close (Esc)" onClick={() => setPop("")} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer hover:text-ink"><X size={18} /></button>
+        {chat && term.link ? <span className="ml-auto">{term.frame
+          ? <Switch label="View" value={view} onChange={setView} options={[{ value: "chat", label: "chat" }, { value: "term", label: "terminal" }]} />
+          : <FaceSwitch view={view} set={setView} term={term} tall />}</span> : <span className="ml-auto" />}
+        {chat && <IconButton press="none" label="Open as a tab" onClick={() => { setPop(""); to.chat(chat.id); }} icon={<PanelRight size={16} />} />}
+        <IconButton press="none" label="Close" title="Close (Esc)" onClick={() => setPop("")} icon={<X size={18} />} />
       </div>
       {!chat ? <div className="flex-1 min-h-0 grid place-items-center p-6 text-center">
           <div><p className="m-0 mb-3 text-body text-ink-soft">No chat with <b className="text-ink">{pop}</b> yet.</p>

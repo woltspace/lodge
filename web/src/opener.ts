@@ -93,8 +93,9 @@ export function terminalFor(list: Msg[], wolt: string, lodgeBase: string): { lin
 }
 
 // What each chat's side (the dock) or tray (medium, phone) shows, and the pages you took off it, in one shape on this
-// device: lodge-side = { [thread]: { at?: "site" | "p:ID", off?: [page ids] } }. The keys it replaces are read
-// once, merged, and left in place, so nobody loses what they saved.
+// device: lodge-side = { [thread]: { at?: "site" | "p:ID", off?: [page ids] } }. Until it is first written, the keys
+// it replaces are read and merged, so nobody loses what they saved; they are left in place. Once written it holds all
+// of that and is the whole memory, so a page put back on a side stays back.
 export type Side = { at?: string; off?: string[] };
 export const SIDE_KEY = "lodge-side";
 const OLD_AT = "lodge-dock-side-at", OLD_OFF = ["lodge-dock-side-off", "lodge-tray-off"];
@@ -111,9 +112,12 @@ export function readSide(read: (k: string) => string | null): Record<string, Sid
     if (off.length) now.off = [...new Set([...(was.off || []), ...off])].slice(-OFF_MAX);
     out[t] = now;
   };
-  for (const [t, v] of Object.entries(obj(get(OLD_AT)))) add(t, v, []);
-  for (const k of OLD_OFF) for (const [t, v] of Object.entries(obj(get(k)))) add(t, undefined, ids(v));
-  for (const [t, v] of Object.entries(obj(get(SIDE_KEY)))) { const s = v && typeof v === "object" ? v as Record<string, unknown> : {}; add(t, s.at, ids(s.off)); }
+  const now = get(SIDE_KEY), written = (() => { try { const v = JSON.parse(now || "null"); return !!v && typeof v === "object" && !Array.isArray(v); } catch { return false; } })();
+  if (!written) {
+    for (const [t, v] of Object.entries(obj(get(OLD_AT)))) add(t, v, []);
+    for (const k of OLD_OFF) for (const [t, v] of Object.entries(obj(get(k)))) add(t, undefined, ids(v));
+  }
+  for (const [t, v] of Object.entries(obj(now))) { const s = v && typeof v === "object" ? v as Record<string, unknown> : {}; add(t, s.at, ids(s.off)); }
   return out;
 }
 
