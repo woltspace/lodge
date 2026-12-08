@@ -16,8 +16,10 @@ Start here before writing a new card, sheet or list. One look, used everywhere.
   `press="none"` for a button that must not move (a drag handle, a list row). `GentleButton` is the same feel.
 - **Buttons** (`Button.tsx`): `IconButton` (an icon alone; `label` is required and becomes its aria-label and
   tooltip; `size` sm/md, `tone` plain/accent, `round`) and `Button` (words; `main` is filled). Both press with `Press`.
-- **Pill** (`Pill.tsx`): a pill you press (a filter, a hat, a choice), lit when `on`. `Chip` is the one that does nothing.
+- **Pill** (`Pill.tsx`): a pill you press (a filter, a hat, a choice), lit when `on`; presses with `Press`. `Chip` is the one that does nothing.
 - **Switch** (`Switch.tsx`): two to four ways of seeing one thing (chat · terminal). One is always on; arrow keys move it.
+- **What presses and what stays still**: buttons that do something (IconButton, Button, Pill, Action) press with
+  `Press`. Switch segments and Tabs stay still on purpose: they choose a view, and the change of view is the feedback.
 - **Tabs** (`Tabs.tsx`): a row of tabs inside a panel (Info · Pages · Files). Not dockview, which is for the desk's
   own tabs. Arrow keys move; optional `count`.
 - **Face** (`Face.tsx`): a wolt's sprite or a person's avatar, round, pixel-crisp; `size` xs/sm/md/lg, optional
