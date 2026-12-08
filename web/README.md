@@ -61,7 +61,32 @@ Colours, type sizes, radii, shadows and layers are named in `src/index.css` `@th
 a name; add a token when a new idea appears. Colours that are data stay literal: a wolt's or a thread's own colour,
 sprites, the map and sky art.
 
-<!-- The token table is filled in by the change that introduces the full token set. -->
+Values live in `src/index.css`; each token there has a one-line note. Use a token as a Tailwind class
+(`bg-wash`, `text-ui`, `rounded-sheet`, `shadow-dialog`, `z-sheet`), or as `var(--color-x)` in inline styles and CSS.
+
+| Group | Tokens | For |
+|---|---|---|
+| Base colours | `paper` `panel` `line` `ink` `dim` `acc` `go` | page, cards, borders, text, quiet text, accent, ok |
+| Surfaces | `chrome` `chrome-raised` `pane-head` `home` `sidebar` `strip` `well` `pdf` `stripe` `highlight` | tab strips, dock pane header, lodge home, chat list, everyone strip, segmented track, PDF backdrop, table rows, highlighted row |
+| See-through surfaces | `paper-hover` `paper-glass` `paper-glass-strong` `paper-veil` `panel-glass` `sheet-grip` `map-chip` `map-button` `map-label` `bubble-glass` `sidebar-row-hover` `sidebar-button-hover` | hovers, frosted pills, sheet over a page, labels and buttons over the map, light bubbles |
+| Ink | `ink-soft` `ink-mid` `ink-bubble` `ink-tinted-code` | secondary text, code-ish text, text on light and tinted bubbles |
+| Lines | `line-strong` `line-deep` | borders on chrome |
+| Accent tints | `acc-soft` `acc-selected` `acc-tab` `acc-mine` | soft fill, selected row, current chat tab, your own reaction |
+| States | `working` `working-ink` `online` `waiting` `waiting-ink` `waiting-deep` `waiting-label` `waiting-bg` `waiting-line` `resting` `state-waiting` `state-resting` `state-off` `shipped` | a wolt working / waiting on you / resting, someone online, board events, Face state dots |
+| Misc colours | `person-chip` `rail` `rail-ink` `rail-hover` `rail-on` `terminal` `viewer` `viewer-button` `photo-badge` | picked person, the dark rail, terminal background, image viewer, label over a picture |
+| Derived from ink / acc | `wash-faint` `wash` `wash-mid` `wash-strong` `bubble-line` `line-faint` `scrim-light` `scrim` `scrim-deep` `acc-wash` `acc-tint` `acc-select` `acc-drop` `acc-edge` | hovers and presses, faint lines, the scrims behind palette / sheets / dialogs, accent washes and drop targets. Exact hex for now; a theme will compute them from `ink` and `acc` |
+| Type (font size only) | `micro` 9.5 · `tag` 10 · `label` 10.5 · `meta` 11 · `caption` 11.5 · `small` 12 · `note` 12.5 · `ui` 13 · `ui-lg` 13.5 · `body` 14 · `chat` 14.5 · `reading` 15 · `lead` 16 · `title` 17 · `heading` 18 (px) | `text-meta` sets the size only, like `text-[11px]`; Tailwind's `text-xs`/`text-sm` also set a line height |
+| Radius | `chip` `badge` `control` `tile` `field` `bubble-sm` `card` `frame` `sheet` `pane` (5 to 22px) | next to Tailwind's `rounded-md` … `rounded-full`, which stay |
+| Shadows | `hairline` `seg` `card` `raise` `pop` `float` `menu` `drawer` `sheet` `dock-float` `lift` `palette` `dialog` | from a 1px edge to a dialog's deep shadow |
+| Layers (`z-*`) | `page` `tray` `overlay` `sheet` `menu` `menu-panel` `menu-button` `popover` `palette-scrim` `palette` `board` `dialog` `modal` `viewer` `context` | the page-wide stack, bottom to top. Stacking inside one component keeps small numbers (`z-10`, `z-[1]`) |
+
+Rules:
+- A token name is never both a colour and a font size, or a colour and a shadow (`text-x` and `shadow-x` would be
+  ambiguous); `tests/theme.test.mjs` checks this and duplicate names.
+- Name a token by what it is for, not by its value, so it still reads right when a theme changes the value.
+- Literal on purpose: per-wolt and per-thread colours (`HUES`, `COLORS`, a person's colour), colour maths in code
+  (`mix(color, "#ffffff", k)`), drawings (the working rainbow, inline SVG, sprites, map, sky, scene, `LiveWolt.css`
+  moods), and one-offs that are not a family yet (a few greys, one-off shadows, emoji and display font sizes).
 
 ## Look: the kit
 
