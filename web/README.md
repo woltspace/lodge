@@ -154,6 +154,7 @@ of animation callbacks, and keep anything a theme may override to colours, type,
     npm test
 
 - `npm test` runs the `node:test` suite; `jsdom` supplies a disposable DOM for the React component tests, and Vite loads the existing TSX source.
+- The component and App test files each start a Vite server; the App test loads the real screen and can take several seconds.
 - `tests/*.test.mjs` include `node:test` logic tests. Put logic worth testing in a plain module and test it there.
 - A change that should not alter what people see says how that was checked: build the branch and its base, serve
   both with the same made-up lodge state, and compare screenshots at phone, medium and wide widths.
