@@ -19,7 +19,7 @@ export function Switch<T extends string>({ value, options, onChange, label, size
     onChange(next.value);
     box.current?.querySelector<HTMLButtonElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus();
   };
-  const pad = size === "sm" ? "px-2 py-0.5 text-[11.5px]" : "px-2.5 py-1 text-[12px]";
+  const pad = size === "sm" ? "px-2 py-0.5 text-caption" : "px-2.5 py-1 text-small";
   return <span ref={box} role="radiogroup" aria-label={label} onKeyDown={key} className={`inline-flex p-0.5 rounded-full border border-line bg-white ${className}`}>
     {options.map((o) => { const on = o.value === value;
       return <button key={o.value} type="button" role="radio" aria-checked={on} data-value={o.value} title={o.title} disabled={o.disabled}

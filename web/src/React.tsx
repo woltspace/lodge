@@ -100,7 +100,7 @@ function LinkLifted({ rect, url, onClose }: { rect: DOMRect; url: string; onClos
   const top = Math.max(16 + (Number(getComputedStyle(document.documentElement).getPropertyValue("--sat").replace("px", "")) || 0), Math.min(rect.top - 10, H - PILL - GAP - MENU - 24));
   return <Dim label="Link options" onClose={onClose}>
     <div style={{ top }} className="absolute inset-x-3 flex flex-col items-center gap-2.5 animate-[pop_.18s_ease-out]">
-      <div aria-hidden className="max-w-full rounded-2xl bg-white px-4 py-2.5 text-[16px] leading-[22px] text-acc break-all shadow-[0_8px_30px_#18100a40]">{url}</div>
+      <div aria-hidden className="max-w-full rounded-2xl bg-white px-4 py-2.5 text-lead leading-[22px] text-acc break-all shadow-[0_8px_30px_#18100a40]">{url}</div>
       <div role="menu" aria-label="Link actions" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}
         className="min-w-[240px] rounded-2xl bg-white shadow-[0_8px_30px_#18100a40] py-2">
         {linkActions(url).map((a) => <ActionRow key={a.id} a={a} done={onClose} />)}
@@ -137,8 +137,8 @@ export function Reactions({ m, ctx, mine }: { m: Msg; ctx: Ctx; mine: boolean })
   return <div className={`flex -mt-1.5 relative z-[1] ${mine ? "justify-end pr-1" : "pl-1"}`}>
     <button type="button" data-tap title={names} aria-label={`Reactions: ${names}`} aria-haspopup="dialog"
       onClick={(e) => { e.stopPropagation(); setOpen(true); }}
-      className={`inline-flex items-center gap-0.5 h-6 px-1.5 rounded-full border text-[13px] leading-none cursor-pointer shadow-[0_1px_2px_#18100a1f] ${list.some((r) => r.who === me) ? "bg-acc-mine border-acc" : "bg-white border-line"}`}>
-      {by.slice(0, 3).map(([emoji]) => <span key={emoji}>{emoji}</span>)}{list.length > 1 && <span className="ml-0.5 font-mono text-[11px] text-dim">{list.length}</span>}
+      className={`inline-flex items-center gap-0.5 h-6 px-1.5 rounded-full border text-ui leading-none cursor-pointer shadow-[0_1px_2px_#18100a1f] ${list.some((r) => r.who === me) ? "bg-acc-mine border-acc" : "bg-white border-line"}`}>
+      {by.slice(0, 3).map(([emoji]) => <span key={emoji}>{emoji}</span>)}{list.length > 1 && <span className="ml-0.5 font-mono text-meta text-dim">{list.length}</span>}
     </button>
     {open && createPortal(<ReactedSheet m={m} ctx={ctx} onClose={() => setOpen(false)} />, document.body)}
   </div>;
@@ -169,8 +169,8 @@ function ReactedSheet({ m, ctx, onClose }: { m: Msg; ctx: Ctx; onClose: () => vo
     return personAvatar(p.name, p.color, worn.people[p.email]);
   };
   const pill = (key: string, label: ReactNode, n: number) => <button key={key} type="button" onClick={() => setOnly(key)} aria-pressed={sel === key}
-    className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-[15px] leading-none cursor-pointer ${sel === key ? "bg-acc-mine border-acc" : "bg-white border-line"}`}>
-    {label}<span className="font-mono text-[12px] text-dim">{n}</span></button>;
+    className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-reading leading-none cursor-pointer ${sel === key ? "bg-acc-mine border-acc" : "bg-white border-line"}`}>
+    {label}<span className="font-mono text-small text-dim">{n}</span></button>;
   return <div role="dialog" aria-label="Who reacted" className="fixed inset-0 z-[3100] flex items-end [@media(min-width:900px)]:items-center justify-center animate-[fadein_.15s_ease-out]"
     onClick={(e) => { e.stopPropagation(); onClose(); }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
     <div className="absolute inset-0 bg-scrim-deep" />
@@ -180,14 +180,14 @@ function ReactedSheet({ m, ctx, onClose }: { m: Msg; ctx: Ctx; onClose: () => vo
       <div className="px-5 pt-3 pb-2 text-[20px] font-semibold">{list.length} {list.length === 1 ? "Reaction" : "Reactions"}</div>
       <div className="flex gap-2 px-5 pb-3 overflow-x-auto">
         {pill("", "All", list.length)}
-        {byEmoji(list).map(([emoji, who]) => pill(emoji, <span className="text-[18px]">{emoji}</span>, who.length))}
+        {byEmoji(list).map(([emoji, who]) => pill(emoji, <span className="text-heading">{emoji}</span>, who.length))}
       </div>
       <div className="overflow-y-auto">
         {shown.map((r) => {
           const mineRow = r.who === me;
           const row = <><img src={face(r.who)} alt="" className="pixel w-11 h-11 rounded-full flex-none" />
-            <div className="flex-1 min-w-0 text-left"><div className="text-[16px] truncate">{whoName(r.who, ctx)}</div>
-              {mineRow && <div className="text-[13px] text-dim">Tap to remove</div>}</div>
+            <div className="flex-1 min-w-0 text-left"><div className="text-lead truncate">{whoName(r.who, ctx)}</div>
+              {mineRow && <div className="text-ui text-dim">Tap to remove</div>}</div>
             <span className="text-[24px] leading-none">{r.emoji}</span></>;
           return mineRow
             ? <button key={r.who} type="button" onClick={() => ctx.react?.(m.id, "")} className="w-full flex items-center gap-3.5 px-5 py-2 border-0 bg-transparent cursor-pointer hover:bg-wash-faint">{row}</button>
@@ -216,11 +216,11 @@ function InfoSheet({ m, onClose }: { m: Msg; onClose: () => void }) {
       <div className="mx-auto mt-2 w-10 h-1 rounded-full bg-line [@media(min-width:900px)]:hidden" />
       <div className="px-5 pt-3 pb-2 text-[20px] font-semibold">Info</div>
       {m.terminal && <a href={m.terminal} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-        className="mx-5 mb-2 h-12 flex items-center justify-center gap-2 rounded-xl bg-acc text-white text-[17px] font-medium no-underline active:opacity-80">
+        className="mx-5 mb-2 h-12 flex items-center justify-center gap-2 rounded-xl bg-acc text-white text-title font-medium no-underline active:opacity-80">
         <SquareTerminal size={19} />Open terminal</a>}
       <dl className="overflow-y-auto px-5 pb-2 m-0">
         {rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="py-1.5 border-b border-line last:border-0">
-          <dt className="text-[12px] text-dim font-mono">{k}</dt><dd className="m-0 text-[15px] break-all select-text">{v}</dd></div>)}
+          <dt className="text-small text-dim font-mono">{k}</dt><dd className="m-0 text-reading break-all select-text">{v}</dd></div>)}
       </dl>
     </div>
   </div>;

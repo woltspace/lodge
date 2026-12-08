@@ -267,7 +267,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
   --dv-group-view-background-color: var(--color-paper);
   --dv-tabs-and-actions-container-background-color: var(--color-chrome);
   --dv-tabs-and-actions-container-height: 40px;
-  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tabs-and-actions-container-font-size: var(--text-small);
   --dv-activegroup-visiblepanel-tab-background-color: var(--color-paper);
   --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-paper);
   --dv-activegroup-hiddenpanel-tab-background-color: transparent;

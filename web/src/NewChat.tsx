@@ -36,10 +36,10 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
         <small className="block truncate text-xs text-dim">{busy(w.wolt) ? "working" + (now ? " · " + now : "") : now || "resting"}{group ? "" : hasChat?.(w.wolt) ? " · another chat, new session" : " · new chat"}</small>
       </span>
       {busy(w.wolt) && <i className="flex-none w-2 h-2 rounded-full bg-online" />}
-      {group && <span className={`flex-none w-6 h-6 rounded-full border-2 grid place-items-center text-[13px] ${many.includes(w.wolt) ? "border-acc bg-acc text-white" : "border-line"}`}>{many.includes(w.wolt) ? "✓" : ""}</span>}
+      {group && <span className={`flex-none w-6 h-6 rounded-full border-2 grid place-items-center text-ui ${many.includes(w.wolt) ? "border-acc bg-acc text-white" : "border-line"}`}>{many.includes(w.wolt) ? "✓" : ""}</span>}
     </button>; };
   const busyOnes = list.filter((w) => busy(w.wolt)), rest = list.filter((w) => !busy(w.wolt));
-  const sec = "px-4 pt-3 pb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
+  const sec = "px-4 pt-3 pb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   const toWolt = wolts.find((w) => w.wolt === to);
   return <div className="absolute inset-0 z-[1650]">
     <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
@@ -47,9 +47,9 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
-          <b className="flex-1 font-mono text-[13px] text-dim tracking-wide">{group ? "NEW GROUP" : "NEW MESSAGE"}</b>
+          <b className="flex-1 font-mono text-ui text-dim tracking-wide">{group ? "NEW GROUP" : "NEW MESSAGE"}</b>
           {!only && <button type="button" onClick={() => { setGroup((g) => !g); setMany(to ? [to] : []); setTo(""); }}
-            className={`h-8 px-3 mr-1 rounded-full border font-mono text-[12px] cursor-pointer ${group ? "border-acc bg-acc text-white" : "border-line bg-white text-dim"}`}>{group ? "Group ✓" : "＋ Group"}</button>}
+            className={`h-8 px-3 mr-1 rounded-full border font-mono text-small cursor-pointer ${group ? "border-acc bg-acc text-white" : "border-line bg-white text-dim"}`}>{group ? "Group ✓" : "＋ Group"}</button>}
           <button type="button" aria-label="Cancel" onClick={onClose} className="w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
         </div>
       </div>
@@ -58,12 +58,12 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
         {group && many.map((w, i) => { const x = wolts.find((y) => y.wolt === w);
           return <span key={w} className="inline-flex items-center gap-1 rounded-full bg-person-chip pl-0.5 pr-1 py-0.5">
             <img src={woltFace(w, x?.creature)} alt="" className="pixel w-6 h-6" />
-            <b className="font-mono text-[13px]" style={{ color: woltColor(w, ctx.wolts) }}>{w}</b>{i === 0 && <small className="text-dim text-[10px]">leads</small>}
+            <b className="font-mono text-ui" style={{ color: woltColor(w, ctx.wolts) }}>{w}</b>{i === 0 && <small className="text-dim text-tag">leads</small>}
             <button type="button" aria-label={`Not ${w}`} onClick={() => pick(w)} className="w-6 h-6 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={13} /></button>
           </span>; })}
         {!group && toWolt ? <span className="inline-flex items-center gap-1.5 rounded-full bg-person-chip pl-0.5 pr-1 py-0.5">
             <img src={woltFace(toWolt.wolt, toWolt.creature)} alt="" className="pixel w-6 h-6" />
-            <b className="font-mono text-[13px]" style={{ color: woltColor(toWolt.wolt, ctx.wolts) }}>{toWolt.wolt}</b>
+            <b className="font-mono text-ui" style={{ color: woltColor(toWolt.wolt, ctx.wolts) }}>{toWolt.wolt}</b>
             <button type="button" aria-label={`Not ${toWolt.wolt}`} onClick={unpick} className="w-6 h-6 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={13} /></button>
           </span>
           : <input ref={find} autoFocus={!only} value={q} placeholder="type a wolt…" autoComplete="off" autoCapitalize="none" spellCheck={false}
@@ -75,7 +75,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
               className="flex-1 min-w-0 border-0 outline-none bg-transparent font-mono text-sm py-1" />}
       </label>
       {!group && to ? <div className="flex-1 min-h-0" onClick={() => msg.current?.focus()}>
-          {hasChat?.(to) && onOpen && <p className="mx-4 mt-3 text-[13px] leading-snug text-dim">You already chat with {to}. What you write here starts another chat, on a new session.{" "}
+          {hasChat?.(to) && onOpen && <p className="mx-4 mt-3 text-ui leading-snug text-dim">You already chat with {to}. What you write here starts another chat, on a new session.{" "}
             <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(to); }} className="border-0 bg-transparent p-0 font-semibold text-acc underline cursor-pointer">Open the chat you have</button></p>}
         </div>
         : <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain mt-1">
@@ -87,7 +87,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
       <div className="flex-none flex items-end gap-2 px-4 pt-2 pb-[max(14px,env(safe-area-inset-bottom))] border-t border-line">
         <textarea ref={msg} autoFocus={!!only} value={text} onChange={(e) => setText(e.target.value)} rows={2} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); start(); } }}
           placeholder={group ? (many.length >= 2 ? `Message ${many.join(", ")}…` : "Pick 2 or more wolts, then write…") : to ? `Message ${to}…` : "Pick a wolt above, then write…"}
-          className="flex-1 min-w-0 rounded-2xl border-2 px-3 py-2 text-[15px] leading-snug resize-none outline-none"
+          className="flex-1 min-w-0 rounded-2xl border-2 px-3 py-2 text-reading leading-snug resize-none outline-none"
           style={{ background: mix(ctx.person(ctx.me).color, "#ffffff", 0.82), borderColor: mix(ctx.person(ctx.me).color, "#ffffff", 0.5) }} />
         <button type="button" aria-label="Send: starts the chat" onClick={start} disabled={!text.trim() || !ready}
           onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}

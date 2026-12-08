@@ -62,18 +62,18 @@ export function Home({ layout, state, ctx, chats, strip, onWolt, onOpen }: {
   const waiting = chats.filter((c) => c.fresh && c.last.kind === "wolt");
   const face = (w: string, ring?: "work" | "wait", size = "w-12 h-12") => <span className={`relative flex-none ${size} rounded-full ${ring === "work" ? "ring-[3px] ring-working ring-offset-2 ring-offset-paper" : ring === "wait" ? "ring-[3px] ring-waiting ring-offset-2 ring-offset-paper" : ""}`}>
     <img src={woltFace(w)} alt="" className={`pixel ${size}`} /></span>;
-  const sec = (t?: string) => t ? <div className="px-4 pt-4 pb-1.5 font-mono font-semibold text-[11px] tracking-[.08em] uppercase text-dim">{t}</div> : null;
+  const sec = (t?: string) => t ? <div className="px-4 pt-4 pb-1.5 font-mono font-semibold text-meta tracking-[.08em] uppercase text-dim">{t}</div> : null;
   const row = (c: Chat, note?: string) => <button key={c.id} type="button" onClick={() => onOpen(c.id)}
     className="w-full flex items-center gap-3 px-4 py-2.5 border-0 border-b border-line bg-transparent text-left cursor-pointer active:bg-wash">
     {c.group ? <span className="relative flex-none w-12 h-12">{c.group.slice(0, 3).map((w, i) => <img key={w} src={woltFace(w)} alt=""
         className={`pixel absolute w-8 h-8 rounded-full bg-paper ring-2 ring-paper ${["left-0 top-0", "right-0 top-2", "left-2 bottom-0"][i]}`} />)}</span>
       : <span className="relative flex-none w-12 h-12">{face(c.wolt)}{!note && working(c.wolt) && <WorkingGlyph wolt={c.wolt} />}</span>}
     <span className="flex-1 min-w-0">
-      <span className="flex items-baseline gap-2">{c.group ? <b className="font-mono text-[15px] truncate">{c.group.join(", ")}</b>
-        : <b className="font-mono text-[15px] truncate" style={{ color: woltColor(c.wolt, ctx.wolts) }}>{c.wolt}</b>}
-        {c.tag && <span className="flex-none font-mono text-[12px] text-dim">{c.tag}</span>}
-        <small className="ml-auto flex-none text-dim text-[12px]">{ago(c.last.at)}</small></span>
-      <span className={`block truncate text-[14px] ${c.fresh ? "text-ink font-medium" : "text-dim"}`}>
+      <span className="flex items-baseline gap-2">{c.group ? <b className="font-mono text-reading truncate">{c.group.join(", ")}</b>
+        : <b className="font-mono text-reading truncate" style={{ color: woltColor(c.wolt, ctx.wolts) }}>{c.wolt}</b>}
+        {c.tag && <span className="flex-none font-mono text-small text-dim">{c.tag}</span>}
+        <small className="ml-auto flex-none text-dim text-small">{ago(c.last.at)}</small></span>
+      <span className={`block truncate text-body ${c.fresh ? "text-ink font-medium" : "text-dim"}`}>
         {note ? <span className="text-waiting-ink">{note} · </span> : null}
         {c.last.kind === "human" ? "You: " : c.group && c.last.kind === "wolt" ? c.last.wolt + ": " : ""}{preview(c.last)}</span>
     </span>
@@ -81,14 +81,14 @@ export function Home({ layout, state, ctx, chats, strip, onWolt, onOpen }: {
   </button>;
   const cell = (w: string) => <button key={w} type="button" onClick={() => onWolt(w)} className="flex flex-col items-center gap-1 border-0 bg-transparent cursor-pointer min-w-0 active:scale-95 transition-transform">
     {face(w, working(w) ? "work" : waiting.some((c) => c.wolt === w) ? "wait" : undefined, "w-14 h-14")}
-    <span className="max-w-full truncate font-mono text-[11.5px]">{w}</span></button>;
+    <span className="max-w-full truncate font-mono text-caption">{w}</span></button>;
 
   const draw = (b: Block, i: number) => {
     if (b.type === "strip") return query ? null : <div key={i}>{strip}</div>;
     if (b.type === "search") return <div key={i} className="px-3 pt-3 pb-1">
       <label className="flex items-center gap-2 h-11 px-3 rounded-xl bg-white border border-line">
         <Search size={17} className="text-dim flex-none" />
-        <input data-chat-search value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }} placeholder={b.title || "Search your wolts"} className="flex-1 min-w-0 border-0 outline-0 bg-transparent text-[16px]" />
+        <input data-chat-search value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }} placeholder={b.title || "Search your wolts"} className="flex-1 min-w-0 border-0 outline-0 bg-transparent text-lead" />
         {query && <button type="button" aria-label="Clear" onClick={() => setQuery("")} className="border-0 bg-transparent text-dim cursor-pointer"><X size={17} /></button>}
       </label></div>;
     if (query) return null;  // searching: only the search and its results
@@ -103,8 +103,8 @@ export function Home({ layout, state, ctx, chats, strip, onWolt, onOpen }: {
       return <div key={i}>{sec(b.title || "Your wolts")}<div className="grid grid-cols-4 gap-x-2 gap-y-3 px-3">
         {list.slice(0, cap).map(cell)}
         {more > 0 && <button type="button" onClick={() => setAll(true)} className="flex flex-col items-center gap-1 border-0 bg-transparent cursor-pointer">
-          <span className="w-14 h-14 rounded-full grid place-items-center bg-wash-mid font-mono text-[14px] text-dim">+{more}</span>
-          <span className="font-mono text-[11.5px] text-dim">all</span></button>}
+          <span className="w-14 h-14 rounded-full grid place-items-center bg-wash-mid font-mono text-body text-dim">+{more}</span>
+          <span className="font-mono text-caption text-dim">all</span></button>}
       </div></div>;
     }
     if (b.type === "chats") return chats.length ? <div key={i}>{sec(b.title || "Recent")}{chats.slice(0, b.limit || 30).map((c) => row(c))}</div> : null;
@@ -116,8 +116,8 @@ export function Home({ layout, state, ctx, chats, strip, onWolt, onOpen }: {
     {query && (found.length
       ? found.map((w) => { const c = chats.find((x) => x.wolt === w); return c ? row(c) : <button key={w} type="button" onClick={() => onWolt(w)}
           className="w-full flex items-center gap-3 px-4 py-2.5 border-0 border-b border-line bg-transparent text-left cursor-pointer active:bg-wash">
-          {face(w)}<span className="flex-1 min-w-0"><b className="font-mono text-[15px]" style={{ color: woltColor(w, ctx.wolts) }}>{w}</b>
-          <span className="block text-[14px] text-dim">Start a chat</span></span></button>; })
+          {face(w)}<span className="flex-1 min-w-0"><b className="font-mono text-reading" style={{ color: woltColor(w, ctx.wolts) }}>{w}</b>
+          <span className="block text-body text-dim">Start a chat</span></span></button>; })
       : <p className="text-center text-dim font-mono text-xs mt-6">No wolt called “{query}”.</p>)}
   </div>;
 }

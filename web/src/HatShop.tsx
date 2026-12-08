@@ -19,7 +19,7 @@ export function HatGrid({ hat, put, off = "" }: { hat: string; put: (hat: string
       {[{ id: off, name: "none" }, ...HATS].map((h) => <button key={h.id || "none"} type="button" disabled={busy} aria-label={h.name} title={h.name} aria-pressed={on === h.id}
         onClick={async () => { setBusy(true); setPicked(h.id); const err = await put(h.id); setNote(err || ""); if (err) setPicked(null); setBusy(false); }}
         className={`aspect-square grid place-items-center rounded-lg border cursor-pointer disabled:opacity-60 ${on === h.id ? "border-acc bg-acc-selected" : "border-line bg-transparent"}`}>
-        {hatSrc(h.id) ? <img src={hatSrc(h.id)} alt="" className="pixel w-7 h-7 object-contain" /> : <span className="font-mono text-[10px] text-dim">none</span>}
+        {hatSrc(h.id) ? <img src={hatSrc(h.id)} alt="" className="pixel w-7 h-7 object-contain" /> : <span className="font-mono text-tag text-dim">none</span>}
       </button>)}
     </div>
     {note && <div className="pt-1 text-xs text-acc">{note}</div>}

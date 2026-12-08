@@ -69,7 +69,7 @@ export function Listening({ sprite, audio, onSend, onDone, onBlocked }: { sprite
         <div className="w-9 h-[5px] mx-auto mb-4 rounded bg-line" />
         <div className="flex items-center gap-2.5">
           <img src={sprite} alt="" className="pixel w-[42px] h-[42px] animate-[bob_2.8s_ease-in-out_infinite]" />
-          <div><h2 className="m-0 font-mono font-semibold text-[17px] text-acc">Listening</h2><p className="m-0 text-dim text-[13px]">Talk, then tap send. It goes to the room as a voice note.</p></div>
+          <div><h2 className="m-0 font-mono font-semibold text-title text-acc">Listening</h2><p className="m-0 text-dim text-ui">Talk, then tap send. It goes to the room as a voice note.</p></div>
         </div>
         <div ref={bars} aria-hidden className={`wave flex items-center justify-center gap-[3px] h-[72px] mt-7 text-acc ${quiet ? "quiet" : ""}`}>
           {Array.from({ length: 40 }, (_, i) => <i key={i} className="block w-[3px] h-[72px] rounded-sm bg-current transition-transform duration-[90ms]" style={{ transform: "scaleY(.06)", animationDelay: `${-(i * 0.13) % 1.4}s` }} />)}

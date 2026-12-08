@@ -91,7 +91,7 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
   };
   const round = "flex-none w-[46px] h-[46px] rounded-full bg-acc grid place-items-center border-0 cursor-pointer";
   const menu = "absolute left-2.5 right-2.5 bottom-full mb-1 bg-panel border border-line rounded-[10px] overflow-hidden shadow-[0_2px_10px_#18100a1f]";
-  const sec = "px-3.5 pt-2.5 pb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
+  const sec = "px-3.5 pt-2.5 pb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   const who = "flex items-center gap-2.5 w-full text-left px-3.5 py-1.5 border-0 bg-transparent cursor-pointer active:bg-line";
 
   return (
@@ -108,21 +108,21 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
           <img src={woltFace(w.wolt, w.creature)} alt="" className="pixel w-[30px] h-[30px] flex-none" />
           <span className="flex-1 min-w-0"><span className="block font-mono font-semibold text-sm truncate">{w.wolt}</span>
             <span className="block text-xs text-dim truncate">{o ? `${o.email === me ? "your" : o.name + "'s"} ${w.creature || "raccoon"}` : w.creature}</span></span>
-          {w.paused ? <span className="flex-none inline-flex items-center gap-1 text-[11px] font-mono text-dim border border-line rounded-lg px-1.5"><Pause size={10} />paused</span>
-            : w.wolt in working ? <span className="flex-none text-[11px] font-mono text-acc border border-line rounded-lg px-1.5">working…</span> : null}
+          {w.paused ? <span className="flex-none inline-flex items-center gap-1 text-meta font-mono text-dim border border-line rounded-lg px-1.5"><Pause size={10} />paused</span>
+            : w.wolt in working ? <span className="flex-none text-meta font-mono text-acc border border-line rounded-lg px-1.5">working…</span> : null}
         </button>; })}
       </div>}
       <AnimatePresence>{lodgeSlash !== null && <motion.div key="lodge-commands" id={slashId} role="region" aria-label="Actions" initial={reduced ? false : { opacity: 0, y: 6, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1, pointerEvents: "auto" }} exit={{ opacity: 0, y: reduced ? 0 : 4, scale: reduced ? 1 : 0.98, pointerEvents: "none" }} transition={{ duration: reduced ? 0 : 0.16 }}
         className={menu + " z-20 max-h-[min(330px,45dvh)] overflow-y-auto overscroll-contain touch-pan-y"}>
-        <div className="px-3.5 pt-3 pb-2 border-b border-line"><div className="font-mono font-semibold text-[13px] text-ink">{commandHelp ? "Command help" : "Actions"}</div>
+        <div className="px-3.5 pt-3 pb-2 border-b border-line"><div className="font-mono font-semibold text-ui text-ink">{commandHelp ? "Command help" : "Actions"}</div>
           <div className="text-xs text-dim mt-0.5">{commandHelp ? "Shortcuts for this wolt" : "Tap a shortcut to run it"}</div></div>
         {commandHelp ? <div className="px-3.5 py-3 text-sm text-ink"><p className="m-0">Start a session, choose or stop a session, or open apps. Stopping asks for confirmation.</p>
           <p className="my-2 text-xs text-dim">You can still type other slash commands into the message box.</p>
           <button type="button" onClick={() => setCommandHelp(false)} className="border border-line rounded-lg bg-paper px-3 py-2 text-acc cursor-pointer">Back to commands</button></div>
           : lodgeSlash.length ? <>
           <div className="grid grid-cols-3 gap-2 px-3.5 pt-3">{lodgeSlash.filter((s) => ["new", "sessions", "site"].includes(s.tag)).map((s) => { const Icon = s.tag === "new" ? Plus : s.tag === "sessions" ? MessagesSquare : Globe; return <GentleButton key={s.tag} type="button" onMouseDown={keep} onClick={() => runCommand(s)} className="flex flex-col items-center justify-center gap-1 h-[72px] rounded-xl border border-line bg-paper text-ink cursor-pointer"><Icon size={21} className="text-acc" /><span className="text-xs font-semibold">{s.label}</span></GentleButton>; })}</div>
-          <div className="px-3.5 pt-2 font-mono text-[10px] text-dim uppercase">More</div>
+          <div className="px-3.5 pt-2 font-mono text-tag text-dim uppercase">More</div>
           {lodgeSlash.filter((s) => !["new", "sessions", "site"].includes(s.tag)).map((s) => { const Icon = s.tag === "board" ? ListTodo : s.tag === "terminal" ? SquareTerminal : s.tag === "apps" ? LayoutGrid : s.tag === "kill" ? Square : CircleHelp; const i = lodgeSlash.indexOf(s); return <GentleButton key={s.tag} type="button" onMouseDown={keep} onClick={() => runCommand(s)} className={`flex w-full items-center gap-3 px-3.5 py-2 min-h-12 border-0 border-b border-line text-left cursor-pointer hover:bg-paper ${slashCursor === i ? "bg-paper" : "bg-transparent"}`}><Icon size={20} className="text-acc flex-none" /><span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-ink">{s.label}</span><span className="block text-xs text-dim">{s.description}</span></span></GentleButton>; })}</> : <p className="m-0 px-3.5 py-3 text-xs text-dim">No matching suggestions. You can still type any command.</p>}
       </motion.div>}</AnimatePresence>
       {deaf.length > 0 && <div className="flex items-center gap-2 mx-1 mb-2 px-3 py-2 rounded-[10px] border border-acc bg-acc-soft text-sm"><Pause size={15} className="flex-none text-acc" />
@@ -131,15 +131,15 @@ export function Composer({ draft, wolts, people = [], working = {}, host, me, on
       {full && <div className="pl-11 pb-1 text-xs text-acc">{MOST} at most in one message</div>}
       {soon && <div className={menu + " right-auto min-w-60"}>
         {([[Mic, "Voice note", "mic"], [Paperclip, "Photo or file", "file"]] as const).map(([Icon, label, what]) => (
-          <button key={what} type="button" onClick={() => { tap(what); setSoon(false); }} className="flex w-full items-center gap-2.5 px-3.5 py-3 border-0 border-b border-line bg-transparent text-left text-[15px] cursor-pointer">
-            <Icon size={19} className="text-acc" />{label}<span className="ml-auto text-[11px] text-dim border border-line rounded-lg px-1.5">soon</span>
+          <button key={what} type="button" onClick={() => { tap(what); setSoon(false); }} className="flex w-full items-center gap-2.5 px-3.5 py-3 border-0 border-b border-line bg-transparent text-left text-reading cursor-pointer">
+            <Icon size={19} className="text-acc" />{label}<span className="ml-auto text-meta text-dim border border-line rounded-lg px-1.5">soon</span>
           </button>))}
-        <div className="px-3.5 py-2 text-[11px] text-dim">Coming soon. We count taps here to choose what to build next.</div>
+        <div className="px-3.5 py-2 text-meta text-dim">Coming soon. We count taps here to choose what to build next.</div>
       </div>}
       {files.length > 0 && <div className="flex gap-3 overflow-x-auto pt-2.5 pr-2.5 pb-2 pl-11">{files.map((x, i) => (
         <div key={i} className="relative flex-none">
           {x.url ? <img src={x.url} alt={x.f.name} className="block h-20 w-auto max-w-48 object-contain rounded-lg border border-line" />
-            : <div className="h-20 max-w-40 px-2 rounded-lg border border-line bg-paper flex items-center gap-1 text-[12px] font-mono"><FileIcon size={16} className="flex-none text-acc" /><span className="truncate">{x.f.name}</span></div>}
+            : <div className="h-20 max-w-40 px-2 rounded-lg border border-line bg-paper flex items-center gap-1 text-small font-mono"><FileIcon size={16} className="flex-none text-acc" /><span className="truncate">{x.f.name}</span></div>}
           <button type="button" aria-label={"Remove " + x.f.name} onClick={() => unattach(i)} className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-ink grid place-items-center border-0 cursor-pointer"><X size={14} className="text-white" /></button>
         </div>))}</div>}
       {/* the buttons stay at the bottom of the box as it grows, where the thumb is */}

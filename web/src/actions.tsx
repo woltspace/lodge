@@ -34,7 +34,7 @@ export const linkActions = (url: string): Action[] => [
 
 // one row of the list: a real link when it goes somewhere (so the browser opens it in a new tab), else a button
 export function ActionRow({ a, done, small }: { a: Action; done: () => void; small?: boolean }) {
-  const cls = `w-full flex items-center gap-3.5 border-0 bg-transparent text-left text-ink no-underline cursor-pointer active:bg-wash hover:bg-wash-faint ${small ? "h-10 px-4 text-[14px]" : "h-[52px] px-5 text-[17px]"}`;
+  const cls = `w-full flex items-center gap-3.5 border-0 bg-transparent text-left text-ink no-underline cursor-pointer active:bg-wash hover:bg-wash-faint ${small ? "h-10 px-4 text-body" : "h-[52px] px-5 text-title"}`;
   return a.href
     ? <a role="menuitem" href={a.href} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.stopPropagation(); done(); }} className={cls}>{a.icon}{a.label}</a>
     : <button type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); a.run?.(); done(); }} className={cls}>{a.icon}{a.label}</button>;

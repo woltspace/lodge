@@ -24,7 +24,7 @@ function Block({ node, msg, answered }: { node: CardNode; msg: Msg; answered?: s
           <div key={i} className="flex items-center gap-2.5 px-2.5 py-2 border-t border-line first:border-t-0">
             <div className="flex-1 min-w-0"><div className="font-semibold">{it.title}</div>{it.subtitle && <div className="text-xs text-dim">{it.subtitle}</div>}</div>
             <div className="flex items-center gap-1.5 flex-none">
-              {it.badge && <span className="font-mono font-semibold text-[10px] text-white bg-acc rounded-md px-1.5 py-0.5">{it.badge}</span>}
+              {it.badge && <span className="font-mono font-semibold text-tag text-white bg-acc rounded-md px-1.5 py-0.5">{it.badge}</span>}
               {it.meta && <span className="text-xs text-dim">{it.meta}</span>}
               {safeUrl(it.link?.url) && <a className={btn} href={safeUrl(it.link.url)} target="_blank" rel="noopener noreferrer">{it.link.label || "Open"}</a>}
             </div>
@@ -36,8 +36,8 @@ function Block({ node, msg, answered }: { node: CardNode; msg: Msg; answered?: s
         {p.label || "Open"}{p.description && <span className="text-xs text-dim font-normal">{p.description}</span>}
       </a> : null;
     case "Table":
-      return <table className="border-collapse w-full text-[13px]"><tbody>
-        <tr>{(p.columns || []).map((c: string, i: number) => <th key={i} className="text-left font-mono font-semibold text-[11px] text-dim px-1.5 py-1 border-b border-line">{c}</th>)}</tr>
+      return <table className="border-collapse w-full text-ui"><tbody>
+        <tr>{(p.columns || []).map((c: string, i: number) => <th key={i} className="text-left font-mono font-semibold text-meta text-dim px-1.5 py-1 border-b border-line">{c}</th>)}</tr>
         {(p.rows || []).slice(0, 40).map((r: string[], i: number) => <tr key={i}>{r.map((v, j) => <td key={j} className="px-1.5 py-1 border-b border-line">{v}</td>)}</tr>)}
       </tbody></table>;
     case "Stats":

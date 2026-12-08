@@ -37,16 +37,16 @@ export function WoltStrip({ state, person, open, onPick, left, only }: { state: 
   const tile = (key: string, face: string, name: string, color: string, m: { awake: boolean; busy: boolean; word: string }, star: boolean, i: number, lore?: string, extra?: React.ReactNode) =>
     <button type="button" key={key} onClick={(e) => { e.stopPropagation(); onPick?.(key); }} aria-label={`${name}: ${m.word}`}
       className={`flex-none w-[100px] flex flex-col items-center gap-1 p-0 border-0 bg-transparent cursor-pointer active:scale-95 transition-transform ${m.awake ? "" : "opacity-60"}`}>
-      <span className="max-w-full truncate font-mono font-bold text-[13px] px-2 py-px rounded-full bg-map-label shadow-[0_1px_2px_#0003]" style={{ color }}>{name}{star && <span className="ml-0.5 text-acc" title="main agent">★</span>}</span>
+      <span className="max-w-full truncate font-mono font-bold text-ui px-2 py-px rounded-full bg-map-label shadow-[0_1px_2px_#0003]" style={{ color }}>{name}{star && <span className="ml-0.5 text-acc" title="main agent">★</span>}</span>
       <span className="relative">
         {extra}
         <span className={`block ${m.busy ? "" : m.awake ? "idle-bob" : ""}`} style={{ animationDelay: `${(i % 5) * -0.6}s` }}>
           <span className="flex items-end justify-center w-[84px] h-[84px]"><img src={face} alt="" className={`pixel block object-contain object-bottom ${key.startsWith("p:") ? "w-[72px] h-[72px] mb-1" : "w-[84px] h-[84px]"} ${m.busy ? "gnaw-img" : ""}`} /></span></span>
         <i className={`absolute right-2 bottom-1 w-3.5 h-3.5 rounded-full border-2 border-[#4A8838] ${m.busy ? "bg-acc" : m.awake ? "bg-go" : "bg-resting"}`} />
-        {!m.awake && m.word === "napping" && <span className="absolute -top-1 -right-1 font-mono text-[11px] text-dim snooze">z</span>}
+        {!m.awake && m.word === "napping" && <span className="absolute -top-1 -right-1 font-mono text-meta text-dim snooze">z</span>}
       </span>
-      {m.busy ? <span className="mt-1 gnaw-row max-w-full truncate px-1.5 rounded-md bg-panel-glass border border-line font-mono font-semibold text-[10.5px]"><span key={tick} className="lore new">{chew(name, lore)}</span></span>
-        : <span className="mt-1 max-w-full truncate font-mono font-semibold text-[10.5px] px-1.5 rounded-md bg-[#1a3a18aa] text-[#e8f1dc]">{m.word}</span>}
+      {m.busy ? <span className="mt-1 gnaw-row max-w-full truncate px-1.5 rounded-md bg-panel-glass border border-line font-mono font-semibold text-label"><span key={tick} className="lore new">{chew(name, lore)}</span></span>
+        : <span className="mt-1 max-w-full truncate font-mono font-semibold text-label px-1.5 rounded-md bg-[#1a3a18aa] text-[#e8f1dc]">{m.word}</span>}
     </button>;
   return <><UpperSky sky={sky} /><div aria-hidden={!open}
     className={`relative flex-none overflow-hidden ${open ? "border-b border-line" : ""}`} style={{ height: STRIP, background: "var(--color-strip)", ["--p" as string]: 1 }}>

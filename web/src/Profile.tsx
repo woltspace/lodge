@@ -53,8 +53,8 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   const mayHat = w ? mayWolt : p!.email === state.me && !guest;
   const hatNow = w ? woltHat(w.wolt, state.looks) || NO_HAT : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
   const act = async (f: () => Promise<string | null>) => { setBusy(true); setAsking(false); setNote((await f()) || ""); setBusy(false); };
-  const chip = "flex items-center gap-1.5 h-9 px-3 rounded-full border font-mono text-[12.5px] font-semibold cursor-pointer disabled:opacity-50";
-  const sec = "mt-4 mb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
+  const chip = "flex items-center gap-1.5 h-9 px-3 rounded-full border font-mono text-note font-semibold cursor-pointer disabled:opacity-50";
+  const sec = "mt-4 mb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   return <Sheet label={name} onClose={onClose} head={(bye) => <>
       <div className="flex-none px-4 pt-2 pb-3" style={{ background: `linear-gradient(${mix(color, "#ffffff", 0.78)}, transparent)` }}>
         <Grabber />
@@ -67,11 +67,11 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           </button>
           <div className="min-w-0 flex-1">
             <div className="font-mono font-bold text-lg truncate" style={{ color }}>{name}{w && state.main === w.wolt && <span className="ml-1 text-acc text-base" title="main agent">★</span>}</div>
-            <div className="font-mono text-[12px] text-dim truncate">
-              {w ? <>{w.creature} · {keeper ? <button type="button" onClick={() => onPick("p:" + keeper.email)} className="p-0 border-0 bg-transparent font-mono text-[12px] text-acc cursor-pointer">{keeper.name}'s</button> : "a guest's"} wolt{state.main === w.wolt ? " · main agent" : ""}</>
+            <div className="font-mono text-small text-dim truncate">
+              {w ? <>{w.creature} · {keeper ? <button type="button" onClick={() => onPick("p:" + keeper.email)} className="p-0 border-0 bg-transparent font-mono text-small text-acc cursor-pointer">{keeper.name}'s</button> : "a guest's"} wolt{state.main === w.wolt ? " · main agent" : ""}</>
                 : p!.email === state.me ? "you" : p!.guest ? "guest" : "human"}
             </div>
-            <div className="mt-1 font-mono text-[12px]">
+            <div className="mt-1 font-mono text-small">
               {m ? (m.busy ? <span key={tick} className="lore new font-semibold">{verbs(w!.creature)[(tick + w!.wolt.length) % verbs(w!.creature).length]}</span> : <span className={m.awake ? "text-go" : "text-dim"}>● {m.word}</span>)
                 : <span className="text-dim">{last ? `last said something ${ago(last.at)}` : "hasn't said anything yet"}</span>}
               {m && last && <span className="text-dim"> · last spoke {ago(last.at)}</span>}
@@ -94,14 +94,14 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
         </div>}
         {w && onSession && <Sessions wolt={w.wolt} pick={(s) => onSession(w.wolt, s)} />}
         {w && lodge && <WoltAbout w={w} />}
-        {w?.paused && <p className="mt-2 text-[12.5px] text-dim">Paused: it hears nothing in this room, a tag included, and can't post.</p>}
+        {w?.paused && <p className="mt-2 text-note text-dim">Paused: it hears nothing in this room, a tag included, and can't post.</p>}
         {hats && !lodge && <div className="-mx-4 mt-2"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
         {note && <p className="mt-1 text-xs text-acc">{note}</p>}
         {working.length > 0 && <>
           <div className={sec}>Working on it now</div>
           {working.map((t) => { const r = byId.get(t); return <button type="button" key={t || "main"} onClick={() => t && onOpen(t)}
             className="w-full flex items-center gap-2 py-2 px-2.5 mb-1 rounded-xl border border-line bg-panel gnaw-row text-left cursor-pointer">
-            {t && <ThreadHat id={t} className="w-5 h-5" />}<span className="flex-1 min-w-0 truncate font-mono text-[13px] font-semibold">{t ? threadTitle(r) : "a new chat"}</span><span className="lore font-mono text-[11px] font-semibold">gnawing…</span></button>; })}
+            {t && <ThreadHat id={t} className="w-5 h-5" />}<span className="flex-1 min-w-0 truncate font-mono text-ui font-semibold">{t ? threadTitle(r) : "a new chat"}</span><span className="lore font-mono text-meta font-semibold">gnawing…</span></button>; })}
         </>}
         {wolts.length > 0 && <>
           <div className={sec}>Their wolts</div>
@@ -109,8 +109,8 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
             {wolts.map((x) => { const xm = mood(x, state); return <button type="button" key={x.wolt} onClick={() => onPick("w:" + x.wolt)}
               className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border border-line bg-white cursor-pointer">
               <img src={woltFace(x.wolt, x.creature)} alt="" className={`pixel w-7 h-7 ${xm.busy ? "gnaw-img" : ""}`} />
-              <span className="font-mono text-[12.5px] font-semibold" style={{ color: woltColor(x.wolt, state.members.wolts) }}>{x.wolt}</span>
-              <span className={`font-mono text-[10.5px] ${xm.busy ? "lore font-semibold" : "text-dim"}`}>{xm.busy ? "gnawing…" : xm.word}</span></button>; })}
+              <span className="font-mono text-note font-semibold" style={{ color: woltColor(x.wolt, state.members.wolts) }}>{x.wolt}</span>
+              <span className={`font-mono text-label ${xm.busy ? "lore font-semibold" : "text-dim"}`}>{xm.busy ? "gnawing…" : xm.word}</span></button>; })}
           </div>
         </>}
         {/* a little more about them, for when the card is pulled up */}
@@ -119,8 +119,8 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           {[[String(mine.length), mine.length === 1 ? "message" : "messages"], [String(rows.length), rows.length === 1 ? "chat" : "chats"],
             [mine.length ? new Date(mine[0].at * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—", "first said hi"]].map(([n, l]) =>
             <div key={l} className="rounded-xl border border-line bg-white px-2 py-2 text-center">
-              <div className="font-mono font-bold text-[17px]" style={{ color }}>{n}</div>
-              <div className="font-mono text-[10.5px] text-dim">{l}</div></div>)}
+              <div className="font-mono font-bold text-title" style={{ color }}>{n}</div>
+              <div className="font-mono text-label text-dim">{l}</div></div>)}
         </div>
         <div className={sec}>Chats {name === "you" ? "" : "they're in"}</div>
         {rows.length === 0 && <p className="text-sm text-dim py-2">No chats yet.</p>}
@@ -128,10 +128,10 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           className="w-full flex items-center gap-2.5 py-2 border-0 border-t border-line bg-transparent text-left cursor-pointer">
           <ThreadHat id={id} className="flex-none w-6 h-6" />
           <span className="flex-1 min-w-0">
-            <span className="block truncate font-mono text-[13px] font-semibold">{threadTitle(byId.get(id))}</span>
-            <span className="block truncate text-[12px] text-dim">{(x.text || (x.audio ? "voice note" : x.files?.length || x.file ? "a file" : "")).replace(/\s+/g, " ").slice(0, 90)}</span>
+            <span className="block truncate font-mono text-ui font-semibold">{threadTitle(byId.get(id))}</span>
+            <span className="block truncate text-small text-dim">{(x.text || (x.audio ? "voice note" : x.files?.length || x.file ? "a file" : "")).replace(/\s+/g, " ").slice(0, 90)}</span>
           </span>
-          <span className="flex-none font-mono text-[10.5px] text-dim">{ago(x.at)}</span>
+          <span className="flex-none font-mono text-label text-dim">{ago(x.at)}</span>
         </button>)}
         {lodge && mayHat && <>
           <div className={sec}>Hat</div>
@@ -165,19 +165,19 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
   const short = (n: string) => n.replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "");  // softie-fuzzy-dam-f56420: fuzzy-dam
   const since = (t: number) => { const s = Date.now() / 1000 - t; return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
   return <div className="mt-3">
-    <div className="mb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim">Sessions{list ? ` · ${list.length}` : ""}</div>
-    {err ? <p className="text-[13px] text-dim">The lodge isn't answering.</p>
-      : !list ? <p className="text-[13px] text-dim">…</p>
-      : !list.length ? <p className="text-[13px] text-dim">No live session. Say something in its chat to start one.</p>
+    <div className="mb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim">Sessions{list ? ` · ${list.length}` : ""}</div>
+    {err ? <p className="text-ui text-dim">The lodge isn't answering.</p>
+      : !list ? <p className="text-ui text-dim">…</p>
+      : !list.length ? <p className="text-ui text-dim">No live session. Say something in its chat to start one.</p>
       : list.map((s) => <div key={s.name} className="flex items-center gap-2 py-2 border-t border-line">
         <button type="button" onClick={() => pick(s.name)} className="flex-1 min-w-0 p-0 border-0 bg-transparent text-left cursor-pointer active:opacity-60">
-          <span className="flex items-baseline gap-2"><b className="truncate font-mono text-[14.5px] text-acc">{short(s.name)}</b>{s.name === current && <span className="flex-none text-[10.5px] font-mono font-semibold text-white bg-acc rounded px-1">NOW</span>}<small className="ml-auto flex-none text-dim text-[12px]">{since(s.at)}</small></span>
-          <span className="block truncate text-[12.5px] text-dim">{s.title || s.summary || ""}</span>
+          <span className="flex items-baseline gap-2"><b className="truncate font-mono text-chat text-acc">{short(s.name)}</b>{s.name === current && <span className="flex-none text-label font-mono font-semibold text-white bg-acc rounded px-1">NOW</span>}<small className="ml-auto flex-none text-dim text-small">{since(s.at)}</small></span>
+          <span className="block truncate text-note text-dim">{s.title || s.summary || ""}</span>
         </button>
         {s.terminal && <a href={s.terminal} target="_blank" rel="noopener noreferrer" aria-label={`${s.name}: terminal`}
           className="flex-none w-9 h-9 grid place-items-center rounded-lg border border-line bg-white text-acc no-underline"><SquareTerminal size={17} /></a>}
         {asking === s.name
-          ? <button type="button" onClick={() => stop(s.name)} className="flex-none h-9 px-2.5 rounded-lg border border-acc bg-acc text-white font-mono text-[12px] font-semibold cursor-pointer">Stop?</button>
+          ? <button type="button" onClick={() => stop(s.name)} className="flex-none h-9 px-2.5 rounded-lg border border-acc bg-acc text-white font-mono text-small font-semibold cursor-pointer">Stop?</button>
           : <button type="button" disabled={stopping === s.name} onClick={() => setAsking(s.name)} aria-label={`${s.name}: stop`}
             className="flex-none w-9 h-9 grid place-items-center rounded-lg border border-line bg-white text-dim cursor-pointer disabled:opacity-40"><Square size={15} /></button>}
       </div>)}
@@ -196,19 +196,19 @@ export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
-          <b className="flex-1 font-mono text-[13px] text-dim tracking-wide">{wolt.toUpperCase()} · SESSIONS</b>
+          <b className="flex-1 font-mono text-ui text-dim tracking-wide">{wolt.toUpperCase()} · SESSIONS</b>
           <button type="button" aria-label="Close" onClick={onClose} className="w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
         <div className="rounded-xl border border-line bg-white px-3 py-2.5">
-          <div className="text-[12px] text-dim">This chat talks to</div>
+          <div className="text-small text-dim">This chat talks to</div>
           <div className="flex items-center gap-2">
-            <b className="flex-1 min-w-0 truncate font-mono text-[14.5px] text-acc" title={current}>{current ? current.replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : "the lodge's pick"}</b>
-            {terminal && <a href={terminal} target="_blank" rel="noopener noreferrer" className="flex-none inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-paper text-acc text-[13px] font-semibold no-underline"><SquareTerminal size={16} />Terminal</a>}
+            <b className="flex-1 min-w-0 truncate font-mono text-chat text-acc" title={current}>{current ? current.replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : "the lodge's pick"}</b>
+            {terminal && <a href={terminal} target="_blank" rel="noopener noreferrer" className="flex-none inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-paper text-acc text-ui font-semibold no-underline"><SquareTerminal size={16} />Terminal</a>}
           </div>
         </div>
-        <button type="button" onClick={onNew} className="mt-2 w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border-0 bg-acc text-white font-semibold text-[14.5px] cursor-pointer active:opacity-80"><Plus size={18} />New session</button>
+        <button type="button" onClick={onNew} className="mt-2 w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border-0 bg-acc text-white font-semibold text-chat cursor-pointer active:opacity-80"><Plus size={18} />New session</button>
         <Sessions wolt={wolt} pick={onPick} current={current} />
       </div>
     </div>
@@ -246,7 +246,7 @@ function WoltAbout({ w }: { w: Wolt }) {
   }, [w.wolt]);
   const about = (w.description || "").trim() || (w.role && !/ creature$/i.test(w.role) ? w.role : "");
   return <>
-    {about && <Section title="Who they are"><p className="m-0 text-[13.5px] border-l-[3px] border-acc pl-2.5">{about}</p></Section>}
+    {about && <Section title="Who they are"><p className="m-0 text-ui-lg border-l-[3px] border-acc pl-2.5">{about}</p></Section>}
     {apps.length > 0 && <Section title="Keeps" aside={`${apps.length} app${apps.length === 1 ? "" : "s"}`}>
       {apps.map((a) => <Row key={a.name} lead={<Dot state={a.running ? "awake" : "off"} />} title={<>{a.emoji && <span className="mr-1">{a.emoji}</span>}{a.name}</>}
         aside={a.running ? "up" : "down"} onClick={a.url ? () => window.open(a.url, "_blank", "noopener") : undefined} />)}

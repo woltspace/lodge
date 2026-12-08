@@ -38,19 +38,19 @@ export function LinkModal({ title, sub, get, note, onClose }: { title: string; s
     <div role="dialog" aria-label={title} className="relative w-[min(440px,100%)] bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden">
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
         <span className="w-9 h-9 rounded-full bg-acc-tint grid place-items-center"><UserPlus size={18} className="text-acc" /></span>
-        <div className="flex-1 min-w-0"><div className="font-semibold text-[16px]">{title}</div><div className="text-[12.5px] text-dim">{sub}</div></div>
+        <div className="flex-1 min-w-0"><div className="font-semibold text-lead">{title}</div><div className="text-note text-dim">{sub}</div></div>
         <button type="button" aria-label="Close" onClick={onClose} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer rounded-md hover:bg-wash"><X size={18} /></button>
       </div>
       <div className="px-5 pb-5">
-        {!got ? <p className="m-0 text-[13px] text-dim">Getting the link…</p>
-          : got.why ? <p className="m-0 text-[13.5px] text-acc">{got.why}</p>
+        {!got ? <p className="m-0 text-ui text-dim">Getting the link…</p>
+          : got.why ? <p className="m-0 text-ui-lg text-acc">{got.why}</p>
           : <>
-            <div className="rounded-xl border border-line bg-white px-3 py-2.5 font-mono text-[12px] text-ink-mid break-all select-all">{url}</div>
+            <div className="rounded-xl border border-line bg-white px-3 py-2.5 font-mono text-small text-ink-mid break-all select-all">{url}</div>
             <div className="flex gap-2 mt-3">
-              <button type="button" onClick={copy} className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border-0 bg-acc text-white font-semibold text-[15px] cursor-pointer hover:brightness-110 active:scale-[.98] transition">{copied ? <><Check size={18} />Copied</> : <><Copy size={18} />Copy link</>}</button>
-              {"share" in navigator && <button type="button" onClick={share} className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border border-line bg-white text-ink font-semibold text-[15px] cursor-pointer hover:border-acc active:scale-[.98] transition"><Share size={18} />Share</button>}
+              <button type="button" onClick={copy} className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border-0 bg-acc text-white font-semibold text-reading cursor-pointer hover:brightness-110 active:scale-[.98] transition">{copied ? <><Check size={18} />Copied</> : <><Copy size={18} />Copy link</>}</button>
+              {"share" in navigator && <button type="button" onClick={share} className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border border-line bg-white text-ink font-semibold text-reading cursor-pointer hover:border-acc active:scale-[.98] transition"><Share size={18} />Share</button>}
             </div>
-            {note && <p className="mt-3 mb-0 text-[12px] text-dim leading-snug">{note}</p>}
+            {note && <p className="mt-3 mb-0 text-small text-dim leading-snug">{note}</p>}
           </>}
       </div>
     </div>

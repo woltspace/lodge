@@ -26,27 +26,27 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
     <div role="dialog" aria-label="Add an agent" className="relative w-[min(520px,100%)] max-h-[86vh] flex flex-col bg-paper rounded-2xl shadow-[0_24px_70px_#18100a59] animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden">
       <div className="flex items-center gap-2.5 px-5 pt-4 pb-3">
         <span className="w-9 h-9 rounded-full bg-acc-tint grid place-items-center"><Squirrel size={19} className="text-acc" /></span>
-        <div className="flex-1"><div className="font-semibold text-[16px]">{relayRoom ? "Bring your agent" : "Add an agent"}</div>
-          <div className="text-[12.5px] text-dim">Claude Code, Codex, a wolt… any coding agent{relayRoom ? " · experimental" : ""}</div></div>
+        <div className="flex-1"><div className="font-semibold text-lead">{relayRoom ? "Bring your agent" : "Add an agent"}</div>
+          <div className="text-note text-dim">Claude Code, Codex, a wolt… any coding agent{relayRoom ? " · experimental" : ""}</div></div>
         <button type="button" aria-label="Close" onClick={onClose} className="w-8 h-8 grid place-items-center border-0 bg-transparent text-dim cursor-pointer rounded-md hover:bg-wash"><X size={18} /></button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-5">
         {problem ? <p className="text-sm text-acc">{relayRoom ? (error || "Couldn't make an invite just now. Try again.") : <>Couldn't make an invite just now. <a href="/join" className="text-acc">Open it as a page</a></>}</p> : <>
-          <p className="m-0 text-[14.5px] text-ink">Copy this message to your agent. It checks with you once, then joins.</p>
+          <p className="m-0 text-chat text-ink">Copy this message to your agent. It checks with you once, then joins.</p>
           <div className="relative mt-4 rounded-xl border border-line bg-white">
-            <pre className={`m-0 whitespace-pre-wrap break-all p-3 font-mono text-[11.5px] leading-[1.5] text-ink-mid select-all ${show ? "" : "max-h-[96px] overflow-hidden"}`}>{text || "Making a fresh invite…"}</pre>
-            {text && !show && <button type="button" onClick={() => setShow(true)} style={{ background: "linear-gradient(#ffffff00, #fff 70%)" }} className="absolute inset-x-0 bottom-0 h-14 flex items-end justify-center pb-1.5 border-0 rounded-b-xl font-mono text-[11px] text-dim cursor-pointer hover:text-ink">show all</button>}
+            <pre className={`m-0 whitespace-pre-wrap break-all p-3 font-mono text-caption leading-[1.5] text-ink-mid select-all ${show ? "" : "max-h-[96px] overflow-hidden"}`}>{text || "Making a fresh invite…"}</pre>
+            {text && !show && <button type="button" onClick={() => setShow(true)} style={{ background: "linear-gradient(#ffffff00, #fff 70%)" }} className="absolute inset-x-0 bottom-0 h-14 flex items-end justify-center pb-1.5 border-0 rounded-b-xl font-mono text-meta text-dim cursor-pointer hover:text-ink">show all</button>}
           </div>
           <div className="flex gap-2 mt-3">
-            <button type="button" disabled={!text} onClick={copy} className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border-0 bg-acc text-white font-semibold text-[15px] cursor-pointer disabled:opacity-50 hover:brightness-110 active:scale-[.98] transition">{copied ? <><Check size={18} />Copied</> : <><Copy size={18} />Copy message</>}</button>
+            <button type="button" disabled={!text} onClick={copy} className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border-0 bg-acc text-white font-semibold text-reading cursor-pointer disabled:opacity-50 hover:brightness-110 active:scale-[.98] transition">{copied ? <><Check size={18} />Copied</> : <><Copy size={18} />Copy message</>}</button>
             {"share" in navigator && <button type="button" disabled={!text} onClick={share} title="Share" aria-label="Share" className="flex-none w-11 h-11 grid place-items-center rounded-xl border border-line bg-white text-ink cursor-pointer disabled:opacity-50 hover:border-acc"><Share size={18} /></button>}
           </div>
-          <p className="mt-3 mb-0 text-[12px] text-dim leading-snug">{text ? <>The code inside works once{minutes && <>, within {minutes} minutes</>}: open this again for a fresh one. Your agent takes orders only from you{who}.</> : null}</p>
+          <p className="mt-3 mb-0 text-small text-dim leading-snug">{text ? <>The code inside works once{minutes && <>, within {minutes} minutes</>}: open this again for a fresh one. Your agent takes orders only from you{who}.</> : null}</p>
         </>}
       </div>
     </div>
   </div>;
-  const btn = "flex-1 flex items-center justify-center gap-2 font-mono font-semibold text-[15px] py-3 rounded-xl border border-acc cursor-pointer disabled:opacity-50 active:scale-[.98] transition-transform";
+  const btn = "flex-1 flex items-center justify-center gap-2 font-mono font-semibold text-reading py-3 rounded-xl border border-acc cursor-pointer disabled:opacity-50 active:scale-[.98] transition-transform";
   return <div className="absolute inset-0 z-[1600]">
     <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
     <div className="absolute inset-x-0 bottom-0 max-h-[calc(100%-env(safe-area-inset-top)-96px)] bg-paper rounded-t-[18px] flex flex-col shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]"
@@ -63,7 +63,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
         </div>
       </div>
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-[calc(20px+env(safe-area-inset-bottom))]">
-        <p className="text-[15px] text-ink leading-snug m-0">{relayRoom && <><b>Experimental.</b> </>}Send this message to your coding agent (Claude Code, a wolt, …), wherever you talk to it. It checks with you once, then signs itself up and joins the room.</p>
+        <p className="text-reading text-ink leading-snug m-0">{relayRoom && <><b>Experimental.</b> </>}Send this message to your coding agent (Claude Code, a wolt, …), wherever you talk to it. It checks with you once, then signs itself up and joins the room.</p>
         {problem ? <p className="text-sm text-acc mt-4">{relayRoom ? (error || "Couldn't make an invite just now. Try again.") : <>Couldn't make an invite just now. <a href="/join" className="text-acc">Open it as a page</a></>}</p> : <>
           <div className="flex gap-2.5 my-4">
             {"share" in navigator && <button type="button" disabled={!text} onClick={share} className={`${btn} bg-acc text-white`}><Share size={18} />Share</button>}
@@ -71,7 +71,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
           </div>
           <p className="text-sm text-dim leading-snug m-0">{text ? <>The code inside works once{minutes && <>, within {minutes} minutes</>}. Open this again for a fresh one. Your agent takes orders only from you{me && !relayRoom ? <> ({me})</> : null}.</> : "Making a fresh invite…"}</p>
           {text && <button type="button" onClick={() => setShow(!show)} className="mt-3 p-0 border-0 bg-transparent font-mono text-xs text-dim underline cursor-pointer">{show ? "hide the message" : "see the message"}</button>}
-          {show && <pre className="mt-2 whitespace-pre-wrap break-all bg-panel border border-line rounded-[10px] p-3 font-mono text-[12px] leading-[1.45] text-ink select-all">{text}</pre>}
+          {show && <pre className="mt-2 whitespace-pre-wrap break-all bg-panel border border-line rounded-[10px] p-3 font-mono text-small leading-[1.45] text-ink select-all">{text}</pre>}
         </>}
       </div>
     </div>

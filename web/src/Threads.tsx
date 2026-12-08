@@ -70,7 +70,7 @@ export const rootFresh = (r: Msg, seen: Record<string, number>, me: string) => r
 // a wolt working in a thread: its face chews right on the thread's row, so you see it from outside without opening it
 export function Busy({ wolts, ctx }: { wolts?: Wolt[]; ctx: Ctx }) {
   if (!wolts?.length) return null;
-  return <span className="flex flex-none items-center gap-1 font-mono text-[11px] text-acc" aria-label={`${wolts.map((w) => w.wolt).join(", ")} working here`}>
+  return <span className="flex flex-none items-center gap-1 font-mono text-meta text-acc" aria-label={`${wolts.map((w) => w.wolt).join(", ")} working here`}>
     {wolts.slice(0, 3).map((w) => <img key={w.wolt} src={woltFace(w.wolt, w.creature)} alt="" className="gnaw-img pixel w-5 h-5" />)}
     working…</span>;
 }
@@ -83,10 +83,10 @@ export function ThreadFooter({ id, list, fresh, ctx, onOpen, busy }: { id: strin
   return <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} aria-label={`Open the thread, ${list.length} ${list.length === 1 ? "reply" : "replies"}`}
     className={`flex w-[calc(100%+20px)] -mx-2.5 -mb-1.5 mt-1.5 items-center gap-2 border-0 border-t border-line rounded-b-xl px-2.5 py-1.5 cursor-pointer text-left active:opacity-60 ${fresh ? "bg-acc-wash" : "bg-[#18100a06]"}`}>
     <span className="flex flex-none">{faces.map((m, i) => <img key={m.id} src={face(m)} alt="" className={`pixel w-5 h-5 rounded-full border-2 border-panel bg-panel ${i ? "-ml-1.5" : ""}`} />)}</span>
-    <b className="text-[13.5px]" style={{ color: threadColor(id) }}>{list.length} {list.length === 1 ? "reply" : "replies"}</b>
+    <b className="text-ui-lg" style={{ color: threadColor(id) }}>{list.length} {list.length === 1 ? "reply" : "replies"}</b>
     {fresh && <i className="flex-none w-[7px] h-[7px] rounded-full bg-acc" aria-label="new replies" />}
     <span className="flex-1" />
-    {busy?.length ? <Busy wolts={busy} ctx={ctx} /> : <span className="flex-none font-mono text-[11px] text-dim">{ago(list.at(-1)!.at)}</span>}
+    {busy?.length ? <Busy wolts={busy} ctx={ctx} /> : <span className="flex-none font-mono text-meta text-dim">{ago(list.at(-1)!.at)}</span>}
     <ChevronRight className="flex-none text-dim" size={16} />
   </button>;
 }

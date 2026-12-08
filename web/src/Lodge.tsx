@@ -25,7 +25,7 @@ export function Rail({ at, waiting, onHome, onMessages, onWolts, onMap, onApps, 
     <img src="/room-icon.png" alt="" className="w-9 h-9 rounded-full mb-2" />
     <button type="button" aria-label="Home" title="Home" aria-current={here(at === "home")} onClick={onHome} className={b(at === "home")}><HomeIcon size={20} /></button>
     <button type="button" aria-label={waiting ? `Messages: ${waiting} waiting on you` : "Messages"} title="Messages" aria-current={here(at === "messages")} onClick={onMessages} className={b(at === "messages")}>
-      <MessageCircle size={20} />{waiting > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-acc text-white font-mono font-semibold text-[10px] leading-4 text-center">{waiting}</span>}</button>
+      <MessageCircle size={20} />{waiting > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-acc text-white font-mono font-semibold text-tag leading-4 text-center">{waiting}</span>}</button>
     <button type="button" aria-label="Wolts" title="Your wolts" aria-current={here(at === "wolts")} onClick={onWolts} className={b(at === "wolts")}><PawPrint size={20} /></button>
     {onMap && <button type="button" aria-label="The lodge map" title="The lodge map" aria-current={here(at === "map")} onClick={onMap} className={b(at === "map")}><MapIcon size={20} /></button>}
     <button type="button" aria-label="Apps" title="Apps" onClick={onApps} className={b(false)}><Hammer size={19} /></button>
@@ -65,7 +65,7 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
   return <aside aria-label="Messages" className={`${fill ? "flex-1 min-w-0" : "flex-none w-[320px]"} h-full flex flex-col border-r border-line bg-paper`}>
     <div className="flex-none px-3 pt-2.5 pb-2.5 border-b border-line">
       <div className={`flex items-center gap-1.5 ${noSearch ? "" : "mb-2"}`}>
-        <h2 className="flex-1 m-0 pl-0.5 font-mono font-semibold text-[15px] text-ink">Messages</h2>
+        <h2 className="flex-1 m-0 pl-0.5 font-mono font-semibold text-reading text-ink">Messages</h2>
       <button type="button" aria-label="New chat" title="New chat" onClick={onNew} className="flex-none w-8 h-8 grid place-items-center rounded-[10px] border border-line bg-panel text-ink cursor-pointer hover:border-acc hover:text-acc transition-colors"><SquarePen size={17} /></button>
       {onCollapse && <button type="button" aria-label="Collapse the list" title="Collapse the list" onClick={onCollapse}
         className="flex-none w-8 h-8 grid place-items-center rounded-[10px] border border-line bg-panel text-dim cursor-pointer hover:border-acc hover:text-acc transition-colors"><PanelLeftClose size={17} /></button>}
@@ -75,9 +75,9 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
         <Search size={15} className="text-dim flex-none" />
         <input data-chat-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search"
           onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); e.currentTarget.blur(); } if (e.key === "Enter" && shown[0]) { onOpen(shown[0].id); setQ(""); e.currentTarget.blur(); } }}
-          className="flex-1 min-w-0 border-0 outline-0 bg-transparent text-[14px]" />
+          className="flex-1 min-w-0 border-0 outline-0 bg-transparent text-body" />
         {q ? <button type="button" aria-label="Clear" onClick={() => setQ("")} className="border-0 bg-transparent p-0 text-dim cursor-pointer"><X size={15} /></button>
-          : <kbd className="flex-none font-mono text-[10px] text-dim border border-line rounded px-1">⌘K</kbd>}
+          : <kbd className="flex-none font-mono text-tag text-dim border border-line rounded px-1">⌘K</kbd>}
       </label>
       </div>}
     </div>
@@ -92,18 +92,18 @@ export function DeskList({ state, ctx, chats, current, onCollapse, onOpen, onNew
           </span>
           <span className="flex-1 min-w-0">
             <span className="flex items-baseline gap-2">
-              <b className={`flex-none max-w-[70%] truncate font-mono text-[13px] ${c.fresh ? "" : "font-semibold"}`} style={c.group ? undefined : { color: woltColor(c.wolt, ctx.wolts) }}>{c.group ? <Members names={c.group} ctx={ctx} /> : c.wolt}</b>
-              {c.tag && <span className="flex-none font-mono text-[11px] text-dim">{c.tag}</span>}
-              {titled(c) && <span className="min-w-0 truncate text-[12px] text-dim">{titled(c)}</span>}
-              <small className="ml-auto flex-none font-mono text-[10.5px] text-dim">{alt && n <= 9 ? <kbd className="px-1 rounded border border-acc text-acc">{n}</kbd> : ago(c.last.at)}</small></span>
-            <span className={`block truncate text-[12.5px] leading-snug ${c.fresh ? "text-ink font-medium" : "text-dim"}`}>
+              <b className={`flex-none max-w-[70%] truncate font-mono text-ui ${c.fresh ? "" : "font-semibold"}`} style={c.group ? undefined : { color: woltColor(c.wolt, ctx.wolts) }}>{c.group ? <Members names={c.group} ctx={ctx} /> : c.wolt}</b>
+              {c.tag && <span className="flex-none font-mono text-meta text-dim">{c.tag}</span>}
+              {titled(c) && <span className="min-w-0 truncate text-small text-dim">{titled(c)}</span>}
+              <small className="ml-auto flex-none font-mono text-label text-dim">{alt && n <= 9 ? <kbd className="px-1 rounded border border-acc text-acc">{n}</kbd> : ago(c.last.at)}</small></span>
+            <span className={`block truncate text-note leading-snug ${c.fresh ? "text-ink font-medium" : "text-dim"}`}>
               {c.last.kind === "human" ? "You: " : c.group && c.last.kind === "wolt" ? c.last.wolt + ": " : ""}{preview(c.last).slice(0, 160)}</span>
           </span>
         </button>; })}
       {strangers.map((w) => <button key={w.wolt} type="button" onClick={() => { setQ(""); onWolt(w.wolt); }}
         className="w-[calc(100%-12px)] mx-1.5 flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] border-0 bg-transparent hover:bg-wash text-left cursor-pointer">
         <img src={woltFace(w.wolt, w.creature)} alt="" className="pixel flex-none w-8 h-8" />
-        <span className="flex-1 min-w-0"><b className="block truncate font-mono text-[13px]" style={{ color: woltColor(w.wolt, ctx.wolts) }}>{w.wolt}</b><span className="block text-[12.5px] text-dim">Start a chat</span></span></button>)}
+        <span className="flex-1 min-w-0"><b className="block truncate font-mono text-ui" style={{ color: woltColor(w.wolt, ctx.wolts) }}>{w.wolt}</b><span className="block text-note text-dim">Start a chat</span></span></button>)}
       {!shown.length && !strangers.length && <p className="text-center text-dim font-mono text-xs mt-6 px-6">{find ? `Nothing for “${q.trim()}”` : "No chats yet. Start one with the pencil."}</p>}
     </div>
   </aside>;
@@ -121,7 +121,7 @@ export function ChatTabs({ tabs, current, state, ctx, onOpen, onClose }: { tabs:
           : `hover:bg-paper-hover rounded-t-[8px] ${i > 0 && !afterOn ? "before:absolute before:left-0 before:top-2 before:bottom-2 before:w-px before:bg-line-faint" : ""}`}`}>
         <span className="relative flex-none w-[18px] h-[18px]"><img src={woltFace(c.group ? c.group[0] : c.wolt)} alt="" className={`pixel w-[18px] h-[18px] ${on ? "" : "opacity-80"}`} />
           {(busy || wait) && <i className={`absolute -right-1 -bottom-1 w-2 h-2 rounded-full ring-2 ${on ? "ring-paper" : "ring-chrome"} ${wait ? "bg-waiting" : "bg-working"}`} />}</span>
-        <span className={`min-w-0 flex-1 truncate font-mono text-[12px] ${on ? "font-semibold" : c.fresh ? "font-semibold text-ink" : "text-ink-soft"}`} style={on && !c.group ? { color: woltColor(c.wolt, ctx.wolts) } : undefined}>{c.group ? <Members names={c.group} ctx={ctx} plain={!on} /> : c.wolt}{titled(c) && <span className="font-normal text-dim"> · {titled(c)}</span>}</span>
+        <span className={`min-w-0 flex-1 truncate font-mono text-small ${on ? "font-semibold" : c.fresh ? "font-semibold text-ink" : "text-ink-soft"}`} style={on && !c.group ? { color: woltColor(c.wolt, ctx.wolts) } : undefined}>{c.group ? <Members names={c.group} ctx={ctx} plain={!on} /> : c.wolt}{titled(c) && <span className="font-normal text-dim"> · {titled(c)}</span>}</span>
         <button type="button" aria-label="Close this tab" title="Close tab" onClick={(e) => { e.stopPropagation(); onClose(c.id); }}
           className={`flex-none w-5 h-5 grid place-items-center rounded-md border-0 bg-transparent text-dim cursor-pointer hover:bg-wash-strong hover:text-ink ${on ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={13} /></button>
       </div>; })}
@@ -145,14 +145,14 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
     {sheet && <button type="button" aria-label="Back to the chat" onClick={onMin} className="flex-none w-9 h-10 grid place-items-center border-0 bg-transparent text-acc cursor-pointer"><ChevronLeft size={24} /></button>}
     {wolt && (site
       ? <button type="button" role="tab" aria-selected={at === "site"} title={`${wolt}'s site`} onClick={() => onPick("site")}
-          className={`flex-none inline-flex items-center gap-1.5 h-7 pl-1 pr-2 mr-0.5 rounded-md border-0 font-mono text-[12px] cursor-pointer transition-colors ${at === "site" ? "bg-paper text-ink font-semibold shadow-[0_1px_2px_#18100a1f]" : "bg-transparent text-ink-soft font-semibold hover:bg-paper-hover"}`}>
+          className={`flex-none inline-flex items-center gap-1.5 h-7 pl-1 pr-2 mr-0.5 rounded-md border-0 font-mono text-small cursor-pointer transition-colors ${at === "site" ? "bg-paper text-ink font-semibold shadow-[0_1px_2px_#18100a1f]" : "bg-transparent text-ink-soft font-semibold hover:bg-paper-hover"}`}>
           <img src={woltFace(wolt)} alt="" className="pixel w-5 h-5" />Site</button>
       : <img src={woltFace(wolt)} alt="" className="pixel flex-none w-5 h-5 mx-1" />)}
     <div className="min-w-0 flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
       {/* a page's tab closes with its own ×, like any tab (the wolt's board is not yours to close) */}
       {items.filter((t) => t.key !== "site").map((t) => <span key={t.key} className={`group flex-none max-w-[190px] inline-flex items-center h-7 rounded-md transition-colors ${t.key === at ? "bg-paper shadow-[0_1px_2px_#18100a1f]" : "hover:bg-paper-hover"}`}>
         <button type="button" role="tab" aria-selected={t.key === at} title={t.label} onClick={() => onPick(t.key)}
-          className={`min-w-0 truncate h-7 pl-2.5 ${t.key.startsWith("p:") ? "pr-1" : "pr-2.5"} border-0 bg-transparent font-mono text-[12px] cursor-pointer ${t.key === at ? "text-ink font-semibold" : "text-ink-soft"}`}>{t.label}</button>
+          className={`min-w-0 truncate h-7 pl-2.5 ${t.key.startsWith("p:") ? "pr-1" : "pr-2.5"} border-0 bg-transparent font-mono text-small cursor-pointer ${t.key === at ? "text-ink font-semibold" : "text-ink-soft"}`}>{t.label}</button>
         {t.key.startsWith("p:") && <button type="button" aria-label={`Close ${t.label}`} title="Close" onClick={() => onDrop(t.key)}
           className={`flex-none w-5 h-5 mr-1 grid place-items-center rounded border-0 bg-transparent text-dim cursor-pointer hover:bg-wash-strong hover:text-ink ${t.key === at ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}><X size={12} /></button>}
       </span>)}
@@ -161,7 +161,7 @@ export function TrayTabs({ items, at, wolt, site, sheet, onPick, onMin, onDrop }
     {!sheet && <button type="button" aria-label="Tuck the tray away" title="Tuck away (Alt+\\)" onClick={onMin} className={ctl}><PanelRightClose size={16} /></button>}
     {menu && <><div ref={box} role="menu" className="absolute right-1.5 top-[38px] z-[41] w-[280px] max-h-[60vh] overflow-y-auto py-1 rounded-[10px] border border-line bg-panel shadow-[0_8px_30px_#18100a33]">
         {items.map((t) => <div key={t.key} className={`flex items-center gap-1 mx-1 pl-2.5 pr-1 rounded-md ${t.key === at ? "bg-acc-tab" : "hover:bg-wash"}`}>
-          <button type="button" role="menuitem" onClick={() => { setMenu(false); onPick(t.key); }} className={`min-w-0 flex-1 py-1.5 border-0 bg-transparent text-left truncate font-mono text-[12.5px] cursor-pointer ${t.key === at ? "font-semibold text-ink" : "text-ink-soft"}`}>{t.label}</button>
+          <button type="button" role="menuitem" onClick={() => { setMenu(false); onPick(t.key); }} className={`min-w-0 flex-1 py-1.5 border-0 bg-transparent text-left truncate font-mono text-note cursor-pointer ${t.key === at ? "font-semibold text-ink" : "text-ink-soft"}`}>{t.label}</button>
           {t.key.startsWith("p:") && <button type="button" aria-label={`Take ${t.label} off the tray`} title="Take off the tray" onClick={() => onDrop(t.key)} className={ctl}><X size={13} /></button>}
         </div>)}
       </div></>}
@@ -183,15 +183,15 @@ export function TrayRail({ wolt, onOpen }: { wolt: string; onOpen: () => void })
 export function TrustedSite({ base, wolt }: { base: string; wolt: string }) {
   const [n, setN] = useState(0);
   const url = `${base}/wolt/${encodeURIComponent(wolt)}/site/`;
-  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
+  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-caption text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
     <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
-      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-dim">{wolt}'s site · live from your lodge</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-caption text-dim">{wolt}'s site · live from your lodge</span>
       <button type="button" onClick={() => setN(n + 1)} className={b} title="Back to the site's front page, loaded again"><RotateCw size={13} />reload</button>
       <a href={url} target="_blank" rel="noopener noreferrer" className={b} title="In a tab of its own"><ExternalLink size={13} />new tab</a>
     </div>
     <iframe key={n} src={url} title={`${wolt}'s site`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" className="min-h-0 flex-1 w-full border-0 bg-white" />
-    <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-[10.5px] text-dim">Your own wolt's site, shown as your lodge shows it. Blank? Open it in a new tab once, to sign in to your lodge there.</div>
+    <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-label text-dim">Your own wolt's site, shown as your lodge shows it. Blank? Open it in a new tab once, to sign in to your lodge there.</div>
   </div>;
 }
 
@@ -227,16 +227,16 @@ export function SiteView({ wolt, full }: { wolt: string; full?: string }) {
     addEventListener("message", hear);
     return () => removeEventListener("message", hear);
   }, []);
-  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-[11.5px] text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
+  const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-caption text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
     <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
       {page !== "index.html" && <button type="button" onClick={() => setPage("index.html")} className={b} title="The site's front page">⌂</button>}
-      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-dim">{wolt}'s site{page !== "index.html" ? ` · ${page}` : ""}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-caption text-dim">{wolt}'s site{page !== "index.html" ? ` · ${page}` : ""}</span>
       {full && <a href={full + (page === "index.html" ? "" : page)} target="_blank" rel="noopener noreferrer" className={b} title="The whole site, in a tab of its own"><ExternalLink size={13} />full site</a>}
     </div>
     {html !== null ? <SealedFrame ref={frame} title={`${wolt}'s site`} html={html} className="min-h-0 flex-1 border-0 bg-white" />
       : <div className="flex-1 grid place-items-center px-8 text-center font-mono text-sm text-dim">{gone ? (page === "index.html" ? `${wolt} has no site page to show here yet.` : "That page isn't there.") : "…"}</div>}
-    <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-[10.5px] text-dim">🔒 Sealed copy, with the site's own styles and pictures. Scripts in other files, fonts and anything from another address don't load here.</div>
+    <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-label text-dim">🔒 Sealed copy, with the site's own styles and pictures. Scripts in other files, fonts and anything from another address don't load here.</div>
     {ask && <LinkAsk url={ask} close={() => setAsk("")} />}
   </div>;
 }
@@ -248,14 +248,14 @@ export function WoltsPage({ state, ctx, chats, strip, onWolt }: { state: State; 
     <div className="[&_*]:max-w-none">{strip}</div>
     <div className="max-w-[1100px] mx-auto px-8 py-6">
       <h1 className="lodge-title m-0 text-[32px] leading-tight text-ink">your wolts</h1>
-      <p className="m-0 mt-1 mb-5 text-[14px] text-ink-soft">{wolts.length} in the lodge · {wolts.filter((w) => mood(w, state).busy).length} working now</p>
+      <p className="m-0 mt-1 mb-5 text-body text-ink-soft">{wolts.length} in the lodge · {wolts.filter((w) => mood(w, state).busy).length} working now</p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
         {wolts.map((w) => { const m = mood(w, state), wait = chats.some((c) => c.wolt === w.wolt && waits(c)), color = woltColor(w.wolt, ctx.wolts);
           return <button key={w.wolt} type="button" onClick={() => onWolt(w.wolt)}
             className={`block w-full min-w-0 text-center rounded-[14px] border border-line bg-panel px-3 pt-4 pb-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc hover:-translate-y-0.5 transition ${m.awake ? "" : "opacity-70"}`}>
             <img src={woltFace(w.wolt, w.creature)} alt="" className={`pixel w-16 h-16 mx-auto ${m.busy ? "gnaw-img" : m.awake ? "idle-bob" : ""}`} />
-            <b className="block mt-2 truncate font-mono text-[13px]" style={{ color }}>{w.wolt}</b>
-            <span className={`block font-mono text-[11px] ${wait ? "text-waiting-ink" : m.busy ? "text-working" : "text-dim"}`}>{wait ? "waiting on you" : m.word}</span>
+            <b className="block mt-2 truncate font-mono text-ui" style={{ color }}>{w.wolt}</b>
+            <span className={`block font-mono text-meta ${wait ? "text-waiting-ink" : m.busy ? "text-working" : "text-dim"}`}>{wait ? "waiting on you" : m.word}</span>
           </button>; })}
       </div>
     </div>
@@ -270,7 +270,7 @@ function Quote() {
   const [i, setI] = useState(() => Math.floor(Math.random() * QUOTES.length)), [on, setOn] = useState(true);
   useEffect(() => { let swap = 0; const t = window.setInterval(() => { setOn(false); swap = window.setTimeout(() => { setI(Math.floor(Math.random() * QUOTES.length)); setOn(true); }, 400); }, 8000);
     return () => { clearInterval(t); clearTimeout(swap); }; }, []);
-  return <p className="relative z-[1] m-0 mt-5 px-4 py-2.5 rounded-[10px] border border-line bg-paper-glass font-mono text-[12.5px] text-ink-soft transition-opacity duration-300" style={{ opacity: on ? 1 : 0 }}>» {QUOTES[i]}</p>;
+  return <p className="relative z-[1] m-0 mt-5 px-4 py-2.5 rounded-[10px] border border-line bg-paper-glass font-mono text-note text-ink-soft transition-opacity duration-300" style={{ opacity: on ? 1 : 0 }}>» {QUOTES[i]}</p>;
 }
 
 export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: State; chats: Chat[]; onOpen: (id: string) => void; onWolt: (wolt: string) => void; narrow?: boolean }) {  // narrow: a phone (the map is in its ☰ menu)
@@ -283,26 +283,26 @@ export function LodgeHome({ state, chats, onOpen, onWolt, narrow }: { state: Sta
   <div className={narrow ? "relative min-h-[calc(100dvh-52px)] overflow-hidden flex flex-col items-center px-4 pb-10" : "relative h-full min-h-[560px] overflow-hidden flex flex-col items-center px-8"}>
     <LodgeScene />
     <h1 className={`lodge-title relative z-[1] ${narrow ? "mt-8 text-[34px]" : "mt-[11vh] text-[44px]"} mb-1.5 leading-[1.1] text-ink text-center`}>{greeting()}</h1>
-    <p className="relative z-[1] m-0 mb-6 text-[15px] text-ink-soft">{line}</p>
+    <p className="relative z-[1] m-0 mb-6 text-reading text-ink-soft">{line}</p>
     <div className="relative z-[1] w-full max-w-[720px] grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] items-start gap-3">
       {shown.map((c) => <button key={c.id} type="button" onClick={() => onOpen(c.id)}
         className="block w-full min-w-0 text-left rounded-[14px] border border-line bg-panel px-3.5 py-3 cursor-pointer shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] hover:border-acc transition-colors">
-        <span className="block font-mono font-semibold text-[10.5px] tracking-[.1em] uppercase text-waiting-label">waiting on you</span>
+        <span className="block font-mono font-semibold text-label tracking-[.1em] uppercase text-waiting-label">waiting on you</span>
         <span className="flex items-center gap-2 mt-1.5"><img src={woltFace(c.group ? c.group[0] : c.wolt)} alt="" className="pixel w-7 h-7 flex-none" />
-          <b className="min-w-0 truncate font-mono text-[13px]">{names(c)}</b></span>
-        <span className="mt-1 text-[13px] leading-snug text-ink-soft line-clamp-2 break-words">{preview(c.last).slice(0, 200)}</span>
+          <b className="min-w-0 truncate font-mono text-ui">{names(c)}</b></span>
+        <span className="mt-1 text-ui leading-snug text-ink-soft line-clamp-2 break-words">{preview(c.last).slice(0, 200)}</span>
       </button>)}
       {busy.filter((w) => !shown.some((c) => c.wolt === w)).slice(0, Math.max(0, 6 - shown.length)).map((w) => { const c = chats.find((x) => x.wolt === w);
         return <button key={w} type="button" disabled={!c} onClick={() => c && onOpen(c.id)}
           className="block w-full min-w-0 text-left rounded-[14px] border border-line bg-panel px-3.5 py-3 cursor-pointer disabled:cursor-default shadow-[0_1px_2px_#3025180d,0_4px_14px_#3025180a] enabled:hover:border-acc transition-colors">
-          <span className="block font-mono font-semibold text-[10.5px] tracking-[.1em] uppercase text-working-ink">working</span>
-          <span className="flex items-center gap-2 mt-1.5"><img src={woltFace(w)} alt="" className="pixel w-7 h-7 flex-none" /><b className="min-w-0 truncate font-mono text-[13px]">{w}</b></span>
-          <span className="mt-1 text-[13px] leading-snug text-ink-soft line-clamp-2 break-words">{(state.status?.[w]?.now || "on something").slice(0, 200)}</span>
+          <span className="block font-mono font-semibold text-label tracking-[.1em] uppercase text-working-ink">working</span>
+          <span className="flex items-center gap-2 mt-1.5"><img src={woltFace(w)} alt="" className="pixel w-7 h-7 flex-none" /><b className="min-w-0 truncate font-mono text-ui">{w}</b></span>
+          <span className="mt-1 text-ui leading-snug text-ink-soft line-clamp-2 break-words">{(state.status?.[w]?.now || "on something").slice(0, 200)}</span>
         </button>; })}
     </div>
     <Quote />
     {!narrow && <button type="button" onClick={(e) => e.currentTarget.closest(".overflow-y-auto")?.querySelector("section")?.scrollIntoView({ behavior: "smooth" })}
-      className="absolute z-[1] bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border border-line bg-paper-glass font-mono text-[12px] text-ink-soft cursor-pointer hover:border-acc">the lodge map ↓</button>}
+      className="absolute z-[1] bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border border-line bg-paper-glass font-mono text-small text-ink-soft cursor-pointer hover:border-acc">the lodge map ↓</button>}
   </div>
   {!narrow && <LodgeMap state={state} chats={chats} onWolt={onWolt} />}
   </div>;

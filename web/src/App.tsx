@@ -226,7 +226,7 @@ function AgentRun({ id, msgs, ctx, on, shown, lit, toggle, children }: { id: str
   return <div data-run={id} data-shown={shown ? "" : undefined}>
     {on && <div data-rule className="px-3 md:px-5 mt-2.5">
       <button type="button" data-tap aria-expanded={shown} aria-label={`${shown ? "Hide" : "Show"} ${n} ${n === 1 ? "message" : "messages"} from ${label}`} onClick={(e) => toggle(e.currentTarget.parentElement!)}
-        className="w-full flex items-center gap-2 border-0 bg-transparent p-0 py-0.5 cursor-pointer text-[12.5px] text-dim">
+        className="w-full flex items-center gap-2 border-0 bg-transparent p-0 py-0.5 cursor-pointer text-note text-dim">
         <i className={line} />
         <span className="flex flex-none">{names.slice(0, 3).map((w, i) => <img key={w} src={woltFace(w, ctx.wolts.find((x) => x.wolt === w)?.creature)} alt="" className={`pixel w-5 h-5 rounded-full bg-panel ring-1 ring-line ${i ? "-ml-1.5" : ""}`} />)}</span>
         <span className={`flex-none transition-colors duration-700 ${lit ? "text-acc" : ""}`}>{label} · <b className={`font-semibold ${lit ? "" : "text-ink"}`}>{n} {n === 1 ? "message" : "messages"}</b></span>
@@ -238,7 +238,7 @@ function AgentRun({ id, msgs, ctx, on, shown, lit, toggle, children }: { id: str
         {children}
         {on && <div className="px-3 md:px-5 mt-2">
           <button type="button" data-tap aria-label={`Hide these ${n} messages`} onClick={(e) => toggle(e.currentTarget)}
-            className="w-full flex items-center gap-2 border-0 bg-transparent p-0 py-0.5 cursor-pointer text-[12px] text-dim">
+            className="w-full flex items-center gap-2 border-0 bg-transparent p-0 py-0.5 cursor-pointer text-small text-dim">
             <i className="flex-1 h-px bg-line" /><span className="flex-none">end of {n} agent {n === 1 ? "message" : "messages"}</span><ChevronUp size={16} className="flex-none -ml-1 text-acc" /><i className="flex-1 h-px bg-line" />
           </button></div>}
       </div>
@@ -353,7 +353,7 @@ export function Feed({ list, ctx, working, away, replies, seen, open, divider, s
   let lastDay = "", lastWho = "";
   return <div className="flex-1 min-h-0 relative flex flex-col"><div ref={scroller} data-feed onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain flex flex-col-reverse"><div className="pt-1">
     {list.length === 0 && <p className="text-center text-dim font-mono text-xs mt-10 px-6">Nobody has said anything yet. Tag a wolt with @ to bring it in.</p>}
-    {hidden > 0 && <div className="text-center my-3"><button type="button" onClick={earlier} className="font-mono text-[11px] text-acc bg-panel border border-line rounded-lg px-2.5 py-1 cursor-pointer">Show earlier messages</button></div>}
+    {hidden > 0 && <div className="text-center my-3"><button type="button" onClick={earlier} className="font-mono text-meta text-acc bg-panel border border-line rounded-lg px-2.5 py-1 cursor-pointer">Show earlier messages</button></div>}
     {(() => { const rows = drawn.map((m, i) => {
       const d = new Date(m.at * 1000), day = d.toLocaleDateString([], { day: "numeric", month: "long" });
       const who = m.kind === "human" ? m.email! : "wolt:" + m.wolt, newDay = day !== lastDay;
@@ -361,7 +361,7 @@ export function Feed({ list, ctx, working, away, replies, seen, open, divider, s
       const run = newDay || who !== lastWho;
       lastDay = day; lastWho = thread.length || m.meta?.note ? "" : who;  // a thread, or a session divider, breaks the run: the next bubble shows its name
       return { m, node: <div key={m.cid || m.id} data-mid={m.id}>
-        {newDay && <div className="text-center my-3"><span className="font-mono text-[11px] uppercase text-dim bg-panel border border-line rounded-lg px-2.5 py-1">{day}</span></div>}
+        {newDay && <div className="text-center my-3"><span className="font-mono text-meta uppercase text-dim bg-panel border border-line rounded-lg px-2.5 py-1">{day}</span></div>}
         {/* like Slack: tap a message to open its thread (links, players, pictures and a voice note's words keep their own tap) */}
         <div className={open && !m.pending && !m.failed ? "cursor-pointer active:opacity-60 transition-opacity" : fold && runOf.has(m.cid || m.id) ? "cursor-pointer" : ""}
           onClick={(e) => { if ((e.target as HTMLElement).closest("button,a,audio,video,img,[data-tap]") || String(window.getSelection() || "")) return;
@@ -370,7 +370,7 @@ export function Feed({ list, ctx, working, away, replies, seen, open, divider, s
           <Message m={m} ctx={ctx} firstOfRun={run} wallpaper={thread.length > 0 && open ? { ...threadWallpaper(m.id), borderColor: threadColor(m.id) + "80" } : undefined} footer={thread.length > 0 && open ?
             <ThreadFooter id={m.id} list={thread} fresh={unread(thread, seen?.[m.id], ctx.me)} ctx={ctx} onOpen={() => open(m.id)} busy={ctx.busy?.(m.id)} /> : undefined} />
         </div>
-        {divider !== undefined && i + hidden === 0 && <div className="flex items-center gap-2.5 px-3.5 my-3 font-mono text-[11px] text-dim">
+        {divider !== undefined && i + hidden === 0 && <div className="flex items-center gap-2.5 px-3.5 my-3 font-mono text-meta text-dim">
           <span>{divider} {divider === 1 ? "reply" : "replies"}</span><span className="flex-1 h-px bg-line" /></div>}
       </div> };
     });
@@ -443,16 +443,16 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
         {editing ? <input autoFocus defaultValue={name} maxLength={80} aria-label="Chat name"
           onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = name || ""; e.currentTarget.blur(); } }}
           onBlur={(e) => { setEditing(false); const v = e.currentTarget.value.trim(); if (v !== (name || "")) onRename?.(v); }}
-          className="w-full max-w-[520px] -ml-1.5 font-semibold text-[15px] text-ink rounded-md border border-acc bg-white px-1.5 py-0.5 outline-none" />
+          className="w-full max-w-[520px] -ml-1.5 font-semibold text-reading text-ink rounded-md border border-acc bg-white px-1.5 py-0.5 outline-none" />
           : <><button type="button" disabled={!onRename} title={onRename ? "Click to rename" : undefined} onClick={() => setEditing(true)}
-              className="min-w-0 truncate -ml-1.5 px-1.5 py-0.5 rounded-md border border-transparent bg-transparent text-left font-semibold text-[15px] text-ink cursor-text enabled:hover:bg-white enabled:hover:border-line disabled:cursor-default transition-colors">{name}</button>
-            {sub ? <div className="min-w-0">{sub}</div> : <span className="flex-none text-[12px] text-dim max-sm:hidden">· {count + 1} {count ? "messages" : "message"}</span>}</>}
+              className="min-w-0 truncate -ml-1.5 px-1.5 py-0.5 rounded-md border border-transparent bg-transparent text-left font-semibold text-reading text-ink cursor-text enabled:hover:bg-white enabled:hover:border-line disabled:cursor-default transition-colors">{name}</button>
+            {sub ? <div className="min-w-0">{sub}</div> : <span className="flex-none text-small text-dim max-sm:hidden">· {count + 1} {count ? "messages" : "message"}</span>}</>}
       </div>
       {extra && <span className="flex-none max-sm:hidden">{extra}</span>}
       {who}
       {side && <button type="button" aria-label={side.label || (side.on ? "Hide the side pane" : "Show the side pane")} title={side.label || "Who's in it, pages, files"} onClick={side.flip}
         className={`relative flex-none w-8 h-8 grid place-items-center border-0 bg-transparent cursor-pointer rounded-md hover:bg-wash ${side.on ? "text-ink" : "text-dim"}`}><PanelRight size={17} />
-        {!!side.count && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-acc text-white font-mono font-semibold text-[10px] leading-4 text-center">{side.count}</span>}</button>}
+        {!!side.count && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-acc text-white font-mono font-semibold text-tag leading-4 text-center">{side.count}</span>}</button>}
     </div>
     {/* on a phone the top line is full (back, name, faces, side pane): the switch gets a slim line of its own under it */}
     {extra && <div className="sm:hidden flex-none flex items-center justify-end px-2.5 py-1.5 border-b border-line bg-paper">{extra}</div>}
@@ -477,10 +477,10 @@ function ThreadSheet({ docked, side, back, startFull, chat, name, onRename, colo
             {editing ? <input autoFocus defaultValue={name} maxLength={80} aria-label="Chat name"
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = name || ""; e.currentTarget.blur(); } }}
               onBlur={(e) => { setEditing(false); const v = e.currentTarget.value.trim(); if (v !== (name || "")) onRename?.(v); }}
-              className="w-full font-mono font-semibold text-[15px] rounded-md border-2 border-acc bg-white px-1.5 py-0.5 outline-none" style={{ color }} />
+              className="w-full font-mono font-semibold text-reading rounded-md border-2 border-acc bg-white px-1.5 py-0.5 outline-none" style={{ color }} />
               : <div className={`font-mono font-semibold truncate ${onRename ? "cursor-text" : ""}`} style={{ color }} title={onRename ? "Tap to rename" : undefined}
-                onClick={(e) => { if (onRename) { e.stopPropagation(); setEditing(true); } }}>{title}{onRename && <span className="ml-1.5 text-[12px] text-dim font-normal">✎</span>}</div>}
-            <div className="font-mono text-[11px] text-dim">{chat ? `chat · ${count + 1} ${count ? "messages" : "message"}` : `thread · ${count} ${count === 1 ? "reply" : "replies"}`}</div>
+                onClick={(e) => { if (onRename) { e.stopPropagation(); setEditing(true); } }}>{title}{onRename && <span className="ml-1.5 text-small text-dim font-normal">✎</span>}</div>}
+            <div className="font-mono text-meta text-dim">{chat ? `chat · ${count + 1} ${count ? "messages" : "message"}` : `thread · ${count} ${count === 1 ? "reply" : "replies"}`}</div>
           </div>
           {extra}{who}
           {!chat && <button type="button" aria-label="Close the thread" onClick={bye} className="flex-none w-10 h-10 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={20} /></button>}
@@ -750,8 +750,8 @@ export function App() {
   // a lodge phone on a phone: the ☰ menu goes to the same places as the rail on a wide screen (chats, home, wolts, map, apps)
   const [mob, setMob] = useState<"chats" | "home" | "wolts">("chats");
   const backBar = (t: string) => <div className="sticky top-0 z-[2] flex items-center gap-1 px-2 pb-1.5 pt-[calc(6px+env(safe-area-inset-top))] bg-paper border-b border-line">
-    <button type="button" onClick={() => setMob("chats")} className="flex items-center gap-0.5 h-9 px-2 rounded-lg border-0 bg-transparent font-mono text-[13px] text-acc cursor-pointer active:bg-panel"><ChevronLeft size={18} />Messages</button>
-    <b className="ml-auto mr-2 font-mono text-[13px] text-dim">{t}</b></div>;
+    <button type="button" onClick={() => setMob("chats")} className="flex items-center gap-0.5 h-9 px-2 rounded-lg border-0 bg-transparent font-mono text-ui text-acc cursor-pointer active:bg-panel"><ChevronLeft size={18} />Messages</button>
+    <b className="ml-auto mr-2 font-mono text-ui text-dim">{t}</b></div>;
   const mobPage = mob === "home" ? <div key="home">{backBar("Home")}<LodgeHome narrow state={state} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open} onWolt={card} /></div>
     : mob === "wolts" ? <div key="wolts">{backBar("Wolts")}<WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={card} strip={null} /></div> : null;
   const homeView = (state.layout ? <Home layout={state.layout} state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open}
@@ -1183,14 +1183,14 @@ export function App() {
         </> : lodgeDesk && spot === "home" ? <LodgeHome state={state} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open} onWolt={card} />
         : lodgeDesk && spot === "wolts" ? <WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={card}
             strip={<WoltStrip left only={state.members.wolts.map((w) => w.wolt)} state={state} person={person} open onPick={setWho} />} /> : <div className="flex-1 h-full grid place-items-center text-center px-8">
-        <div><div className="font-mono text-acc font-semibold">Pick a chat</div><div className="text-dim text-[13px] mt-1">or start a new one.</div></div></div>}</div>}
+        <div><div className="font-mono text-acc font-semibold">Pick a chat</div><div className="text-dim text-ui mt-1">or start a new one.</div></div></div>}</div>}
       {sheet && <div className="fixed inset-0 z-[1600] flex flex-col bg-paper pt-[env(safe-area-inset-top)] animate-[fadein_.15s_ease-out]">
         <TrayTabs items={[...(trayWolt ? [{ key: "site", label: "Site" }] : []), ...trayItems]} at={trayAt} wolt={trayWolt} site={!!trayWolt} sheet onPick={pickTray} onMin={closeTray} onDrop={dropTray} />
         {trayAt === "board" && state.status?.[trayWolt] && <div className="relative z-[1] flex-none px-4 py-2 border-b border-line bg-paper">
           <StatusLine key={trayWolt} wolt={trayWolt} status={state.status[trayWolt]} lastAt={(root ? [root, ...(replies.get(thread) || [])] : []).filter((m) => m.kind === "wolt").at(-1)?.at} answer={(text) => { closeTray(); sayIn(thread, text); }} /></div>}
         <div className="flex-1 min-h-0 relative overflow-hidden [transform:translateZ(0)] [&_[aria-label='Close_the_page']]:hidden [&_[aria-label='Close_the_board']]:hidden">{trayAt === "site" ? (wrapper.on && elsewhere(state.lodge_url) ? <TrustedSite key={trayWolt} base={elsewhere(state.lodge_url)} wolt={trayWolt} /> : <SiteView key={trayWolt} wolt={trayWolt} full={traySite || undefined} />) : <>{boardView}{pageView(true)}</>}
           {!paging && !boardOn && trayAt !== "site" && <div className="absolute inset-0 grid place-items-center px-8 text-center"><div><div className="font-mono font-semibold text-acc">Nothing here yet</div>
-            <div className="mt-1 text-[13px] text-dim">What {trayWolt || "this wolt"} shows you lands here: its board, and any page it sends in this chat.</div></div></div>}</div></div>}
+            <div className="mt-1 text-ui text-dim">What {trayWolt || "this wolt"} shows you lands here: its board, and any page it sends in this chat.</div></div></div>}</div></div>}
       </div>
       {sheets}
       {mobPage && !twoPane && !thread && <div className="fixed inset-0 z-[1500] overflow-y-auto overscroll-contain bg-paper">{mobPage}</div>}
@@ -1213,11 +1213,11 @@ export function App() {
         onNewChat={(wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); setOnly(wolt); setStarting(true); }}
         onOpen={(t) => { setWho(""); closeLodgeMap(); setThread(t); }} />}
       {micBlocked && <div role="alert" className="absolute inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[1600] max-w-[480px] mx-auto rounded-xl border-2 border-acc bg-panel p-3 shadow-[0_4px_14px_#18100a33]">
-        <div className="font-mono text-[13px] font-semibold text-acc">The mic isn't allowed right now</div>
-        <div className="text-[13px] text-dim mt-0.5">Ask again, or reload the app so your phone asks you. If it still says no, allow the microphone for this site in your phone's settings.</div>
+        <div className="font-mono text-ui font-semibold text-acc">The mic isn't allowed right now</div>
+        <div className="text-ui text-dim mt-0.5">Ask again, or reload the app so your phone asks you. If it still says no, allow the microphone for this site in your phone's settings.</div>
         <div className="flex gap-2 mt-2.5">
-          <button type="button" onClick={mic} className="flex-1 rounded-lg border-0 bg-acc text-white font-mono font-semibold text-[13px] py-2 cursor-pointer">Ask again</button>
-          <button type="button" onClick={() => location.reload()} className="flex-1 rounded-lg border border-acc bg-transparent text-acc font-mono font-semibold text-[13px] py-2 cursor-pointer">Reload app</button>
+          <button type="button" onClick={mic} className="flex-1 rounded-lg border-0 bg-acc text-white font-mono font-semibold text-ui py-2 cursor-pointer">Ask again</button>
+          <button type="button" onClick={() => location.reload()} className="flex-1 rounded-lg border border-acc bg-transparent text-acc font-mono font-semibold text-ui py-2 cursor-pointer">Reload app</button>
           <button type="button" aria-label="Close" onClick={() => setMicBlocked(false)} className="w-9 rounded-lg border border-line bg-transparent text-dim cursor-pointer">✕</button>
         </div>
       </div>}

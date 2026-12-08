@@ -39,14 +39,14 @@ export function FileView({ f, onClose }: { f: FileInfo; onClose: () => void }) {
     addEventListener("keydown", esc, true); return () => removeEventListener("keydown", esc, true);
   }, [onClose]);
   const shareIt = () => share(f.url, f.name).then((r: string) => setNote(r === "again" ? "Tap Share again" : "")).catch(() => setNote("Couldn't share it"));
-  const btn = "flex-none h-10 min-w-10 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full border-0 bg-transparent text-acc cursor-pointer hover:bg-wash text-[14px] font-semibold";
+  const btn = "flex-none h-10 min-w-10 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-full border-0 bg-transparent text-acc cursor-pointer hover:bg-wash text-body font-semibold";
   const sep = e === "tsv" ? "\t" : ",";
   const rows = body?.text !== undefined && (e === "csv" || e === "tsv") ? parseCsv(body.text, sep) : null;
   return createPortal(<div role="dialog" aria-label={f.name} onTouchStart={(t) => t.stopPropagation()} onTouchMove={(t) => t.stopPropagation()} onTouchEnd={(t) => t.stopPropagation()} className="fixed inset-0 z-[3000] flex flex-col bg-paper animate-[fadein_.15s_ease-out]">
     <div className="flex-none flex items-center gap-1 pl-1 pr-2 pt-[env(safe-area-inset-top)] min-h-12 border-b border-line bg-paper">
       <button type="button" aria-label="Close" onClick={close} className={btn}><X size={22} /></button>
-      <div className="min-w-0 flex-1 px-1"><div className="font-semibold text-[15px] truncate">{f.name}</div>
-        <div className="font-mono text-[11px] text-dim truncate">{note || `${e.toUpperCase()} · ${Math.max(1, Math.round(f.size / 1024))} KB`}</div></div>
+      <div className="min-w-0 flex-1 px-1"><div className="font-semibold text-reading truncate">{f.name}</div>
+        <div className="font-mono text-meta text-dim truncate">{note || `${e.toUpperCase()} · ${Math.max(1, Math.round(f.size / 1024))} KB`}</div></div>
       {canShareFiles() && <button type="button" aria-label="Share" onClick={shareIt} className={btn}><Share size={19} /></button>}
       <button type="button" aria-label="Download" onClick={() => load(f.url, f.name).then(save).catch(() => setNote("Couldn't get it"))} className={btn}><Download size={19} /></button>
     </div>
@@ -55,11 +55,11 @@ export function FileView({ f, onClose }: { f: FileInfo; onClose: () => void }) {
         : !body ? <div className="h-full grid place-items-center text-dim"><Loader2 size={22} className="animate-spin" /></div>
         : body.pdf ? <Suspense fallback={<div className="h-full grid place-items-center text-dim"><Loader2 size={22} className="animate-spin" /></div>}><Pdf data={body.pdf} /></Suspense>
         : rows && !rows.length ? <p className="p-5 text-dim text-sm">This file is empty.</p>
-        : rows ? <table className="text-[13px] border-collapse min-w-full">
+        : rows ? <table className="text-ui border-collapse min-w-full">
             <thead className="sticky top-0 bg-panel"><tr>{rows[0].map((c, i) => <th key={i} className="text-left font-semibold px-3 py-2 border-b border-line whitespace-nowrap">{c}</th>)}</tr></thead>
             <tbody>{rows.slice(1).map((r, i) => <tr key={i} className="odd:bg-stripe">{r.map((c, j) => <td key={j} className="px-3 py-1.5 border-b border-line whitespace-pre font-mono align-top">{c}</td>)}</tr>)}</tbody>
           </table>
-        : <pre className="m-0 p-4 font-mono text-[12.5px] leading-[1.55] text-ink whitespace-pre-wrap break-words pb-[calc(16px+env(safe-area-inset-bottom))]">{body.text}</pre>}
+        : <pre className="m-0 p-4 font-mono text-note leading-[1.55] text-ink whitespace-pre-wrap break-words pb-[calc(16px+env(safe-area-inset-bottom))]">{body.text}</pre>}
     </div>
   </div>, document.body);
 }
