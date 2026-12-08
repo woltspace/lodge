@@ -4,11 +4,10 @@ import { useEffect, useState } from "react";
 import { MessageCircle, SquarePen } from "lucide-react";
 import { Sheet, Grabber } from "./ui/Sheet";
 import { Action, Actions, Chip, Row, Section, Dot } from "./ui/parts";
-import { Button, IconButton } from "./ui/Button";
+import { IconButton } from "./ui/Button";
 import { Face } from "./ui/Face";
 import type { Wolt } from "./room";
-import { Crown, Pause, Play, Plus, Shirt, Square, SquareTerminal, X } from "lucide-react";
-import { crown, setWolt } from "./Agents";
+import { Plus, Square, SquareTerminal, X } from "lucide-react";
 import { HatGrid, putFace, putLook } from "./HatShop";
 import { mix, woltColor, woltFace } from "./Message";
 import type { Msg, State } from "./room";
@@ -30,7 +29,6 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   // a lodge phone: pausing, crowning and removing are not wired to the lodge yet, so they stay off, and the hat
   // lives in its own row at the bottom rather than behind the face
   const lodge = !!onSession;
-  const [hats, setHats] = useState(false), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState("");
   const [tick, setTick] = useState(0);  // a busy wolt's line of lore changes every few seconds, like in the chats
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 2400); return () => clearInterval(t); }, []);
   if (!w && !p) return null;
@@ -54,18 +52,15 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   const mayWolt = !!w && !guest && (state.me === state.host || w.owner === state.me);
   const mayHat = w ? mayWolt : p!.email === state.me && !guest;
   const hatNow = w ? woltHat(w.wolt, state.looks) || NO_HAT : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
-  const act = async (f: () => Promise<string | null>) => { setBusy(true); setAsking(false); setNote((await f()) || ""); setBusy(false); };
   const sec = "mt-4 mb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   return <Sheet label={name} onClose={onClose} head={(bye) => <>
       <div className="flex-none px-4 pt-2 pb-3" style={{ background: `linear-gradient(${mix(color, "#ffffff", 0.78)}, transparent)` }}>
         <Grabber />
         <div className="flex items-center gap-3">
-          {/* tap the face for hats, when the hat is yours to change */}
-          <button type="button" disabled={!mayHat || lodge} onClick={() => setHats(!hats)} aria-expanded={mayHat ? hats : undefined} aria-label={mayHat ? `${name}'s hat` : undefined}
-            className={`relative flex-none p-0 border-0 bg-transparent ${mayHat && !lodge ? "cursor-pointer active:scale-95 transition-transform" : "cursor-default"} ${m?.busy ? "" : "idle-bob"}`}>
+          {/* the hat is changed in its own row further down (lodge phone), not behind the face */}
+          <span className={`relative flex-none ${m?.busy ? "" : "idle-bob"}`}>
             <img src={face} alt="" className={`pixel block w-[72px] h-[72px] ${m?.busy ? "gnaw-img" : ""}`} />
-            {mayHat && !lodge && <span className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 grid place-items-center rounded-full border-2 border-paper ${hats ? "bg-acc text-white" : "bg-white text-acc"} shadow`}><Shirt size={12} /></span>}
-          </button>
+          </span>
           <div className="min-w-0 flex-1">
             <div className="font-mono font-bold text-lg truncate" style={{ color }}>{name}{w && state.main === w.wolt && <span className="ml-1 text-acc text-base" title="main agent">★</span>}</div>
             <div className="font-mono text-small text-dim truncate">
@@ -83,21 +78,9 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
       </div>
     </>}>{() => <>
         {w && lodge && <WoltMore w={w} color={color} hat={hatNow} onMessage={onMessage} onNewChat={onNewChat} />}
-        {mayWolt && !lodge && <div className="flex flex-wrap gap-2 pt-1">
-          {mayWolt && <Button press="none" size="sm" tone={w!.paused ? "warm" : "plain"} disabled={busy} onClick={() => act(() => setWolt(w!.wolt, w!.paused ? "on" : "paused"))}
-            icon={w!.paused ? <Play size={15} /> : <Pause size={15} />}>{w!.paused ? "Bring back" : "Pause"}</Button>}
-          {mayWolt && state.me === state.host && state.main !== undefined && <Button press="none" size="sm" tone={state.main === w!.wolt ? "on" : "plain"} disabled={busy} onClick={() => act(() => crown(state.main === w!.wolt ? null : w!.wolt))}
-            icon={<Crown size={15} />}>{state.main === w!.wolt ? "Main agent ✓" : "Make main agent"}</Button>}
-          {mayWolt && (asking
-            ? <><Button press="none" size="sm" tone="main" disabled={busy} onClick={() => act(async () => { const r = await setWolt(w!.wolt, "removed"); if (!r) onClose(); return r; })}>Remove {w!.wolt}</Button>
-              <Button press="none" size="sm" tone="quiet" onClick={() => setAsking(false)}>Keep</Button></>
-            : <Button press="none" size="sm" tone="quiet" onClick={() => setAsking(true)} aria-label={`Remove ${w!.wolt}`} icon={<X size={15} />}>Remove</Button>)}
-        </div>}
         {w && onSession && <Sessions wolt={w.wolt} pick={(s) => onSession(w.wolt, s)} />}
         {w && lodge && <WoltAbout w={w} />}
         {w?.paused && <p className="mt-2 text-note text-dim">Paused: it hears nothing in this room, a tag included, and can't post.</p>}
-        {hats && !lodge && <div className="-mx-4 mt-2"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
-        {note && <p className="mt-1 text-xs text-acc">{note}</p>}
         {working.length > 0 && <>
           <div className={sec}>Working on it now</div>
           {working.map((t) => { const r = byId.get(t); return <button type="button" key={t || "main"} onClick={() => t && onOpen(t)}

@@ -89,7 +89,7 @@ Values live in `src/index.css`; each token there has a one-line note. Use a toke
 | Accent tints | `acc-soft` `acc-selected` `acc-tab` `acc-mine` | soft fill, selected row, current chat tab, your own reaction |
 | States | `working` `working-ink` `online` `waiting` `waiting-ink` `waiting-deep` `waiting-label` `waiting-bg` `waiting-line` `resting` `state-waiting` `state-resting` `state-off` `shipped` | a wolt working / waiting on you / resting, someone online, board events, Face state dots |
 | Misc colours | `person-chip` `rail` `rail-ink` `rail-hover` `rail-on` `terminal` `viewer` `viewer-button` `photo-badge` | picked person, the dark rail, terminal background, image viewer, label over a picture |
-| Derived from ink / acc | `wash-faint` `wash` `wash-mid` `wash-strong` `bubble-line` `line-faint` `scrim-light` `scrim` `scrim-deep` `acc-wash` `acc-tint` `acc-select` `acc-drop` `acc-edge` | hovers and presses, faint lines, the scrims behind palette / sheets / dialogs, accent washes and drop targets. Exact hex for now; a theme will compute them from `ink` and `acc` |
+| Derived from ink / acc | `wash-faint` `wash` `wash-mid` `wash-strong` `bubble-line` `line-faint` `scrim-light` `scrim` `scrim-deep` `acc-wash` `acc-tint` `acc-select` `acc-drop` `acc-edge` | hovers and presses, faint lines, the scrims behind palette / sheets / dialogs, accent washes and drop targets. Computed from `ink` / `acc` with `color-mix` (the `@supports` block under `@theme`; the hex in `@theme` is the same colour for older browsers), so they follow a change of `ink` or `acc` |
 | Type (font size only) | `micro` 9.5 · `tag` 10 · `label` 10.5 · `meta` 11 · `caption` 11.5 · `small` 12 · `note` 12.5 · `ui` 13 · `ui-lg` 13.5 · `body` 14 · `chat` 14.5 · `reading` 15 · `lead` 16 · `title` 17 · `heading` 18 (px) | `text-meta` sets the size only, like `text-[11px]`; Tailwind's `text-xs`/`text-sm` also set a line height |
 | Radius | `chip` `badge` `control` `tile` `field` `bubble-sm` `card` `frame` `sheet` `pane` (5 to 22px) | next to Tailwind's `rounded-md` … `rounded-full`, which stay |
 | Shadows | `hairline` `seg` `card` `raise` `pop` `float` `menu` `drawer` `sheet` `dock-float` `lift` `palette` `dialog` | from a 1px edge to a dialog's deep shadow |
@@ -99,6 +99,9 @@ Rules:
 - A token name is never both a colour and a font size, or a colour and a shadow (`text-x` and `shadow-x` would be
   ambiguous); `tests/theme.test.mjs` checks this and duplicate names.
 - Name a token by what it is for, not by its value, so it still reads right when a theme changes the value.
+- `public/theme-tokens.json` lists the tokens a theme may change (colours, type sizes, radii; not layers, shadows or
+  fonts), with their kind, bounds and default. After adding or changing a token run `node scripts/theme-tokens.mjs`;
+  `tests/theme.test.mjs` fails while the list is out of date.
 - Literal on purpose: per-wolt and per-thread colours (`HUES`, `COLORS`, a person's colour), colour maths in code
   (`mix(color, "#ffffff", k)`), drawings (the working rainbow, inline SVG, sprites, map, sky, scene, `LiveWolt.css`
   moods), and one-offs that are not a family yet (a few greys, one-off shadows, emoji and display font sizes).

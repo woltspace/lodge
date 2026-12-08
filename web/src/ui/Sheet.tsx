@@ -3,18 +3,22 @@
 // On a wide screen it is a centred dialog instead. `head` stays put above the scroller; both get `bye` (close with
 // the slide-out). Moved here from Profile.tsx so every card can share it (ui/README.md).
 // `size`: where it opens on a phone, "half" (the default) or "tall" (for a long list or a form). `width`: the dialog's
-// width on a wide screen. `head` left out: just the grabber.
+// width on a wide screen. `head` left out: just the grabber. `bare`: no head and no scroller of the sheet's own; the
+// children fill it (a sheet with its own header, list and footer).
+// `still`: no drag and no slide-out, it opens and closes at once, as the hand-written sheets did. It exists only to move
+// those sheets here without changing them on a phone: to delete when the phone behaviour is unified.
 import { useRef, useState, type ReactNode } from "react";
 
-export function Sheet({ label, onClose, head = () => <div className="pt-2"><Grabber /></div>, children, z, size = "half", width = 560 }: {
-  label: string; onClose: () => void; head?: (bye: () => void) => ReactNode; children: (bye: () => void) => ReactNode; z?: number;  // default: just above the sheet layer, so a card opens over a sheet below it
-  size?: "half" | "tall"; width?: number;
+export function Sheet({ label, onClose, head, children, z, size = "half", width = 560, bare, still }: {
+  label: string; onClose: () => void; head?: (bye: () => void) => ReactNode; children: (bye: () => void) => ReactNode;
+  z?: number | string;  // default: just above the sheet layer, so a card opens over a sheet below it
+  size?: "half" | "tall"; width?: number; bare?: boolean; still?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(size === "tall");
   const short = () => Math.max(340, window.innerHeight * 0.46), full = () => window.innerHeight * 0.92;
   const drag = useRef<{ y: number; t: number; dy: number; on: boolean; inBody: boolean; base: number; down: boolean; ly: number; lt: number; v: number } | null>(null);
-  const bye = () => { const p = panel.current; if (p) { p.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)"; p.style.transform = "translateY(100%)"; } setTimeout(onClose, 180); };
+  const bye = () => { if (still) { onClose(); return; } const p = panel.current; if (p) { p.style.transition = "transform .2s cubic-bezier(.2,.8,.2,1)"; p.style.transform = "translateY(100%)"; } setTimeout(onClose, 180); };
   const settle = (toTall: boolean) => { const p = panel.current; if (!p) return;
     p.style.transition = "transform .3s cubic-bezier(.25,1.3,.45,1), height .35s cubic-bezier(.25,1.2,.45,1)"; p.style.transform = ""; p.style.height = `${toTall ? full() : short()}px`; setTall(toTall); };
   const swipe = {
@@ -46,11 +50,12 @@ export function Sheet({ label, onClose, head = () => <div className="pt-2"><Grab
   const wide = typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
   return <div className={`absolute inset-0 ${wide ? "grid place-items-center" : ""}`} style={{ zIndex: z ?? "calc(var(--z-index-sheet) + 10)" }}>
     <div onClick={bye} className={`absolute inset-0 animate-[fadein_.15s_ease-out] ${wide ? "bg-scrim-deep backdrop-blur-[3px]" : "bg-scrim"}`} />
-    <div ref={panel} {...(wide ? {} : swipe)} role="dialog" aria-label={label} style={wide ? { maxHeight: "84vh", width: `min(${width}px, 92vw)` } : { height: size === "tall" ? "92dvh" : "max(340px, 46dvh)" }}
+    <div ref={panel} {...(wide || still ? {} : swipe)} role="dialog" aria-label={label} style={wide ? { maxHeight: "84vh", height: size === "tall" ? "84vh" : undefined, width: `min(${width}px, 92vw)` } : { height: size === "tall" ? "92%" : "max(340px, 46dvh)" }}
       className={wide ? "relative flex flex-col bg-paper rounded-frame shadow-dialog animate-[pop_.2s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"
         : "absolute inset-x-0 bottom-0 max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)] overflow-hidden"}>
-      {head(bye)}
-      <div ref={body} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))]">{children(bye)}</div>
+      {bare ? children(bye) : <>
+        {(head || (() => <div className="pt-2"><Grabber /></div>))(bye)}
+        <div ref={body} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))]">{children(bye)}</div></>}
     </div>
   </div>;
 }
