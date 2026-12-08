@@ -913,6 +913,27 @@ def test_a_wolt_renames_a_chat_it_is_in_under_its_own_name(phone):
     assert phone.state(0)["names"] == {group["thread"]: "Group name"}
 
 
+def test_a_wolt_changes_only_its_own_hat_under_its_own_name(phone):
+    looks = []
+    phone.set_look = lambda wolt, look: (looks.append((wolt, look)), (400, {"error": "no such hat"}) if look["hat"] == "crown" else (200, {"ok": True}))[1]
+    own, _ = new_chat(phone)
+    S = "softie-hat-chat-123456"
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/hat beret", S)))
+    assert got["status"] == "delivered" and looks == [("softie", {"hat": "beret"})]
+    note = phone.after(0)[-1]
+    assert note["text"] == "softie put on the beret" and note["meta"]["via"] == "softie (" + S + ")" and note["thread"] == own["thread"]
+    assert asyncio.run(phone.on_send(notification(phone.route_of(own), "/hat -", S)))["status"] == "delivered"
+    assert looks[-1] == ("softie", {"hat": ""}) and phone.after(0)[-1]["text"] == "softie took its hat off"
+    other, _ = new_chat(phone, wolt="commie")
+    before = (len(looks), len(phone.after(0)))
+    for route, line, session, error in [(phone.route_of(other), "/hat beret", S, "on one of your own routes"),  # commie's hat: not its own
+                                        (phone.route_of(own), "/hat Beret!", S, "use /hat NAME"),
+                                        (phone.route_of(own), "/hat beret", "", "/hat works only from a wolt's named session")]:
+        got = asyncio.run(phone.on_send(notification(route, line, session)))
+        assert got["status"] == "refused" and error in got["error"], (line, got)
+    assert (len(looks), len(phone.after(0))) == before
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/hat crown", S)))  # the lodge says no: no note
+    assert got == {"status": "refused", "error": "no such hat"} and len(phone.after(0)) == before[1]
 def three_wolt_group(phone):
     phone.CLIENT.welcome = {"features": ["from_wolt"]}
     phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "commie", "astre", "otto")]
