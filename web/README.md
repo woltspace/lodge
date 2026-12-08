@@ -53,7 +53,11 @@ face, the chat pane, a popup over the map, the tray sheet, an overlay, or a brow
 close rule (`closeOf`). `tests/opener.test.mjs` holds the whole table: read it before changing where something opens,
 and change it there first. The same file holds the one terminal rule (`terminalFor`: the link for the chat's current
 session, at https, framed only at the lodge's own address) and the one memory of what each chat's side or tray shows
-(`lodge-side`, which reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and `lodge-tray-off`).
+(`lodge-side`; until it is first written it reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and
+`lodge-tray-off`). `src/side.ts` holds that memory for the page: the dock's chat tabs and the tray read it with
+`useSide(thread)` and change it with `setSide`, so both widths agree and a reload keeps it. The tray itself is one
+state in `App.tsx`, `{ on, at }`, put away when the dock comes up. The layout widths come from `DOCK_MIN` and
+`MEDIUM_MIN` there too.
 
 The screens are being moved onto it one kind at a time; until a kind is moved, its old path in `App.tsx` and
 `Dock.tsx` still decides. Moved so far: the terminal (`/terminal`, ⌘K, the dock chat's chat/terminal switch, the map
