@@ -1,4 +1,5 @@
 // Starting a chat: pick the wolt it is with (or go to the chat you already have with it), then say the first words.
+import { IconButton } from "./ui/Button";
 import { Sheet } from "./ui/Sheet";
 import { useRef, useState } from "react";
 import { SendHorizontal, X } from "lucide-react";
@@ -49,7 +50,7 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
           <b className="flex-1 font-mono text-ui text-dim tracking-wide">{group ? "NEW GROUP" : "NEW MESSAGE"}</b>
           {!only && <button type="button" onClick={() => { setGroup((g) => !g); setMany(to ? [to] : []); setTo(""); }}
             className={`h-8 px-3 mr-1 rounded-full border font-mono text-small cursor-pointer ${group ? "border-acc bg-acc text-white" : "border-line bg-white text-dim"}`}>{group ? "Group ✓" : "＋ Group"}</button>}
-          <button type="button" aria-label="Cancel" onClick={onClose} className="w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
+          <IconButton press="none" label="Cancel" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <label className="flex-none flex items-center gap-2 mx-4 mt-1 px-3 py-1.5 min-h-[44px] rounded-xl border border-line bg-white">
