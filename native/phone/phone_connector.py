@@ -854,6 +854,53 @@ def page_view(pid, after, have):
                 "changes":[{"n":i,"at":at,"by":json.loads(by),"op":json.loads(op)} for i,at,by,op in rows]}
 
 
+class MembersRefused(Exception):
+    pass
+
+
+def change_members(member, wolt, session, add=None):
+    """A group member adds a wolt (only its lead may) or leaves (add=None). The members change under the lock that every
+    way in and out of a group reads (member_now), in one transaction with the note that says who did it.
+    The lead does not leave while only the owner can close a group, and a group keeps at least 2 wolts. A wolt added
+    later starts reading after its own note: the group's earlier lines are never quoted to it."""
+    thread = member["parent"]
+    have = {w["wolt"] for w in wolts()} if add is not None else set()  # asked of the lodge before taking the lock
+    with LOCK, db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select wolt, data from chats where thread=?", (thread,)).fetchone()
+        group = json.loads(row[1] or "{}") if row else {}
+        members = list(group.get("members") or [])
+        if not row or group.get("closed") or wolt not in members:
+            raise MembersRefused("not in this group")
+        if add is None:
+            if wolt == group.get("lead"):
+                raise MembersRefused("the lead cannot leave; ask the owner to close the group")
+            if len(members) - 1 < 2:
+                raise MembersRefused("a group keeps at least 2 wolts; ask the owner to close it")
+            members.remove(wolt)
+            line = f"{wolt} left"
+        else:
+            if wolt != group.get("lead"):
+                raise MembersRefused("only the group's lead adds a wolt")
+            if add in members:
+                raise MembersRefused(f"{add} is in this group already")
+            if len(members) >= 8:
+                raise MembersRefused("a group has at most 8 wolts")
+            if add not in have:
+                raise MembersRefused(f"no such wolt here: {add}")
+            members.append(add)
+            line = f"{wolt} added {add}"
+        conn.execute("update chats set data=? where thread=?", (json.dumps({**group, "members": members}), thread))
+        note = delivery_notice(conn, thread, line, {"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        if add is not None:
+            slot = uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + add).hex
+            old = conn.execute("select data from chats where thread=?", (slot,)).fetchone()
+            data = {**(json.loads(old[0] or "{}") if old else {}), "parent": thread, "seen_n": note["n"] - 1}
+            conn.execute("insert into chats(thread,wolt,data) values(?,?,?) on conflict(thread) do update set data=excluded.data",
+                         (slot, add, json.dumps(data)))
+    return note
+
+
 def rename_chat(thread, name):
     """A chat's name, set after it started (the page shows it instead of its first words). An empty name: back to its
     first one. Only a chat the page lists, never a group member's slot."""
@@ -1726,7 +1773,7 @@ async def on_send(frame: dict) -> dict:
     if not c and named.startswith("c_"):
         return {"status": "refused", "error": "unknown chat route"}
     action = plain(body, wolt or (c or {}).get("wolt", "")).split(maxsplit=1)[:1] if frame.get("method") == "message" else []
-    if action in (["/group-open"], ["/rename"], ["/hat"]) and (not session or not wolt):
+    if action in (["/group-open"], ["/rename"], ["/group-add"], ["/group-leave"], ["/hat"]) and (not session or not wolt):
         return {"status": "refused", "error": f"{action[0]} works only from a wolt's named session"}
     if action == ["/group-open"]:
         try:
@@ -1821,6 +1868,16 @@ async def on_send(frame: dict) -> dict:
         w = next((x for x in wolts() if x["wolt"] == wolt), {"owner": "", "creature": "raccoon"})
         note = append("wolt", wolt=wolt, owner=w["owner"], creature=w["creature"], thread=c.get("parent", c["thread"]), text=line,
                       meta={"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        return {"status": "delivered", "message_id": note["id"]}
+    if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] in (["/group-add"], ["/group-leave"]):
+        words = text.split()
+        adding = words[0] == "/group-add"
+        if not c or not c.get("parent") or c["wolt"] != wolt or len(words) != (2 if adding else 1) or (adding and not re.fullmatch(r"@[A-Za-z0-9][A-Za-z0-9_-]{0,28}", words[1])):
+            return {"status": "refused", "error": "use /group-add @wolt or /group-leave on your route in that group"}
+        try:
+            note = change_members(c, wolt, session, words[1][1:] if adding else None)
+        except MembersRefused as no:
+            return {"status": "refused", "error": str(no)}
         return {"status": "delivered", "message_id": note["id"]}
     if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/rename"]:
         name = text[len("/rename"):].strip()

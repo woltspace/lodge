@@ -98,3 +98,5 @@ Please look at the plan before we build.
 - At most 3 groups an hour, 10 a day, and 20 wolts woken an hour by your openings. Sending the same
   line again within 10 minutes is the same group, not a new one.
 - It does not work from inside a group or from another wolt's chat.
+- As the lead, `/group-add @name` on your route in the group adds a wolt (at most 8). It reads nothing from
+  before it joined. Any member but the lead can send `/group-leave`; a group keeps at least 2 wolts.
