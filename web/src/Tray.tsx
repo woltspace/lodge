@@ -1,13 +1,11 @@
 // A lodge phone's apps: the lodge's apps as a sheet, and one opened in a panel.
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ExternalLink, X } from "lucide-react";
+import { Sheet } from "./ui/Sheet";
 
-const sheet = "absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]";
-
-function Sheet({ label, title, onClose, children }: { label: string; title: string; onClose: () => void; children: ReactNode }) {
-  return <div className="absolute inset-0 z-sheet">
-    <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
-    <div role="dialog" aria-label={label} className={sheet}>
+// the apps sheet on the kit's Sheet, as it always looked: as tall as its list, a title and a ✕ on top
+function AppsFrame({ label, title, onClose, children }: { label: string; title: string; onClose: () => void; children: ReactNode }) {
+  return <Sheet label={label} onClose={onClose} z="var(--z-index-sheet)" size="fit" bare still>{() => <>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
@@ -16,8 +14,7 @@ function Sheet({ label, title, onClose, children }: { label: string; title: stri
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">{children}</div>
-    </div>
-  </div>;
+    </>}</Sheet>;
 }
 
 export type LodgeApp = { name: string; description: string; emoji: string; keeper: string; running: boolean; url: string };
@@ -29,7 +26,7 @@ export function AppsSheet({ onOpen, onClose }: { onOpen: (a: LodgeApp) => void; 
     fetch("/api/apps").then((r) => r.ok ? r.json() : Promise.reject()).then((d) => { if (on) setList(d.apps || []); }).catch(() => { if (on) setErr(true); });
     return () => { on = false; };
   }, []);
-  return <Sheet label="Apps" title="LODGE · APPS" onClose={onClose}>
+  return <AppsFrame label="Apps" title="LODGE · APPS" onClose={onClose}>
     {err ? <p className="text-ui text-dim">The lodge isn't answering.</p>
       : !list ? <p className="text-ui text-dim">…</p>
       : !list.length ? <p className="text-ui text-dim">No apps on this lodge yet.</p>
@@ -40,7 +37,7 @@ export function AppsSheet({ onOpen, onClose }: { onOpen: (a: LodgeApp) => void; 
         <b className="font-mono text-ui-lg truncate w-full">{a.name}</b>
         <span className="text-small text-dim leading-snug line-clamp-2">{a.description || (a.keeper ? a.keeper + "'s app" : "")}</span>
       </button>)}</div>}
-  </Sheet>;
+  </AppsFrame>;
 }
 
 // an app opened inside the phone: the lodge's page in a panel over the chat, with a way out to the browser
