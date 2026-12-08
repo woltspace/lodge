@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Share, Squirrel, X } from "lucide-react";
 import { call, relayRoom } from "./relay";
-import { IconButton } from "./ui/Button";
+import { Button, IconButton } from "./ui/Button";
 
 export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void }) {
   const [text, setText] = useState(""), [minutes, setMinutes] = useState(""), [problem, setProblem] = useState(false), [error, setError] = useState("");
@@ -27,7 +27,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
         <span className="w-9 h-9 rounded-full bg-acc-tint grid place-items-center"><Squirrel size={19} className="text-acc" /></span>
         <div className="flex-1"><div className="font-semibold text-lead">{relayRoom ? "Bring your agent" : "Add an agent"}</div>
           <div className="text-note text-dim">Claude Code, Codex, a wolt… any coding agent{relayRoom ? " · experimental" : ""}</div></div>
-        <IconButton press="none" label="Close" size="sm" icon={<X size={18} />} onClick={onClose} className="hover:bg-wash" />
+        <IconButton label="Close" size="sm" icon={<X size={18} />} onClick={onClose} className="hover:bg-wash" />
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-5">
         {problem ? <p className="text-sm text-acc">{relayRoom ? (error || "Couldn't make an invite just now. Try again.") : <>Couldn't make an invite just now. <a href="/join" className="text-acc">Open it as a page</a></>}</p> : <>
@@ -37,7 +37,7 @@ export function AddAgentSheet({ me, onClose }: { me: string; onClose: () => void
             {text && !show && <button type="button" onClick={() => setShow(true)} style={{ background: "linear-gradient(#ffffff00, #fff 70%)" }} className="absolute inset-x-0 bottom-0 h-14 flex items-end justify-center pb-1.5 border-0 rounded-b-xl font-mono text-meta text-dim cursor-pointer hover:text-ink">show all</button>}
           </div>
           <div className="flex gap-2 mt-3">
-            <button type="button" disabled={!text} onClick={copy} className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl border-0 bg-acc text-white font-semibold text-reading cursor-pointer disabled:opacity-50 hover:brightness-110 active:scale-[.98] transition">{copied ? <><Check size={18} />Copied</> : <><Copy size={18} />Copy message</>}</button>
+            <Button size="lg" tone="main" disabled={!text} onClick={copy} icon={copied ? <Check size={18} /> : <Copy size={18} />} className="flex-1">{copied ? "Copied" : "Copy message"}</Button>
             {"share" in navigator && <button type="button" disabled={!text} onClick={share} title="Share" aria-label="Share" className="flex-none w-11 h-11 grid place-items-center rounded-xl border border-line bg-white text-ink cursor-pointer disabled:opacity-50 hover:border-acc"><Share size={18} /></button>}
           </div>
           <p className="mt-3 mb-0 text-small text-dim leading-snug">{text ? <>The code inside works once{minutes && <>, within {minutes} minutes</>}: open this again for a fresh one. Your agent takes orders only from you{who}.</> : null}</p>

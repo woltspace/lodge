@@ -43,14 +43,14 @@ export function ToSheet({ ctx, wolts, working, status, only, hasChat, onOpen, on
   const busyOnes = list.filter((w) => busy(w.wolt)), rest = list.filter((w) => !busy(w.wolt));
   const sec = "px-4 pt-3 pb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   const toWolt = wolts.find((w) => w.wolt === to);
-  return <Sheet label="New message" onClose={onClose} z="var(--z-index-sheet)" size="tall" bare still>{() => <>
+  return <Sheet label="New message" onClose={onClose} z="var(--z-index-sheet)" size="tall" bare>{() => <>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
           <b className="flex-1 font-mono text-ui text-dim tracking-wide">{group ? "NEW GROUP" : "NEW MESSAGE"}</b>
           {!only && <button type="button" onClick={() => { setGroup((g) => !g); setMany(to ? [to] : []); setTo(""); }}
             className={`h-8 px-3 mr-1 rounded-full border font-mono text-small cursor-pointer ${group ? "border-acc bg-acc text-white" : "border-line bg-white text-dim"}`}>{group ? "Group ✓" : "＋ Group"}</button>}
-          <IconButton press="none" label="Cancel" size="md" icon={<X size={18} />} onClick={onClose} />
+          <IconButton label="Cancel" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <label className="flex-none flex items-center gap-2 mx-4 mt-1 px-3 py-1.5 min-h-[44px] rounded-xl border border-line bg-white">
