@@ -173,9 +173,7 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
 export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }: {
   wolt: string; current: string; terminal?: string; onPick: (name: string) => void; onNew: () => void; onClose: () => void;
 }) {
-  return <div className="absolute inset-0 z-sheet">
-    <div onClick={onClose} className="absolute inset-0 bg-scrim animate-[fadein_.15s_ease-out]" />
-    <div role="dialog" aria-label="Sessions" className="absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-sheet shadow-sheet animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
+  return <Sheet label="Sessions" onClose={onClose} z="var(--z-index-sheet)" size="fit" bare still>{() => <>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
@@ -194,8 +192,7 @@ export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }
         <button type="button" onClick={onNew} className="mt-2 w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border-0 bg-acc text-white font-semibold text-chat cursor-pointer active:opacity-80"><Plus size={18} />New session</button>
         <Sessions wolt={wolt} pick={onPick} current={current} />
       </div>
-    </div>
-  </div>;
+    </>}</Sheet>;
 }
 
 // a lodge phone, the wolt's card: what drives it (harness, model), its hat, and the ways in: its chat or a new one
