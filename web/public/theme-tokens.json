@@ -110,17 +110,9 @@
    "kind": "color",
    "default": "#f5f1e899"
   },
-  "color-paper-veil": {
-   "kind": "color",
-   "default": "#f5f1e88c"
-  },
   "color-panel-glass": {
    "kind": "color",
    "default": "#fffdf6ee"
-  },
-  "color-sheet-grip": {
-   "kind": "color",
-   "default": "#fffdf680"
   },
   "color-map-chip": {
    "kind": "color",

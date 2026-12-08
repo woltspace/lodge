@@ -24,9 +24,7 @@
   --color-paper-hover: #f5f1e866;   /* paper hover over chrome */
   --color-paper-glass: #f5f1e8cc;   /* frosted paper pill */
   --color-paper-glass-strong: #f5f1e899;
-  --color-paper-veil: #f5f1e88c;    /* see-through sheet over a page */
   --color-panel-glass: #fffdf6ee;   /* floating label */
-  --color-sheet-grip: #fffdf680;    /* grab bar on top of a sheet */
   --color-map-chip: #fffdf6e6;      /* chip over the map */
   --color-map-button: #fffdf6f0;    /* button over the map */
   --color-map-label: #fffdf6f2;     /* wolt name over the map */
@@ -139,7 +137,6 @@
 
   /* Layers, bottom to top (local stacking inside a component stays 0-50) */
   --z-index-page: 1500;          /* a page over the chat on a phone */
-  --z-index-tray: 1580;          /* the tray sheet's layer */
   --z-index-overlay: 1600;       /* full-screen phone sheets, map, error and mic notes */
   --z-index-sheet: 1650;         /* bottom sheets */
   --z-index-menu: 1700;          /* menu scrim, app tray, cover screens */
