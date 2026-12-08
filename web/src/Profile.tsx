@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { MessageCircle, SquarePen } from "lucide-react";
 import { Sheet, Grabber } from "./ui/Sheet";
 import { Action, Actions, Chip, Row, Section, Dot } from "./ui/parts";
+import { Button, IconButton } from "./ui/Button";
+import { Face } from "./ui/Face";
 import type { Wolt } from "./room";
 import { Crown, Pause, Play, Plus, Shirt, Square, SquareTerminal, X } from "lucide-react";
 import { crown, setWolt } from "./Agents";
@@ -53,7 +55,6 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   const mayHat = w ? mayWolt : p!.email === state.me && !guest;
   const hatNow = w ? woltHat(w.wolt, state.looks) || NO_HAT : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
   const act = async (f: () => Promise<string | null>) => { setBusy(true); setAsking(false); setNote((await f()) || ""); setBusy(false); };
-  const chip = "flex items-center gap-1.5 h-9 px-3 rounded-full border font-mono text-note font-semibold cursor-pointer disabled:opacity-50";
   const sec = "mt-4 mb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   return <Sheet label={name} onClose={onClose} head={(bye) => <>
       <div className="flex-none px-4 pt-2 pb-3" style={{ background: `linear-gradient(${mix(color, "#ffffff", 0.78)}, transparent)` }}>
@@ -77,20 +78,20 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
               {m && last && <span className="text-dim"> · last spoke {ago(last.at)}</span>}
             </div>
           </div>
-          <button type="button" aria-label="Close" onClick={bye} className="flex-none self-start w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
+          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={bye} className="self-start" />
         </div>
       </div>
     </>}>{() => <>
         {w && lodge && <WoltMore w={w} color={color} hat={hatNow} onMessage={onMessage} onNewChat={onNewChat} />}
         {mayWolt && !lodge && <div className="flex flex-wrap gap-2 pt-1">
-          {mayWolt && <button type="button" disabled={busy} onClick={() => act(() => setWolt(w!.wolt, w!.paused ? "on" : "paused"))}
-            className={`${chip} border-line bg-white ${w!.paused ? "text-acc" : "text-ink"}`}>{w!.paused ? <><Play size={15} />Bring back</> : <><Pause size={15} />Pause</>}</button>}
-          {mayWolt && state.me === state.host && state.main !== undefined && <button type="button" disabled={busy} onClick={() => act(() => crown(state.main === w!.wolt ? null : w!.wolt))}
-            className={`${chip} ${state.main === w!.wolt ? "border-acc bg-acc-selected text-acc" : "border-line bg-white text-ink"}`}><Crown size={15} />{state.main === w!.wolt ? "Main agent ✓" : "Make main agent"}</button>}
+          {mayWolt && <Button press="none" size="sm" tone={w!.paused ? "warm" : "plain"} disabled={busy} onClick={() => act(() => setWolt(w!.wolt, w!.paused ? "on" : "paused"))}
+            icon={w!.paused ? <Play size={15} /> : <Pause size={15} />}>{w!.paused ? "Bring back" : "Pause"}</Button>}
+          {mayWolt && state.me === state.host && state.main !== undefined && <Button press="none" size="sm" tone={state.main === w!.wolt ? "on" : "plain"} disabled={busy} onClick={() => act(() => crown(state.main === w!.wolt ? null : w!.wolt))}
+            icon={<Crown size={15} />}>{state.main === w!.wolt ? "Main agent ✓" : "Make main agent"}</Button>}
           {mayWolt && (asking
-            ? <><button type="button" disabled={busy} onClick={() => act(async () => { const r = await setWolt(w!.wolt, "removed"); if (!r) onClose(); return r; })} className={`${chip} border-acc bg-acc text-white`}>Remove {w!.wolt}</button>
-              <button type="button" onClick={() => setAsking(false)} className={`${chip} border-line bg-white text-dim`}>Keep</button></>
-            : <button type="button" onClick={() => setAsking(true)} aria-label={`Remove ${w!.wolt}`} className={`${chip} border-line bg-white text-dim`}><X size={15} />Remove</button>)}
+            ? <><Button press="none" size="sm" tone="main" disabled={busy} onClick={() => act(async () => { const r = await setWolt(w!.wolt, "removed"); if (!r) onClose(); return r; })}>Remove {w!.wolt}</Button>
+              <Button press="none" size="sm" tone="quiet" onClick={() => setAsking(false)}>Keep</Button></>
+            : <Button press="none" size="sm" tone="quiet" onClick={() => setAsking(true)} aria-label={`Remove ${w!.wolt}`} icon={<X size={15} />}>Remove</Button>)}
         </div>}
         {w && onSession && <Sessions wolt={w.wolt} pick={(s) => onSession(w.wolt, s)} />}
         {w && lodge && <WoltAbout w={w} />}
@@ -108,7 +109,7 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           <div className="flex flex-wrap gap-2">
             {wolts.map((x) => { const xm = mood(x, state); return <button type="button" key={x.wolt} onClick={() => onPick("w:" + x.wolt)}
               className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border border-line bg-white cursor-pointer">
-              <img src={woltFace(x.wolt, x.creature)} alt="" className={`pixel w-7 h-7 ${xm.busy ? "gnaw-img" : ""}`} />
+              <Face src={woltFace(x.wolt, x.creature)} size="sm" busy={xm.busy} />
               <span className="font-mono text-note font-semibold" style={{ color: woltColor(x.wolt, state.members.wolts) }}>{x.wolt}</span>
               <span className={`font-mono text-label ${xm.busy ? "lore font-semibold" : "text-dim"}`}>{xm.busy ? "gnawing…" : xm.word}</span></button>; })}
           </div>
@@ -178,8 +179,7 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
           className="flex-none w-9 h-9 grid place-items-center rounded-lg border border-line bg-white text-acc no-underline"><SquareTerminal size={17} /></a>}
         {asking === s.name
           ? <button type="button" onClick={() => stop(s.name)} className="flex-none h-9 px-2.5 rounded-lg border border-acc bg-acc text-white font-mono text-small font-semibold cursor-pointer">Stop?</button>
-          : <button type="button" disabled={stopping === s.name} onClick={() => setAsking(s.name)} aria-label={`${s.name}: stop`}
-            className="flex-none w-9 h-9 grid place-items-center rounded-lg border border-line bg-white text-dim cursor-pointer disabled:opacity-40"><Square size={15} /></button>}
+          : <IconButton press="none" label={`${s.name}: stop`} size="md" tone="outline" disabled={stopping === s.name} onClick={() => setAsking(s.name)} icon={<Square size={15} />} />}
       </div>)}
     {note && <p className="mt-1 text-xs text-acc">{note}</p>}
   </div>;
@@ -197,7 +197,7 @@ export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
           <b className="flex-1 font-mono text-ui text-dim tracking-wide">{wolt.toUpperCase()} · SESSIONS</b>
-          <button type="button" aria-label="Close" onClick={onClose} className="w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
+          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
