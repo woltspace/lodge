@@ -35,7 +35,7 @@ const LINKS = `<script>addEventListener("click",(e)=>{const a=e.target&&e.target
   + `let u;try{u=new URL(a.getAttribute("href"),"https://x.invalid/")}catch(_){return}if(u.protocol!=="https:"||u.hostname==="x.invalid")return;`
   + `e.preventDefault();parent.postMessage({shellphone:1,type:"link",url:u.href},"*")},true);</script>`;
 
-// A wolt's board can offer an answer to tap: any element with data-say="the words". The app shows the words and sends
+// A wolt's site (and any sealed page) can offer an answer to tap: any element with data-say="the words". The app shows the words and sends
 // them into the chat only when you tap Send. A page can never say anything for you by itself.
 const SAYS = `<script>addEventListener("click",(e)=>{const b=e.target&&e.target.closest&&e.target.closest("[data-say]");if(!b)return;`
   + `e.preventDefault();parent.postMessage({shellphone:1,type:"say",text:String(b.getAttribute("data-say"))},"*")},true);</script>`;
@@ -77,7 +77,7 @@ export function sealedSite(html, page) {
     + `e.preventDefault();parent.postMessage({shellphone:1,type:"go",path:u.pathname.slice(1)},"*")},true);</script>`;
   const body = String(html || "").replace(/^\uFEFF?\s*<!doctype[^>]*>/i, "");
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}">`
-    + `${LOCK}<meta name="viewport" content="width=device-width,initial-scale=1">${LINKS}${GO}${body}`;
+    + `${LOCK}<meta name="viewport" content="width=device-width,initial-scale=1">${LINKS}${SAYS}${GO}${body}`;
 }
 
 // the page of the site a sealed site page asks to go to, or "": plain names a few folders deep, an .html page, as the room itself checks

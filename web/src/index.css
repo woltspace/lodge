@@ -56,15 +56,12 @@
   --color-working-ink: #3a6644;     /* "working" label */
   --color-waiting: #d99a1e;         /* waiting on you: dots, rings */
   --color-waiting-ink: #b9800f;
-  --color-waiting-deep: #9a6b0c;
   --color-waiting-label: #c98b2a;
-  --color-waiting-bg: #fbf1dc;
   --color-waiting-line: #ecd9a8;
   --color-resting: #c9bfae;         /* presence dot, resting */
   --color-state-waiting: #d9a13a;   /* Face state dot */
   --color-state-resting: #5a6aa8;
   --color-state-off: #c8bba6;
-  --color-shipped: #3b6ea8;         /* board event: shipped */
   --color-person-chip: #efe6f7;     /* a person picked in a new chat */
 
   /* The lodge's dark rail */
@@ -79,14 +76,14 @@
   --color-viewer-button: #000c;
   --color-photo-badge: #000a;       /* label over a picture */
 
-  /* derived from ink / acc (step 5 will compute these) */
+  /* derived from ink / acc: computed from them in the @supports block below; this hex is the fallback */
   --color-wash-faint: #18100a08;    /* lightest hover */
   --color-wash: #18100a0d;          /* hover / press */
   --color-wash-mid: #18100a0f;
   --color-wash-strong: #18100a14;   /* stronger hover, selected */
   --color-bubble-line: #18100a18;
   --color-line-faint: #18100a26;
-  --color-scrim-light: #18100a40;   /* behind palette, board, page notes */
+  --color-scrim-light: #18100a40;   /* behind palette, page notes */
   --color-scrim: #18100a55;         /* behind phone sheets and menus */
   --color-scrim-deep: #18100a59;    /* behind wide dialogs */
   --color-acc-wash: #c4531e14;
@@ -150,7 +147,6 @@
   --z-index-popover: 2000;       /* listening, dock menus */
   --z-index-palette-scrim: 2400;
   --z-index-palette: 2500;       /* command palette */
-  --z-index-board: 2800;         /* a wolt's board */
   --z-index-dialog: 2900;        /* dialogs and page viewers */
   --z-index-modal: 2950;         /* invites over dialogs */
   --z-index-viewer: 3000;        /* image/file viewer, notes over a page */
@@ -158,6 +154,27 @@
 
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+/* The see-through tokens follow ink and acc where the browser can mix colours; the hex in @theme above is the same
+   colour for older browsers. Each percentage is the hex's alpha byte / 255, so both render alike. */
+@supports (color: color-mix(in srgb, red, red)) {
+  :root {
+    --color-wash-faint: color-mix(in srgb, var(--color-ink) 3.1373%, transparent);
+    --color-wash: color-mix(in srgb, var(--color-ink) 5.098%, transparent);
+    --color-wash-mid: color-mix(in srgb, var(--color-ink) 5.8824%, transparent);
+    --color-wash-strong: color-mix(in srgb, var(--color-ink) 7.8431%, transparent);
+    --color-bubble-line: color-mix(in srgb, var(--color-ink) 9.4118%, transparent);
+    --color-line-faint: color-mix(in srgb, var(--color-ink) 14.902%, transparent);
+    --color-scrim-light: color-mix(in srgb, var(--color-ink) 25.098%, transparent);
+    --color-scrim: color-mix(in srgb, var(--color-ink) 33.3333%, transparent);
+    --color-scrim-deep: color-mix(in srgb, var(--color-ink) 34.902%, transparent);
+    --color-acc-wash: color-mix(in srgb, var(--color-acc) 7.8431%, transparent);
+    --color-acc-tint: color-mix(in srgb, var(--color-acc) 10.1961%, transparent);
+    --color-acc-select: color-mix(in srgb, var(--color-acc) 12.1569%, transparent);
+    --color-acc-drop: color-mix(in srgb, var(--color-acc) 18.0392%, transparent);
+    --color-acc-edge: color-mix(in srgb, var(--color-acc) 20%, transparent);
+  }
 }
 
 html, body { margin: 0; height: 100%; background: var(--color-paper); color: var(--color-ink); overflow: hidden; font-family: var(--font-sans); }
@@ -294,7 +311,7 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; touc
    so the two read as two levels: tabs of the dock above, tabs of this chat's side below. */
 .lodge-side [role="tablist"] { background: var(--color-chrome-raised); border-bottom-color: var(--color-line); }
 
-/* In the lodge's dock the notes under a sealed page, site or board are not shown: they speak of pages from outside
+/* In the lodge's dock the notes under a sealed page or site are not shown: they speak of pages from outside
    agents, and here everything shown is from your own wolts. The seal itself is unchanged. */
 .lodge-dock [data-seal-note] { display: none; }
 /* nor the bar over a wolt's site (its name, reload, new tab): the tab already says whose site it is */

@@ -44,6 +44,21 @@ becomes a centred dialog on a wide screen), but it never picks the layout.
 
 The page only serves a lodge: one owner and their wolts. There is no shared-room mode.
 
+### Where things open
+
+`src/opener.ts` decides where a chat, a page a wolt sent, its site, its terminal or the lodge map opens: `place(surface,
+facts)` takes the layout and where the ask came from (a tap in a chat, the tray, the map, ⌘K, a `/` command, a card,
+the chat list) and answers with one place: a dock tab, the dock chat's side, the terminal framed as its chat's other
+face, the chat pane, a popup over the map, the tray sheet, an overlay, or a browser tab of its own. Each place has one
+close rule (`closeOf`). `tests/opener.test.mjs` holds the whole table: read it before changing where something opens,
+and change it there first. The same file holds the one terminal rule (`terminalFor`: the link for the chat's current
+session, at https, framed only at the lodge's own address) and the one memory of what each chat's side or tray shows
+(`lodge-side`, which reads the older `lodge-dock-side-at`, `lodge-dock-side-off` and `lodge-tray-off`).
+
+The screens are being moved onto it one kind at a time; until a kind is moved, its old path in `App.tsx` and
+`Dock.tsx` still decides. Moved so far: the terminal (`/terminal`, ⌘K, the dock chat's chat/terminal switch, the map
+popup, the session sheet's link); `TerminalFrame` and `FaceSwitch` in `Dock.tsx` are its one frame and one switch.
+
 ## Talking to the lodge
 
 - `src/room.ts` is the one door: `useRoom()` for state and messages, `send()` / `say()` for requests, on top of
@@ -72,18 +87,21 @@ Values live in `src/index.css`; each token there has a one-line note. Use a toke
 | Ink | `ink-soft` `ink-mid` `ink-bubble` `ink-tinted-code` | secondary text, code-ish text, text on light and tinted bubbles |
 | Lines | `line-strong` `line-deep` | borders on chrome |
 | Accent tints | `acc-soft` `acc-selected` `acc-tab` `acc-mine` | soft fill, selected row, current chat tab, your own reaction |
-| States | `working` `working-ink` `online` `waiting` `waiting-ink` `waiting-deep` `waiting-label` `waiting-bg` `waiting-line` `resting` `state-waiting` `state-resting` `state-off` `shipped` | a wolt working / waiting on you / resting, someone online, board events, Face state dots |
+| States | `working` `working-ink` `online` `waiting` `waiting-ink` `waiting-label` `waiting-line` `resting` `state-waiting` `state-resting` `state-off` | a wolt working / waiting on you / resting, someone online, Face state dots |
 | Misc colours | `person-chip` `rail` `rail-ink` `rail-hover` `rail-on` `terminal` `viewer` `viewer-button` `photo-badge` | picked person, the dark rail, terminal background, image viewer, label over a picture |
-| Derived from ink / acc | `wash-faint` `wash` `wash-mid` `wash-strong` `bubble-line` `line-faint` `scrim-light` `scrim` `scrim-deep` `acc-wash` `acc-tint` `acc-select` `acc-drop` `acc-edge` | hovers and presses, faint lines, the scrims behind palette / sheets / dialogs, accent washes and drop targets. Exact hex for now; a theme will compute them from `ink` and `acc` |
+| Derived from ink / acc | `wash-faint` `wash` `wash-mid` `wash-strong` `bubble-line` `line-faint` `scrim-light` `scrim` `scrim-deep` `acc-wash` `acc-tint` `acc-select` `acc-drop` `acc-edge` | hovers and presses, faint lines, the scrims behind palette / sheets / dialogs, accent washes and drop targets. Computed from `ink` / `acc` with `color-mix` (the `@supports` block under `@theme`; the hex in `@theme` is the same colour for older browsers), so they follow a change of `ink` or `acc` |
 | Type (font size only) | `micro` 9.5 · `tag` 10 · `label` 10.5 · `meta` 11 · `caption` 11.5 · `small` 12 · `note` 12.5 · `ui` 13 · `ui-lg` 13.5 · `body` 14 · `chat` 14.5 · `reading` 15 · `lead` 16 · `title` 17 · `heading` 18 (px) | `text-meta` sets the size only, like `text-[11px]`; Tailwind's `text-xs`/`text-sm` also set a line height |
 | Radius | `chip` `badge` `control` `tile` `field` `bubble-sm` `card` `frame` `sheet` `pane` (5 to 22px) | next to Tailwind's `rounded-md` … `rounded-full`, which stay |
 | Shadows | `hairline` `seg` `card` `raise` `pop` `float` `menu` `drawer` `sheet` `dock-float` `lift` `palette` `dialog` | from a 1px edge to a dialog's deep shadow |
-| Layers (`z-*`) | `page` `tray` `overlay` `sheet` `menu` `menu-panel` `menu-button` `popover` `palette-scrim` `palette` `board` `dialog` `modal` `viewer` `context` | the page-wide stack, bottom to top. Stacking inside one component keeps small numbers (`z-10`, `z-[1]`) |
+| Layers (`z-*`) | `page` `tray` `overlay` `sheet` `menu` `menu-panel` `menu-button` `popover` `palette-scrim` `palette` `dialog` `modal` `viewer` `context` | the page-wide stack, bottom to top. Stacking inside one component keeps small numbers (`z-10`, `z-[1]`) |
 
 Rules:
 - A token name is never both a colour and a font size, or a colour and a shadow (`text-x` and `shadow-x` would be
   ambiguous); `tests/theme.test.mjs` checks this and duplicate names.
 - Name a token by what it is for, not by its value, so it still reads right when a theme changes the value.
+- `public/theme-tokens.json` lists the tokens a theme may change (colours, type sizes, radii; not layers, shadows or
+  fonts), with their kind, bounds and default. After adding or changing a token run `node scripts/theme-tokens.mjs`;
+  `tests/theme.test.mjs` fails while the list is out of date.
 - Literal on purpose: per-wolt and per-thread colours (`HUES`, `COLORS`, a person's colour), colour maths in code
   (`mix(color, "#ffffff", k)`), drawings (the working rainbow, inline SVG, sprites, map, sky, scene, `LiveWolt.css`
   moods), and one-offs that are not a family yet (a few greys, one-off shadows, emoji and display font sizes).

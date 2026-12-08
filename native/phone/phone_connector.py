@@ -294,22 +294,13 @@ PAGE_HTML = 300_000
 
 
 def check_status(d):
-    """A wolt's status as the phone shows it, or None. Words only (the page draws them as text): now, what it waits on
-    you for (a question and up to 4 answers to tap), next (up to 6)."""
+    """What a wolt says it is on, as the phone shows it (status.json's "now"), or None. Words only: the page draws them
+    as text."""
     if not isinstance(d, dict):
         return None
-    words = lambda x, n: x.strip()[:n] if isinstance(x, str) and x.strip() else ""
-    some = lambda x: x if isinstance(x, list) else []  # a list, or nothing: a sentence where a list goes isn't spelled out letter by letter
-    out = {"now": words(d.get("now"), 140)}
-    out["waiting"] = [{"ask": words(w.get("ask"), 200), "choices": [words(c, 40) for c in some(w.get("choices"))[:4] if words(c, 40)]}
-                      for w in some(d.get("waiting"))[:3] if isinstance(w, dict) and words(w.get("ask"), 200)]
-    out["next"] = [words(n, 120) for n in some(d.get("next"))[:6] if words(n, 120)]
-    out["live"] = [words(n, 120) for n in some(d.get("live"))[:8] if words(n, 120)]
-    # its board: a page of its own on its site (a file name there, nothing else), which the phone opens sealed
-    board = d.get("board")
-    if isinstance(board, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.html", board):
-        out["board"] = board
-    return out if out["now"] or out["waiting"] or out["next"] or out["live"] or out.get("board") else None
+    now = d.get("now")
+    now = now.strip()[:140] if isinstance(now, str) else ""
+    return {"now": now} if now else None
 
 
 SITE_PAGE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}){0,5}")  # plain names, a few folders deep: no "..", no leading dot or slash, nothing a URL treats specially
@@ -451,8 +442,8 @@ class SiteTags(html.parser.HTMLParser):
 
 
 def wolt_site(wolt, page=""):
-    """A lodge phone: one page of a wolt's own site, as its HTML, or None. Read from the host's own lodge each time, as
-    the board is, and drawn the same way by the phone: sealed, so what a wolt wrote there runs with no powers at all,
+    """A lodge phone: one page of a wolt's own site, as its HTML, or None. Read from the host's own lodge each time, and
+    drawn by the phone like any page a wolt sends: sealed, so what a wolt wrote there runs with no powers at all,
     not the lodge's and not the phone's. Only a wolt of this phone's, only an .html page of its site (its front page
     when none is named), only from the lodge itself, and never more than a page may hold.
 
@@ -529,28 +520,6 @@ def wolt_site(wolt, page=""):
 
 
 _status_cache = (0, {})
-
-
-def log_status(wolt, got):
-    """The board's history: what changed since the wolt's last status (a new "now", a new question, something newly live).
-    The room writes it down, so a wolt keeps only its current status.json and never logs anything twice."""
-    key = "status:" + wolt
-    with LOCK, db() as c:
-        row = c.execute("select v from kv where k=?", (key,)).fetchone()
-        was = json.loads(row[0]) if row else None
-        if was == got:
-            return
-        now, events = time.time(), []
-        if got["now"] and (not was or was.get("now") != got["now"]):
-            events.append(("now", got["now"]))
-        asked = {w.get("ask") for w in (was or {}).get("waiting", [])}
-        events += [("asked", w["ask"]) for w in got["waiting"] if w["ask"] not in asked]
-        if was:  # the first status the room sees: what's live is old news, only what goes live from now on is history
-            events += [("shipped", x) for x in got["live"] if x not in set(was.get("live", []))]
-        c.execute("insert or replace into kv values (?, ?)", (key, json.dumps(got)))
-        for kind, text in events:
-            c.execute("insert into status_log(wolt, at, kind, text) values (?, ?, ?, ?)", (wolt, now, kind, text))
-        c.execute("delete from status_log where wolt = ? and n not in (select n from status_log where wolt = ? order by n desc limit 500)", (wolt, wolt))
 
 
 def wolt_sessions(wolt):
@@ -758,19 +727,9 @@ def wolt_statuses():
             except (ValueError, UnicodeError):
                 continue
             if status:
-                log_status(wolt, status)
                 statuses[wolt] = status
     _status_cache = (now + 20, statuses)
     return statuses
-
-
-def wolt_board(wolt):
-    name = wolt_statuses().get(wolt, {}).get("board")
-    if name:
-        got = site_get(wolt, name, {"text/html"}, PAGE_HTML, time.monotonic() + 4)
-        if got:
-            return got[0].decode("utf-8", "replace")
-    return None
 
 
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀", "✅", "🔥")
@@ -1967,23 +1926,16 @@ class Page(http.server.BaseHTTPRequestHandler):
                 except ImportError:
                     key = ""
                 return self.answer(200, {"key": key})
-            if url.path == "/api/status/history":
-                with db() as conn:
-                    rows = conn.execute("select at,kind,text from status_log where wolt=? order by n desc limit 200",
-                                        (q.get("wolt", [""])[0],)).fetchall()
-                return self.answer(200, {"history": [dict(at=t, kind=k, text=v) for t, k, v in rows]})
             if url.path in ("/api/apps", "/api/sessions"):
                 apps = url.path == "/api/apps"
                 result = lodge_apps() if apps else wolt_sessions(q.get("wolt", [""])[0])
                 if result is None:
                     return self.answer(502, {"error": "the lodge isn't answering"})
                 return self.answer(200, {"apps" if apps else "sessions": result})
-            if url.path in ("/api/board", "/api/site"):
-                wolt = q.get("wolt", [""])[0]
-                board = url.path == "/api/board"
-                content = wolt_board(wolt) if board else wolt_site(wolt, q.get("page", [""])[0])
+            if url.path == "/api/site":
+                content = wolt_site(q.get("wolt", [""])[0], q.get("page", [""])[0])
                 if content is None:
-                    return self.answer(404, {"error": "no board" if board else "no such page"})
+                    return self.answer(404, {"error": "no such page"})
                 return self.answer(200, {"html": content})
             if url.path == "/api/state":
                 try:
