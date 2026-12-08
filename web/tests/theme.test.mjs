@@ -54,3 +54,19 @@ test("the mixed see-through tokens render as their hex fallback", () => {
   const derived = css.match(/derived from ink \/ acc[\s\S]*?\n\n/)?.[0] ?? "";
   assert.deepEqual(mixes.map((m) => m[1]).sort(), [...derived.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]).sort());
 });
+
+test("every colour used for text or an icon is on the opaque list, and every rule names a real token", async () => {
+  const { themeTokens, OPAQUE, PAIRS } = await import("../scripts/theme-tokens.mjs");
+  const { tokens } = themeTokens(css);
+  const colors = new Set(Object.keys(tokens).filter((n) => tokens[n].kind === "color").map((n) => n.slice(6)));
+  const { readdirSync } = await import("node:fs");
+  const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? files(`${dir}/${e.name}`) : [`${dir}/${e.name}`]);
+  const src = files(new URL("../src", import.meta.url).pathname).filter((f) => /\.(tsx?|css)$/.test(f)).map((f) => readFileSync(f, "utf8")).join("\n");
+  const used = new Set();
+  for (const [, name] of src.matchAll(/(?<![\w-])(?:text|fill|stroke|caret|decoration)-([\w-]+)(?![\w-])/g)) if (colors.has(name)) used.add(name);
+  for (const [, name] of src.matchAll(/(?:^|[\s;{,"']|tab-)color\s*:\s*["']?var\(--color-([\w-]+)\)/g)) used.add(name);
+  const missing = [...used].filter((n) => !OPAQUE.includes(`color-${n}`)).sort();
+  assert.deepEqual(missing, [], "text/icon colours missing from OPAQUE in scripts/theme-tokens.mjs");
+  for (const n of OPAQUE) assert.ok(tokens[n], `${n} is not a token`);
+  for (const p of PAIRS) for (const n of [p.fg, p.bg, p.over]) assert.ok(!n || n.startsWith("#") || tokens[n], `${n} is not a token`);
+});

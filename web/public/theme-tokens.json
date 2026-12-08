@@ -21,11 +21,13 @@
  "tokens": {
   "color-paper": {
    "kind": "color",
-   "default": "#f5f1e8"
+   "default": "#f5f1e8",
+   "opaque": true
   },
   "color-panel": {
    "kind": "color",
-   "default": "#fffdf6"
+   "default": "#fffdf6",
+   "opaque": true
   },
   "color-line": {
    "kind": "color",
@@ -33,39 +35,48 @@
   },
   "color-ink": {
    "kind": "color",
-   "default": "#18100a"
+   "default": "#18100a",
+   "opaque": true
   },
   "color-dim": {
    "kind": "color",
-   "default": "#8a7a68"
+   "default": "#8a7a68",
+   "opaque": true
   },
   "color-acc": {
    "kind": "color",
-   "default": "#c4531e"
+   "default": "#c4531e",
+   "opaque": true
   },
   "color-go": {
    "kind": "color",
-   "default": "#2e9d57"
+   "default": "#2e9d57",
+   "opaque": true
   },
   "color-chrome": {
    "kind": "color",
-   "default": "#d9d0c0"
+   "default": "#d9d0c0",
+   "opaque": true
   },
   "color-chrome-raised": {
    "kind": "color",
-   "default": "#ece6d9"
+   "default": "#ece6d9",
+   "opaque": true
   },
   "color-pane-head": {
    "kind": "color",
-   "default": "#f4ede2"
+   "default": "#f4ede2",
+   "opaque": true
   },
   "color-home": {
    "kind": "color",
-   "default": "#ede8de"
+   "default": "#ede8de",
+   "opaque": true
   },
   "color-sidebar": {
    "kind": "color",
-   "default": "#efe9de"
+   "default": "#efe9de",
+   "opaque": true
   },
   "color-strip": {
    "kind": "color",
@@ -137,19 +148,23 @@
   },
   "color-ink-soft": {
    "kind": "color",
-   "default": "#5c4d3c"
+   "default": "#5c4d3c",
+   "opaque": true
   },
   "color-ink-mid": {
    "kind": "color",
-   "default": "#4a4038"
+   "default": "#4a4038",
+   "opaque": true
   },
   "color-ink-bubble": {
    "kind": "color",
-   "default": "#1d1611"
+   "default": "#1d1611",
+   "opaque": true
   },
   "color-ink-tinted-code": {
    "kind": "color",
-   "default": "#2a231c"
+   "default": "#2a231c",
+   "opaque": true
   },
   "color-line-strong": {
    "kind": "color",
@@ -177,27 +192,33 @@
   },
   "color-working": {
    "kind": "color",
-   "default": "#2f9e5b"
+   "default": "#2f9e5b",
+   "opaque": true
   },
   "color-online": {
    "kind": "color",
-   "default": "#3aa45b"
+   "default": "#3aa45b",
+   "opaque": true
   },
   "color-working-ink": {
    "kind": "color",
-   "default": "#3a6644"
+   "default": "#3a6644",
+   "opaque": true
   },
   "color-waiting": {
    "kind": "color",
-   "default": "#d99a1e"
+   "default": "#d99a1e",
+   "opaque": true
   },
   "color-waiting-ink": {
    "kind": "color",
-   "default": "#b9800f"
+   "default": "#b9800f",
+   "opaque": true
   },
   "color-waiting-label": {
    "kind": "color",
-   "default": "#c98b2a"
+   "default": "#c98b2a",
+   "opaque": true
   },
   "color-waiting-line": {
    "kind": "color",
@@ -205,19 +226,23 @@
   },
   "color-resting": {
    "kind": "color",
-   "default": "#c9bfae"
+   "default": "#c9bfae",
+   "opaque": true
   },
   "color-state-waiting": {
    "kind": "color",
-   "default": "#d9a13a"
+   "default": "#d9a13a",
+   "opaque": true
   },
   "color-state-resting": {
    "kind": "color",
-   "default": "#5a6aa8"
+   "default": "#5a6aa8",
+   "opaque": true
   },
   "color-state-off": {
    "kind": "color",
-   "default": "#c8bba6"
+   "default": "#c8bba6",
+   "opaque": true
   },
   "color-person-chip": {
    "kind": "color",
@@ -225,19 +250,23 @@
   },
   "color-rail": {
    "kind": "color",
-   "default": "#18100a"
+   "default": "#18100a",
+   "opaque": true
   },
   "color-rail-ink": {
    "kind": "color",
-   "default": "#e9dfcf"
+   "default": "#e9dfcf",
+   "opaque": true
   },
   "color-rail-hover": {
    "kind": "color",
-   "default": "#3a2a1d"
+   "default": "#3a2a1d",
+   "opaque": true
   },
   "color-rail-on": {
    "kind": "color",
-   "default": "#2a1d13"
+   "default": "#2a1d13",
+   "opaque": true
   },
   "color-terminal": {
    "kind": "color",
@@ -411,5 +440,148 @@
    "kind": "radius",
    "default": "22px"
   }
- }
+ },
+ "pairs": [
+  {
+   "fg": "color-ink",
+   "bg": "color-paper",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink",
+   "bg": "color-panel",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink",
+   "bg": "color-chrome",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink",
+   "bg": "color-chrome-raised",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink",
+   "bg": "color-pane-head",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink",
+   "bg": "color-home",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink",
+   "bg": "color-sidebar",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink-mid",
+   "bg": "color-paper",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink-mid",
+   "bg": "color-panel",
+   "min": 4.5
+  },
+  {
+   "fg": "color-ink-bubble",
+   "bg": "color-bubble-glass",
+   "over": "color-paper",
+   "min": 4.5
+  },
+  {
+   "fg": "color-rail-ink",
+   "bg": "color-rail",
+   "min": 4.5
+  },
+  {
+   "fg": "color-rail-ink",
+   "bg": "color-rail-on",
+   "min": 4.5
+  },
+  {
+   "fg": "color-rail-ink",
+   "bg": "color-rail-hover",
+   "min": 4.5
+  },
+  {
+   "fg": "color-dim",
+   "bg": "color-paper",
+   "min": 3
+  },
+  {
+   "fg": "color-dim",
+   "bg": "color-panel",
+   "min": 3
+  },
+  {
+   "fg": "color-dim",
+   "bg": "color-sidebar",
+   "min": 3
+  },
+  {
+   "fg": "color-ink-soft",
+   "bg": "color-paper",
+   "min": 3
+  },
+  {
+   "fg": "color-ink-soft",
+   "bg": "color-panel",
+   "min": 3
+  },
+  {
+   "fg": "color-ink-soft",
+   "bg": "color-chrome",
+   "min": 3
+  },
+  {
+   "fg": "color-acc",
+   "bg": "color-paper",
+   "min": 3
+  },
+  {
+   "fg": "color-acc",
+   "bg": "color-panel",
+   "min": 3
+  },
+  {
+   "fg": "#ffffff",
+   "bg": "color-acc",
+   "min": 3
+  },
+  {
+   "fg": "color-go",
+   "bg": "color-paper",
+   "min": 3
+  },
+  {
+   "fg": "color-working",
+   "bg": "color-paper",
+   "min": 3
+  },
+  {
+   "fg": "color-working-ink",
+   "bg": "color-panel",
+   "min": 3
+  },
+  {
+   "fg": "color-waiting-ink",
+   "bg": "color-paper",
+   "min": 3
+  },
+  {
+   "fg": "color-waiting-ink",
+   "bg": "color-panel",
+   "min": 3
+  },
+  {
+   "fg": "color-waiting-label",
+   "bg": "color-panel",
+   "min": 2.5
+  }
+ ]
 }
