@@ -809,6 +809,37 @@ def test_a_group_opening_is_delivered_once_per_member_across_a_restart_and_not_t
     asyncio.run(run())
 
 
+def test_the_opener_keeps_its_session_in_the_group_and_learns_its_route(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        S = "softie-open-chat-123456"
+        thread = (await phone.on_send(opener("/group-open @commie Dam review\nfirst words", S)))["message_id"]
+        slot = uuid.uuid5(uuid.NAMESPACE_URL, thread + "/softie").hex
+        route = phone.route_of({"thread": slot, "wolt": "softie"})
+        assert phone.chat(slot) == {"thread": slot, "wolt": "softie", "parent": thread, "next": S}
+        assert await phone.deliver_lodge_mail() and not await phone.deliver_lodge_mail()
+        kind, to, _, body = phone.CLIENT.events[-1]
+        assert (kind, to) == ("message", route) and body["reply_to"]["text"].endswith("session=" + S)
+        assert f"phone:{route}" in body["text"] and "Dam review" in body["text"]
+        await phone.drain_thread(thread)
+        phone.CLIENT.events.clear()
+        m = phone.append("human", email=ME, text="how is it going?", thread=thread, deliver=True)  # no @: to the lead
+        await phone.drain_thread(thread)
+        to_opener = [e for e in phone.CLIENT.events if e[1] == route]
+        assert ("selection", {"action": "stalk:" + S}) in [(e[0], e[3]) for e in to_opener]  # its session, not a fresh one
+        said = [e for e in to_opener if e[0] == "message"]
+        assert len(said) == 1 and "how is it going?" in said[0][3]["text"] and said[0][3]["reply_to"]["text"].endswith("session=" + S)
+        assert not any(e[0] == "command" and e[3].get("name") == "new" for e in to_opener)
+        phone.CLIENT.events.clear()
+        got = await phone.on_send(notification(route, "@commie the owner asks how it is going", S))
+        assert got["status"] == "delivered"
+        await asyncio.gather(*phone.GROUP_TASKS)
+        assert phone.after(0)[-1]["thread"] == thread and phone.after(0)[-1]["wolt"] == "softie"
+        woken = [e for e in phone.CLIENT.events if e[0] == "message"]
+        assert [phone.chat_of_route(e[1])["wolt"] for e in woken] == ["commie"] and woken[0][3]["from_wolt"] == "softie"
+    asyncio.run(run())
+
+
 def test_a_claimed_session_through_the_real_broker_is_attribution_only(phone):
     """Through core's broker and the connector client: the lodge names the session; an unnamed send takes no action.
     Any local process can claim a session name: this is attribution, as the design says, not authentication."""

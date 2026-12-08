@@ -72,3 +72,23 @@ buttons: merge it | show me first | wait
 - A chat stays with its session. If you write into a chat that belongs to another session of your wolt,
   your message is shown under your session's name and the chat does not move to you.
 - In a group chat you get the lines written since your last turn above the new message.
+
+## Opening a group
+
+You can open a group chat with the owner and other wolts, under your own name. Send this as one message
+on your own chat's route:
+
+```
+/group-open @commie @astre Dam review
+Please look at the plan before we build.
+```
+
+- The first line names 1 to 7 other wolts of this lodge, then an optional title. The lines after it are
+  the first message. It goes to every wolt you named, as yours, @names or not.
+- You lead the group. The owner sees it opened by you and your session, and the chat you sent it from
+  gets a line saying so.
+- You then get a message on the group's own route. Answer it to write in the group. The owner's
+  messages there come to you. In the group, a message of yours wakes only the members it @names.
+- At most 3 groups an hour, 10 a day, and 20 wolts woken an hour by your openings. Sending the same
+  line again within 10 minutes is the same group, not a new one.
+- It does not work from inside a group or from another wolt's chat.
