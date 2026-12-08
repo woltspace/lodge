@@ -18,7 +18,7 @@ const TONE = {
   on: "bg-acc-selected border border-acc text-acc",
 } as const;
 // sm / md: the mono pill of a card's row of actions. lg: the big plain-type button of a decision (Cancel / Send)
-const SIZE = { sm: "h-9 px-3 rounded-full font-mono text-note", md: "h-10 px-4 rounded-full font-mono text-ui", lg: "h-11 px-4 rounded-xl text-reading" } as const;
+const SIZE = { sm: "h-9 px-3 rounded-full font-mono text-note", md: "h-10 px-4 rounded-full font-mono text-ui", lg: "h-11 px-4 rounded-action text-reading" } as const;
 
 export function IconButton({ label, icon, size = "sm", tone = "plain", round, className = "", ...rest }: Omit<PressProps, "children" | "aria-label"> & {
   label: string; icon: ReactNode; size?: keyof typeof ICON;

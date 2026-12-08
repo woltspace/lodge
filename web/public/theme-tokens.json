@@ -424,6 +424,10 @@
    "kind": "radius",
    "default": "11px"
   },
+  "radius-action": {
+   "kind": "radius",
+   "default": "12px"
+  },
   "radius-card": {
    "kind": "radius",
    "default": "14px"

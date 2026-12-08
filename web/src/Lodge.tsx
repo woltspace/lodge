@@ -184,7 +184,7 @@ export function SayAsk({ wolt, words, send, close }: { wolt: string; words: stri
   return <div className="fixed inset-0 z-viewer flex items-end justify-center" onClick={close}>
     <div className="absolute inset-0 bg-scrim-light animate-[fadein_.12s_ease-out]" />
     <div role="dialog" aria-label="Send this?" onClick={(e) => e.stopPropagation()}
-      className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-2xl bg-paper border border-line p-4 shadow-lift animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
+      className="relative w-full max-w-[480px] m-2 mb-[max(8px,env(safe-area-inset-bottom))] rounded-frame bg-paper border border-line p-4 shadow-lift animate-[rise_.18s_cubic-bezier(.2,.8,.2,1)]">
       <div className="text-ui text-dim">Send to {wolt}, as your message</div>
       <div className="mt-1 text-lead font-semibold whitespace-pre-wrap break-words max-h-[40vh] overflow-auto">{words}</div>
       <div className="flex gap-2 mt-3.5">
