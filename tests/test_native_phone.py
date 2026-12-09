@@ -1659,6 +1659,45 @@ def test_the_owner_stops_only_a_live_session_of_that_wolt(phone, monkeypatch):
     assert phone.stop_session("softie", "softie-a-b-123456")[0] == 502
 
 
+def test_the_owner_makes_a_new_wolt_through_the_lodge(phone, monkeypatch):
+    import io
+    asked, answer = [], {}
+
+    class Answer(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fetch(req, timeout=None):
+        asked.append((req.get_method(), req.full_url, json.loads(req.data) if req.data else None))
+        if answer.get("code"):
+            raise phone.urllib.error.HTTPError(req.full_url, answer["code"], "no", {}, io.BytesIO(json.dumps({"detail": answer["detail"]}).encode()))
+        return Answer(json.dumps({"name": "maple-sly-pond-1a2b3c", "wolt": "maple"}).encode())
+    monkeypatch.setattr(phone.urllib.request, "urlopen", fetch)
+    assert phone.create_wolt(" Maple ", "Beaver") == (200, {"ok": True, "wolt": "maple", "session": "maple-sly-pond-1a2b3c"})
+    assert asked == [("POST", phone.LODGE_API + "/sessions/new/create", {"name": "Maple", "type": "beaver"})]
+    for name, kind in [("", "beaver"), ("maple", ""), (None, "beaver"), ("maple", None), ("x" * 61, "beaver")]:
+        assert phone.create_wolt(name, kind)[0] == 400
+    assert len(asked) == 1, "nothing asked of the lodge for a form that isn't filled in"
+    answer.update(code=409, detail="a wolt named maple already exists")
+    assert phone.create_wolt("maple", "beaver") == (409, {"error": "a wolt named maple already exists"})
+    answer.update(code=500, detail="boom")
+    assert phone.create_wolt("maple", "beaver")[0] == 502
+
+
+def test_the_new_wolt_form_lists_the_lodge_creatures(phone, monkeypatch):
+    import io
+
+    class Answer(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    payload = {"sizes": [{"id": "otter", "emoji": "🦦"}, {"id": "beaver", "emoji": "🦫"}], "custom": [{"id": "fox", "emoji": "🦊", "wolts": []}, {"bad": 1}]}
+    monkeypatch.setattr(phone.urllib.request, "urlopen", lambda req, timeout=None: Answer(json.dumps(payload).encode()))
+    assert phone.lodge_creatures() == [{"id": "otter", "emoji": "🦦"}, {"id": "beaver", "emoji": "🦫"}, {"id": "fox", "emoji": "🦊"}]
+    def down(req, timeout=None): raise OSError("down")
+    monkeypatch.setattr(phone.urllib.request, "urlopen", down)
+    assert phone.lodge_creatures() is None
+
+
 def test_the_owner_puts_a_hat_on_a_wolt_through_the_lodge(phone, monkeypatch):
     asked = []
 

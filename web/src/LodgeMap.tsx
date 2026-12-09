@@ -2,7 +2,8 @@
 // its hall. A tap on a wolt opens its card (or its chat, without onCard). ⤢ makes it fill the window; Esc or ⤡ brings it back. Pixi only loads
 // when the map is first scrolled near, so the home opens as fast as before.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Maximize2, Minimize2, Home as HomeIcon, Scan } from "lucide-react";
+import { ChevronLeft, Maximize2, Minimize2, Home as HomeIcon, Plus, Scan } from "lucide-react";
+import { NewWoltSheet } from "./NewWolt";
 import { woltColor } from "./Message";
 import { worn } from "./hats";
 import { woltSprite } from "./sprites";
@@ -20,6 +21,7 @@ export const closeLodgeMap = () => dispatchEvent(new Event("lodge-map:close"));
 export function LodgeMap({ state, chats, onWolt, onCard, onGone, compact, overlay, tab }: { state: State; chats: Chat[]; onWolt: (wolt: string) => void; onCard?: (wolt: string) => void; onGone?: () => void; compact?: boolean; overlay?: boolean; tab?: boolean }) {
   const box = useRef<HTMLDivElement>(null), world = useRef<World | null>(null), pick = useRef(onWolt);
   const [full, setFull] = useState(false), [near, setNear] = useState(!!tab), [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
+  const [making, setMaking] = useState(false);  // a lodge phone: the new-wolt form, over the map
 
   // leaving the map: the button, Esc, the phone's own back (a history step), or a tap on a wolt (its chat opens)
   const leave = () => { if (history.state?.lodgeMap) history.back(); else { setFull(false); if (overlay) setNear(false); } };
@@ -84,9 +86,11 @@ export function LodgeMap({ state, chats, onWolt, onCard, onGone, compact, overla
       <div className="absolute top-3 right-3 z-10 flex gap-1.5" style={full ? { top: "max(12px, env(safe-area-inset-top))" } : undefined}>
         <button type="button" className={btn} title="The lodge" onClick={() => world.current?.lodge()}><HomeIcon size={14} />lodge</button>
         <button type="button" className={btn} title="See everything" onClick={() => world.current?.fit()}><Scan size={14} />all</button>
+        {state.lodge && !compact && <button type="button" className={btn} title="Make a new wolt" onClick={() => setMaking(true)}><Plus size={14} />new wolt</button>}
         {!overlay && !tab && <button type="button" className={btn} aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen (Esc)" : "Full screen"} onClick={() => full ? leave() : setFull(true)}>
           {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}{full ? "back" : "full screen"}</button>}
       </div>
+      {making && <NewWoltSheet onClose={() => setMaking(false)} onMade={(w) => onWolt(w)} />}
     </div>
   </section>;
 }

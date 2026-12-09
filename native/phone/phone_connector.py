@@ -609,6 +609,38 @@ def set_look(wolt, look):
     return 200, {"ok": True}
 
 
+def lodge_creatures():
+    """What a new wolt can be: the lodge's own list (its three sizes, then its custom creatures), ids and emoji only."""
+    try:
+        with urllib.request.urlopen(f"{LODGE_API}/creatures", timeout=5) as r:
+            d = json.load(r)
+        return [{"id": str(c["id"]), "emoji": str(c.get("emoji") or "")} for c in [*d.get("sizes", []), *d.get("custom", [])]
+                if isinstance(c, dict) and isinstance(c.get("id"), str)]
+    except Exception:
+        return None
+
+
+def create_wolt(name, kind):
+    """A lodge phone: its owner makes a new wolt, as the lodge's own new-wolt page does. The lodge checks the name and
+    the creature, makes the wolt and starts its first session; what it says is wrong comes back as the error."""
+    if not isinstance(name, str) or not name.strip() or len(name) > 60 or not isinstance(kind, str) or not kind.strip():
+        return 400, {"error": "a new wolt needs a name and a creature"}
+    req = urllib.request.Request(f"{LODGE_API}/sessions/new/create", method="POST", headers={"Content-Type": "application/json"},
+                                 data=json.dumps({"name": name.strip(), "type": kind.strip().lower()}).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            d = json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            detail = str(json.load(e).get("detail") or "")
+        except Exception:
+            detail = ""
+        return (e.code if 400 <= e.code < 500 else 502), {"error": detail[:300] or "the lodge could not make it"}
+    except Exception:
+        return 502, {"error": "the lodge isn't answering"}
+    return 200, {"ok": True, "wolt": str(d.get("wolt") or ""), "session": str(d.get("name") or "")}
+
+
 def stop_session(wolt, name):
     """A lodge phone: its owner stops one of a wolt's live sessions. Only a session the lodge lists as that wolt's own and
     running; a stopped session keeps its work and can be resumed."""
@@ -2186,6 +2218,9 @@ class Page(http.server.BaseHTTPRequestHandler):
                 except ImportError:
                     key = ""
                 return self.answer(200, {"key": key})
+            if url.path == "/api/creatures":
+                kinds = lodge_creatures()
+                return self.answer(502, {"error": "the lodge isn't answering"}) if kinds is None else self.answer(200, {"creatures": kinds})
             if url.path in ("/api/apps", "/api/sessions"):
                 apps = url.path == "/api/apps"
                 result = lodge_apps() if apps else wolt_sessions(q.get("wolt", [""])[0])
@@ -2303,6 +2338,9 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(code, result)
         if url.path in ("/api/sessions/talk", "/api/sessions/new") and isinstance(data, dict):
             code, response = session_action(data.get("thread"), url.path.rsplit("/", 1)[1], data.get("name"))
+            return self.answer(code, response)
+        if url.path == "/api/wolts/new" and isinstance(data, dict):
+            code, response = create_wolt(data.get("name"), data.get("creature"))
             return self.answer(code, response)
         if url.path == "/api/sessions/stop" and isinstance(data, dict):
             code, response = stop_session(str(data.get("wolt") or ""), data.get("name"))
