@@ -947,7 +947,7 @@ export function App() {
   // your words, sent in a chat (a tapped answer, a /talk)
   function sayIn(t: string, text: string) {
     const w = draftOf(t);
-    if (w) { startChat(text, { [w]: true }, {}, "", t); return; }
+    if (w) { startChat(text, { [w]: true }, {}, "", t, true); return; }  // where it is shown (a tab, the map's popup) it stays
     const o: Typed = { cid: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, thread: t };
     markSentMotion(o.cid);
     setMsgs((m) => [...m, { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text, pending: true, thread: t }]);
@@ -956,17 +956,17 @@ export function App() {
   // A chat with one wolt, opened at once with nothing said: no sheet to fill in first. It is a placeholder on this page
   // only, with the name the chat will have, so the tab or screen it opens in stays the same; your first words start it
   // for real (startChat, with that name). An open placeholder for the wolt is reused unless a second chat was asked for.
-  function draftChat(w: string, another = false) {
+  function draftChat(w: string, another = false, stay = false) {  // stay: made where it is shown (the map's popup), no tab of its own
     const old = !another && msgs.find((m) => m.draft === w);
-    if (old) { open(old.id); return; }
+    if (old) { if (!stay) open(old.id); return; }
     const cid = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     setMsgs((m) => [...m, { id: cid, cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: "", pending: true, draft: w }]);
-    open(cid);
+    if (!stay) open(cid);
   }
   // your first words in a placeholder chat: start it, with the name it already has
   const draftOf = (t: string) => msgs.find((m) => m.id === t && m.draft)?.draft;
   // a chat started from the new-chat sheet: the first message carries who's in, so the agents picked hear it too
-  async function startChat(t: string, agents: Record<string, boolean>, _people: Record<string, boolean>, title = "", cid = "") {  // people: not kept by the room yet
+  async function startChat(t: string, agents: Record<string, boolean>, _people: Record<string, boolean>, title = "", cid = "", stay = false) {  // people: not kept by the room yet
     setStarting(false); setOnly("");
     // every agent's place in it, as chosen, so the chat starts with exactly that audience (the room asks permission
     // only for a real change from where an agent already stands)
@@ -977,7 +977,7 @@ export function App() {
     const o: Typed = { cid: cid || "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, ...(title ? { title } : {}), ...(Object.keys(who).length ? { who } : {}), ...(group ? { group: true } : {}) };
     markSentMotion(o.cid);
     setMsgs((m) => [...m.filter((x) => x.id !== o.cid), { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: t, pending: true, ...(title ? { title } : {}) }]);
-    setThread(o.cid);
+    if (!stay) setThread(o.cid);
     await sendTyped(o);
   }
   // renaming a chat shows at once here; everyone else gets it with the room's next update. An empty name: back to its first one.
@@ -1185,7 +1185,7 @@ export function App() {
   // a page opened in a tab of its own (#page=ID): just the page, sealed as in the chat, its board saved to the room
   // the dock: a lodge phone on a wide screen
   if (!loading && wide && !pageTab) return <div className="h-full">{!loading && <Suspense fallback={null}>
-    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => draftChat(w, true)} lodgeBase={lodgeBase}
+    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => draftChat(w, true)} draftHere={(w) => draftChat(w, false, true)} lodgeBase={lodgeBase}
       site={(w, answer) => siteFor(w, answer)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
   return room;
