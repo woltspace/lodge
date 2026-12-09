@@ -67,13 +67,13 @@ function Gnaw({ ctx, working, away = {}, place, last }: { ctx: Ctx; working: Rec
   const [handoff, setHandoff] = useState<"sending" | "sent" | "">("");
   const pendingId = useRef("");
   useEffect(() => {
-    const next = sendHandoff(pendingId.current, last, ctx.me);
+    const next = sendHandoff(pendingId.current, last?.draft ? undefined : last, ctx.me);  // nothing said yet in a new chat: nothing sending
     pendingId.current = next.pendingId;
     setHandoff(next.phase);
     if (!next.phase) return;
     const t = window.setTimeout(() => setHandoff(""), next.phase === "sent" ? phoneMotion.sentNoticeMs : 30_000);
     return () => clearTimeout(t);
-  }, [place, ctx.me, last?.id, last?.cid, last?.kind, last?.email, last?.pending, last?.failed]);
+  }, [place, ctx.me, last?.id, last?.cid, last?.kind, last?.email, last?.pending, last?.failed, last?.draft]);
   const starting = !!ctx.freshChat?.(place) && last?.id === place && last?.kind === "human" && !!handoff;
   const here = ctx.busy ? ctx.busy(place) : ctx.wolts.filter((w) => working[w.wolt]);  // working in this feed only
   const on = ctx.wolts.filter((w) => here.includes(w) || away[w.wolt]);
@@ -699,7 +699,7 @@ export function App() {
   const [appsOpen, setAppsOpen] = useState(false);  // a lodge phone: the ⚡ tray's apps (an app opens in its own tab)
   const roots = main.filter((m) => replies.has(m.id) || m.kind === "human" || m.kind === "wolt");
   const [only, setOnly] = useState("");  // a lodge phone: the new chat is a DM with this wolt
-  const toWolt = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) open(dm.id); else { setOnly(w); setStarting(true); } };
+  const toWolt = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) open(dm.id); else draftChat(w); };
   // a wolt tapped on the lodge map: its chat slides up over the map, which stays; a wolt you have no chat with yet opens its card
   // a wolt tapped on the lodge map: its chat where opener.ts says (a popup over the map on a phone), else its card
   const chatOnMap = (w: string) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (!dm) return setWho("w:" + w);
@@ -715,7 +715,7 @@ export function App() {
     : mob === "wolts" ? <div key="wolts">{backBar("Wolts")}<WoltsPage state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onWolt={card} strip={null} /></div> : null;
   const homeView = (state.layout ? <Home layout={state.layout} state={state} ctx={ctx} chats={chatsByWolt(roots, replies, state, seen)} onOpen={open}
     strip={<WoltStrip left only={state.active} state={state} person={person} open onPick={setWho} />}
-    onWolt={(w) => { const dm = chatsByWolt(roots, replies, state, seen).find((c) => c.wolt === w); if (dm) open(dm.id); else { setOnly(w); setStarting(true); } }} /> : null);
+    onWolt={toWolt} /> : null);
   // a chat you just started opens under the name your phone gave it, then follows it to the room's own id
   useEffect(() => { if (!thread || msgs.some((m) => m.id === thread)) return; const real = msgs.find((m) => m.cid === thread); if (real) setThread(real.id); }, [msgs, thread]);
   const freshCount = roots.filter((r) => unread(replies.get(r.id) || [], seen[r.id], state.me) || rootFresh(r, seen, state.me)).length;
@@ -915,6 +915,8 @@ export function App() {
   // what you type shows at once, then becomes the room's copy as soon as the room has it (no wait for the next poll)
   async function text(t: string) {
     stick();
+    const w = thread ? draftOf(thread) : undefined;
+    if (w) return startChat(t, { [w]: true }, {}, "", thread);
     const o: Typed = { cid: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, thread: thread || undefined };
     markSentMotion(o.cid);
     setMsgs((m) => [...m, { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: t, pending: true, thread: o.thread }]);
@@ -944,13 +946,27 @@ export function App() {
   }
   // your words, sent in a chat (a tapped answer, a /talk)
   function sayIn(t: string, text: string) {
+    const w = draftOf(t);
+    if (w) { startChat(text, { [w]: true }, {}, "", t, true); return; }  // where it is shown (a tab, the map's popup) it stays
     const o: Typed = { cid: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, thread: t };
     markSentMotion(o.cid);
     setMsgs((m) => [...m, { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text, pending: true, thread: t }]);
     sendTyped(o);
   }
+  // A chat with one wolt, opened at once with nothing said: no sheet to fill in first. It is a placeholder on this page
+  // only, with the name the chat will have, so the tab or screen it opens in stays the same; your first words start it
+  // for real (startChat, with that name). An open placeholder for the wolt is reused unless a second chat was asked for.
+  function draftChat(w: string, another = false, stay = false) {  // stay: made where it is shown (the map's popup), no tab of its own
+    const old = !another && msgs.find((m) => m.draft === w);
+    if (old) { if (!stay) open(old.id); return; }
+    const cid = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    setMsgs((m) => [...m, { id: cid, cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: "", pending: true, draft: w }]);
+    if (!stay) open(cid);
+  }
+  // your first words in a placeholder chat: start it, with the name it already has
+  const draftOf = (t: string) => msgs.find((m) => m.id === t && m.draft)?.draft;
   // a chat started from the new-chat sheet: the first message carries who's in, so the agents picked hear it too
-  async function startChat(t: string, agents: Record<string, boolean>, _people: Record<string, boolean>, title = "") {  // people: not kept by the room yet
+  async function startChat(t: string, agents: Record<string, boolean>, _people: Record<string, boolean>, title = "", cid = "", stay = false) {  // people: not kept by the room yet
     setStarting(false); setOnly("");
     // every agent's place in it, as chosen, so the chat starts with exactly that audience (the room asks permission
     // only for a real change from where an agent already stands)
@@ -958,10 +974,10 @@ export function App() {
     for (const w of Object.keys(agents)) if (agents[w]) who[w] = "in";  // in the order picked: the first one leads a group
     for (const w of state.members.wolts) if (!(w.wolt in who)) who[w.wolt] = agents[w.wolt] ? "in" : "paused";
     const group = Object.values(agents).filter(Boolean).length >= 2;  // a lodge phone: you + several wolts
-    const o: Typed = { cid: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, ...(title ? { title } : {}), ...(Object.keys(who).length ? { who } : {}), ...(group ? { group: true } : {}) };
+    const o: Typed = { cid: cid || "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, ...(title ? { title } : {}), ...(Object.keys(who).length ? { who } : {}), ...(group ? { group: true } : {}) };
     markSentMotion(o.cid);
-    setMsgs((m) => [...m, { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: t, pending: true, ...(title ? { title } : {}) }]);
-    setThread(o.cid);
+    setMsgs((m) => [...m.filter((x) => x.id !== o.cid), { id: o.cid, cid: o.cid, n: after.current + 0.9, at: Date.now() / 1000, kind: "human", email: state.me, text: t, pending: true, ...(title ? { title } : {}) }]);
+    if (!stay) setThread(o.cid);
     await sendTyped(o);
   }
   // renaming a chat shows at once here; everyone else gets it with the room's next update. An empty name: back to its first one.
@@ -1151,7 +1167,7 @@ export function App() {
       {who && <Profile who={who} state={state} person={person} msgs={msgs} onPick={setWho} onClose={() => setWho("")}
         onSession={(wolt, name) => { setWho(""); closeLodgeMap(); talkTo(wolt, name); }}
         onMessage={(wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); toWolt(wolt); }}
-        onNewChat={(wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); setOnly(wolt); setStarting(true); }}
+        onNewChat={(wolt) => { setWho(""); closeLodgeMap(); setMob("chats"); draftChat(wolt, true); }}
         onOpen={(t) => { setWho(""); closeLodgeMap(); setThread(t); }} />}
       {micBlocked && <div role="alert" className="absolute inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-overlay max-w-[480px] mx-auto rounded-xl border-2 border-acc bg-panel p-3 shadow-[0_4px_14px_#18100a33]">
         <div className="font-mono text-ui font-semibold text-acc">The mic isn't allowed right now</div>
@@ -1169,7 +1185,7 @@ export function App() {
   // a page opened in a tab of its own (#page=ID): just the page, sealed as in the chat, its board saved to the room
   // the dock: a lodge phone on a wide screen
   if (!loading && wide && !pageTab) return <div className="h-full">{!loading && <Suspense fallback={null}>
-    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => { setOnly(w); setStarting(true); }} lodgeBase={lodgeBase}
+    <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => draftChat(w, true)} draftHere={(w) => draftChat(w, false, true)} lodgeBase={lodgeBase}
       site={(w, answer) => siteFor(w, answer)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
   return room;

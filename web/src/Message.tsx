@@ -210,6 +210,7 @@ export function Message({ m, ctx, firstOfRun, footer, wallpaper }: { m: Msg; ctx
     const bubble = row.current?.querySelector<HTMLElement>("[data-bubble]");
     if (bubble) animate(bubble, { opacity: [phoneMotion.bubbleStartOpacity, 1], y: [phoneMotion.bubbleRise, 0], scale: [phoneMotion.bubbleStartScale, 1] }, { duration: phoneMotion.bubbleDuration, ease: "easeOut" });
   }, [m.cid, m.id]);
+  if (m.draft) return <div className="py-10 px-6 text-center text-small text-dim">A new chat with <b className="text-ink">{m.draft}</b>. It starts when you send your first message.</div>;
   if (m.kind === "activity" && m.activity) return <Activity m={m} ctx={ctx} />;
   if (m.kind === "wolt" && m.meta?.note) return <SessionNote m={m} ctx={ctx} />;
   const human = m.kind === "human", mine = human && m.email === ctx.me;

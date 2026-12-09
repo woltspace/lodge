@@ -32,7 +32,7 @@ export function chatsByWolt(roots: Msg[], replies: Map<string, Msg[]>, state: St
       out.push({ id: r.id, root: r, last: last2, wolt: "", group: g.members, fresh: n2 > 0 || rootFresh(r, seen, state.me), unread: n2 });
       continue;
     }
-    let wolt = r.kind === "wolt" ? r.wolt || "" : "";
+    let wolt = r.draft || (r.kind === "wolt" ? r.wolt || "" : "");
     if (!wolt) {
       const inThere = Object.entries(state.who?.[r.id] || {}).filter(([, s]) => s === "in").map(([w]) => w);
       wolt = inThere.length === 1 ? inThere[0] : (list.find((m) => m.kind === "wolt")?.wolt || "");

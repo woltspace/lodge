@@ -26,7 +26,8 @@ type Data = { state: State; ctx: Ctx; chats: Chat[]; replies: Map<string, Msg[]>
   composer: (chat: Chat) => ReactNode;  // the desk's real message box, for one chat
   lodgeBase: string;  // the lodge's own address, when this page may frame it (the room says so, as for a wolt's site): else ""
   toWolt: (wolt: string) => void;  // a wolt picked on the Wolts page: its chat, or a new one with it
-  newWith?: (wolt: string) => void;  // a new chat with this wolt, even when there is one already (the wolt card's New chat)
+  newWith?: (wolt: string) => void;
+  draftHere?: (wolt: string) => void;  // a new chat with this wolt, shown where it was asked for (the map's popup), no tab  // a new chat with this wolt, even when there is one already (the wolt card's New chat)
   onActive: (thread: string) => void };  // onActive: the chat in use (it is read, and the sheets and the recorder act on it)
 type Face = "chat" | "term";
 const Live = createContext<(Data & { card: (wolt: string) => void; face: (thread: string) => Face; setFace: (thread: string, v: Face) => void; side: (thread: string, show: (key: string) => void) => () => void }) | null>(null);  // what the tabs draw from: the same state the rest of the page has
@@ -178,6 +179,7 @@ function MapTab() {
     const at = performance.now(); window.setTimeout(() => { if (picked.current < at - 5) setPop(""); }, 80);
   };
   const chat = pop ? d.chats.find((c) => c.wolt === pop && !c.group) : undefined;
+  useEffect(() => { if (pop && !chat) d.draftHere?.(pop); }, [pop, !!chat]);  // a wolt you don't chat with yet: its new chat, right here
   useEffect(() => { if (!pop) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") setPop(""); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [pop]);
   // the left edge: drag it and the popup follows the pointer, between a narrow chat and most of the map
   const grab = (e: React.PointerEvent) => {

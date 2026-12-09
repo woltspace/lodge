@@ -15,6 +15,7 @@ export type Msg = {
   email?: string; wolt?: string; owner?: string; creature?: string;
   text?: string; audio?: string; seconds?: number; files?: FileInfo[]; file?: FileInfo; card?: CardNode; of?: string; page?: PageRef; activity?: Activity;
   terminal?: string; meta?: Record<string, string>;  // from a lodge connector: its session's terminal ("Open terminal") and what it knows of it ("Info")
+  draft?: string;  // a chat opened with a wolt and nothing said yet: that wolt. Only on this page; it starts on your first words
   localUrl?: string; pending?: boolean; failed?: boolean; thread?: string; progress?: string;  // progress: a note on its way ("sending 40%")
 };
 export type Tab = { slug: string; title: string; v: number };
