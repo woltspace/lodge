@@ -167,6 +167,15 @@ def test_each_session_is_told_once_where_the_apps_skill_is_and_again_when_it_cha
     assert said()[-1] == "plain"
 
 
+def test_the_owner_is_named_to_the_lodge_as_installed_case_and_all(phone, monkeypatch):
+    # The lodge checks the sender against the owners it wrote; "Ana" sent as "ana" was refused.
+    monkeypatch.setenv("WOLTSPACE_CONNECTOR_OWNERS", "Ana")
+    assert phone.owners() == ["Ana"]
+    m = phone.append("human", None, email=phone.owners()[0], text="hello")  # as POST /api/messages stores it
+    asyncio.run(phone.hand_in(phone.keep(m["id"], "softie"), m))
+    assert [sender for _, _, sender, _ in phone.CLIENT.events] == ["Ana"]
+
+
 def test_two_chats_with_one_wolt_are_two_lodge_chats(phone):
     a, ma = new_chat(phone)
     b, mb = new_chat(phone)
@@ -1443,14 +1452,14 @@ def edge(phone, monkeypatch):
     import access_login
     seen = []
     monkeypatch.setattr(access_login, "signed_in", lambda token, origin: seen.append((token, origin)) or token == "a.b.c")
-    monkeypatch.setenv("LODGE_PHONE_URL", "https://native-phone.example.com")
+    monkeypatch.setenv("LODGE_PHONE_URL", "https://lodge-app.example.com")
     return seen
 
 
 def test_through_the_tunnel_the_edges_sign_in_is_the_door(door, edge):
     phone, ask = door
     assert ask("GET", "/api/state", **THROUGH)[0] == 200
-    assert edge[-1] == ("a.b.c", "https://native-phone.example.com")
+    assert edge[-1] == ("a.b.c", "https://lodge-app.example.com")
     for bad in ({"Cf-Connecting-Ip": "203.0.113.9"}, {**THROUGH, "Cf-Access-Jwt-Assertion": "x.y.z"}):
         for path in ("/", "/api/state", "/sw.js"):
             status, _, body = ask("GET", path, **bad)
@@ -1469,7 +1478,7 @@ def test_the_lodge_keeps_the_sign_in_and_hands_the_owner_over(door, edge, monkey
     monkeypatch.setattr(access_login, "discover", lambda origin: (front["team"], "aud" if front["team"] else ""))
     proxied = {"Cf-Connecting-Ip": "203.0.113.9", "X-Forwarded-For": "203.0.113.9"}
     assert ask("GET", "/api/state", **proxied)[0] == 200  # Host is 127.0.0.1:<port>, as the lodge's proxy sends it
-    assert ask("GET", "/api/state", Host="native-phone.example.com", **proxied)[0] == 403  # not handed over locally
+    assert ask("GET", "/api/state", Host="lodge-app.example.com", **proxied)[0] == 403  # not handed over locally
     assert ask("GET", "/api/state", **{"X-Forwarded-For": "203.0.113.9"})[0] == 403  # not brought by Cloudflare
     front["team"] = ""
     status, _, body = ask("GET", "/api/state", **proxied)
@@ -1504,7 +1513,7 @@ def test_on_this_computer_a_write_without_the_browsers_word_is_refused(door):
 
 def test_through_the_tunnel_writes_are_as_before_with_or_without_the_header(door, edge):
     phone, ask = door
-    own = {"Origin": "https://native-phone.example.com", **THROUGH}
+    own = {"Origin": "https://lodge-app.example.com", **THROUGH}
     c, _ = new_chat(phone)
     for extra in ({}, {"Sec-Fetch-Site": "same-origin"}):
         assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "n" + str(len(extra))}, **own, **extra)[0] == 200
@@ -1518,9 +1527,9 @@ def test_through_the_tunnel_only_the_phones_own_page_can_write(door, edge):
     phone, ask = door
     body = {"text": "hi", "who": {"softie": "in"}}
     assert ask("POST", "/api/messages", body, Origin="https://evil.example", **THROUGH)[0] == 403
-    assert ask("POST", "/api/messages", body, Origin="https://native-phone.example.com", **{**THROUGH, "Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert ask("POST", "/api/messages", body, Origin="https://lodge-app.example.com", **{**THROUGH, "Sec-Fetch-Site": "cross-site"})[0] == 403
     assert phone.after(0) == []
-    assert ask("POST", "/api/messages", body, Origin="https://native-phone.example.com", **{**THROUGH, "Sec-Fetch-Site": "same-origin"})[0] == 200
+    assert ask("POST", "/api/messages", body, Origin="https://lodge-app.example.com", **{**THROUGH, "Sec-Fetch-Site": "same-origin"})[0] == 200
 
 
 def test_on_its_own_computer_the_lodges_app_address_can_write(door):
@@ -1529,7 +1538,7 @@ def test_on_its_own_computer_the_lodges_app_address_can_write(door):
     body = {"text": "hi", "who": {"softie": "in"}}
     port = phone.urllib.parse.urlsplit(phone.LODGE_API).port
     assert ask("POST", "/api/messages", body, Cookie=cookie, Origin=f"http://other-app.localhost:{port}")[0] == 403
-    assert ask("POST", "/api/messages", body, Cookie=cookie, Origin=f"http://native-phone.localhost:{port}")[0] == 200
+    assert ask("POST", "/api/messages", body, Cookie=cookie, Origin=f"http://lodge-app.localhost:{port}")[0] == 200
 
 
 def test_the_phones_address_is_the_apps_name_on_the_lodges_own_tunnel(phone, monkeypatch):
@@ -1543,8 +1552,8 @@ def test_the_phones_address_is_the_apps_name_on_the_lodges_own_tunnel(phone, mon
 
     monkeypatch.setattr(phone.urllib.request, "urlopen", lambda url, timeout=None: Answer(next(replies)))
     monkeypatch.delenv("LODGE_PHONE_URL", raising=False)
-    assert phone.phone_origin() == "https://native-phone.example.org"
-    assert phone.phone_origin() == "https://native-phone.example.org"  # kept for a minute, not asked again
+    assert phone.phone_origin() == "https://lodge-app.example.org"
+    assert phone.phone_origin() == "https://lodge-app.example.org"  # kept for a minute, not asked again
     for _ in range(2):  # a passing address or no tunnel: the phone has no public address
         phone._ORIGIN["at"] = 0
         assert phone.phone_origin() == ""
@@ -1554,7 +1563,7 @@ def test_the_sign_in_to_trust_is_read_from_where_cloudflare_sends_a_stranger(mon
     monkeypatch.syspath_prepend(str(SOURCE.parent))
     import access_login
     kid = "ab" * 32
-    good = f"https://team-one.cloudflareaccess.com/cdn-cgi/access/login/native-phone.example.org?kid={kid}&redirect_url=%2F&meta=x"
+    good = f"https://team-one.cloudflareaccess.com/cdn-cgi/access/login/lodge-app.example.org?kid={kid}&redirect_url=%2F&meta=x"
     asked = []
 
     def edge(status, location):
@@ -1569,19 +1578,19 @@ def test_the_sign_in_to_trust_is_read_from_where_cloudflare_sends_a_stranger(mon
             def close(self): pass
         monkeypatch.setattr(access_login.http.client, "HTTPSConnection", Conn)
         access_login.FOUND.clear()
-        return access_login.discover("https://native-phone.example.org")
+        return access_login.discover("https://lodge-app.example.org")
 
     for name in ("LODGE_PHONE_ACCESS_TEAM", "LODGE_PHONE_ACCESS_AUD"):
         monkeypatch.delenv(name, raising=False)
     assert edge(302, good) == ("team-one.cloudflareaccess.com", kid)
-    assert asked == [("native-phone.example.org", 443)]
-    assert access_login.discover("https://native-phone.example.org") == ("team-one.cloudflareaccess.com", kid) and len(asked) == 1
+    assert asked == [("lodge-app.example.org", 443)]
+    assert access_login.discover("https://lodge-app.example.org") == ("team-one.cloudflareaccess.com", kid) and len(asked) == 1
     for status, location in [(200, None), (302, "https://example.org/login"), (302, good.replace("team-one.cloudflareaccess.com", "evil.example")),
-                             (302, good.replace("native-phone.example.org", "other.example.org")), (302, good.replace(kid, "short")),
+                             (302, good.replace("lodge-app.example.org", "other.example.org")), (302, good.replace(kid, "short")),
                              (302, good.replace("https://", "http://")), (301, good)]:
         assert edge(status, location) == ("", ""), (status, location)
-    assert not access_login.signed_in("a.b.c", "https://native-phone.example.org")  # no sign-in in front: nobody from outside
-    assert not access_login.signed_in("", "https://native-phone.example.org") and not access_login.signed_in("a.b.c", "")
+    assert not access_login.signed_in("a.b.c", "https://lodge-app.example.org")  # no sign-in in front: nobody from outside
+    assert not access_login.signed_in("", "https://lodge-app.example.org") and not access_login.signed_in("a.b.c", "")
 
 
 def test_with_no_sign_in_in_front_the_look_that_comes_back_here_asks_nothing_more(monkeypatch):
@@ -1590,7 +1599,7 @@ def test_with_no_sign_in_in_front_the_look_that_comes_back_here_asks_nothing_mor
     import access_login
     for name in ("LODGE_PHONE_ACCESS_TEAM", "LODGE_PHONE_ACCESS_AUD"):
         monkeypatch.delenv(name, raising=False)
-    origin, asked, inner = "https://native-phone.example.org", [], {}
+    origin, asked, inner = "https://lodge-app.example.org", [], {}
 
     class Reply:
         status = 403
@@ -1609,7 +1618,7 @@ def test_with_no_sign_in_in_front_the_look_that_comes_back_here_asks_nothing_mor
     access_login.FOUND.clear()
     assert access_login.discover(origin) == ("", "")
     inner["thread"].join(5)
-    assert inner["found"] == ("", "") and asked == ["native-phone.example.org"]
+    assert inner["found"] == ("", "") and asked == ["lodge-app.example.org"]
     access_login.FOUND.clear()
 
 
