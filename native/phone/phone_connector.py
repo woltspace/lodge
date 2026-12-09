@@ -73,7 +73,8 @@ CLIENT = None
 
 
 def owners() -> list[str]:
-    return [o.strip().lower() for o in os.environ.get("WOLTSPACE_CONNECTOR_OWNERS", "").split(",") if o.strip()]
+    # As the lodge wrote them: the lodge checks the sender against this same list, so "Ana" must stay "Ana".
+    return [o.strip() for o in os.environ.get("WOLTSPACE_CONNECTOR_OWNERS", "").split(",") if o.strip()]
 
 
 # --- the chats ------------------------------------------------------------------------------
@@ -253,7 +254,7 @@ def wolts() -> list[dict]:
 
 
 LODGE_URL = os.environ.get("LODGE_PHONE_LODGE_URL", "").rstrip("/")
-APP = "native-phone"  # the lodge app in front of this page: <APP>.localhost on this computer, <APP>.<domain> through a tunnel
+APP = "lodge-app"  # the lodge app in front of this page: <APP>.localhost on this computer, <APP>.<domain> through a tunnel
 _ORIGIN = {"at": 0.0, "value": ""}
 
 

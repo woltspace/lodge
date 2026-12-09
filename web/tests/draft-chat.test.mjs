@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
-globalThis.location ??= new URL('http://native-phone.localhost/'); globalThis.localStorage ??= {getItem:()=>null,setItem(){}};
+globalThis.location ??= new URL('http://lodge-app.localhost/'); globalThis.localStorage ??= {getItem:()=>null,setItem(){}};
 const vite=await createServer({server:{middlewareMode:true},appType:'custom',logLevel:'error'});
 try {
  const {chatsByWolt}=await vite.ssrLoadModule('/src/Home.tsx');

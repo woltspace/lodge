@@ -11,14 +11,14 @@ try {
  assert.equal(chatTerminal([m('astre','new','javascript:alert(1)')],'astre'),undefined);
  assert.equal(chatTerminal([m('astre','new','https://lodge.example/tui')],'astre'),undefined,'missing session fails closed');
  // a lodge on this computer with no public address: the page links the chat's current session itself
- const here='http://native-phone.localhost:47811/?stream', s1='astre-sly-pond-1a2b3c';
+ const here='http://lodge-app.localhost:47811/?stream', s1='astre-sly-pond-1a2b3c';
  assert.equal(chatTerminal([m('astre',s1,undefined)],'astre',here),'http://localhost:47811/tui?session=astre-sly-pond-1a2b3c');
- assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','http://native-phone.localhost/'),'http://localhost/tui?session=astre-sly-pond-1a2b3c');
+ assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','http://lodge-app.localhost/'),'http://localhost/tui?session=astre-sly-pond-1a2b3c');
  assert.equal(chatTerminal([m('astre','new',current)],'astre',here),current,'a real https link still wins');
  assert.equal(chatTerminal([m('astre','softie-x-1',undefined)],'astre',here),undefined,'never another wolt session');
  assert.equal(chatTerminal([m('astre',undefined,undefined)],'astre',here),undefined,'no session, no link');
- assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','http://native-phone.lodge.example/'),undefined,'plain http off this computer: no link');
- assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','https://native-phone.lodge.example/'),undefined,'a public lodge sends its own links');
+ assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','http://lodge-app.lodge.example/'),undefined,'plain http off this computer: no link');
+ assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','https://lodge-app.lodge.example/'),undefined,'a public lodge sends its own links');
  assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','http://evil.localhost.example/'),undefined);
  assert.equal(chatTerminal([m('astre',s1,undefined)],'astre','http://127.0.0.1:4493/'),undefined,'lodge address unknown there');
  console.log('Chat terminal selection, switched-session fence and invalid URLs pass');

@@ -23,7 +23,7 @@ for i in $(seq 1 20); do test -s /tmp/owner.jwt && break; sleep 1; done
 test -s /tmp/owner.jwt || { cat /tmp/issuer.log; exit 1; }
 
 curl -fsS http://127.0.0.1:4391/ | grep -qx legacy
-native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com --port 4398 --app-port 4399 --phone-url https://native-phone.localhost \
+native/install-phone --wolts-dir "$WOLTSPACE_WOLTS_DIR" --owner test.owner@gmail.com --port 4398 --app-port 4399 --phone-url https://lodge-app.localhost \
     --access-team fixture.cloudflareaccess.com --access-aud test-aud
 active="$WOLTSPACE_WOLTS_DIR/.space/connectors/phone"
 before=$(stat -c '%i:%Y:%s' "$cfg")
@@ -40,10 +40,10 @@ for i in $(seq 1 60); do
     sleep 1
 done
 for i in $(seq 1 60); do if curl -s -o /dev/null http://127.0.0.1:7777/apps; then break; fi; sleep 1; done
-curl -fsS -X POST http://127.0.0.1:7777/apps/native-phone/start >/tmp/app-start || { cat /tmp/test-lodge.log; exit 1; }
+curl -fsS -X POST http://127.0.0.1:7777/apps/lodge-app/start >/tmp/app-start || { cat /tmp/test-lodge.log; exit 1; }
 app=http://127.0.0.1:4399
 for i in $(seq 1 30); do if curl -s -o /dev/null "$app/"; then break; fi; sleep 1; done
-host='Host: native-phone.localhost'
+host='Host: lodge-app.localhost'
 out='Cf-Connecting-Ip: 203.0.113.9'  # as every request through the tunnel arrives
 # On its own computer the phone opens with no key; another site open in the same browser is given nothing.
 test "$(curl -s -o /dev/null -w '%{http_code}' "$app/")" = 200
@@ -58,13 +58,13 @@ done
 # Who may sign in is the Access policy's decision, not the phone's: any current sign-in for this application is let in.
 test "$(curl -s -H "$host" -H "$out" -H "Cf-Access-Jwt-Assertion: $(cat /tmp/other.jwt)" -o /dev/null -w '%{http_code}' "$app/api/state")" = 200
 jwt="Cf-Access-Jwt-Assertion: $(cat /tmp/owner.jwt)"
-python3 tests/check_access_routes.py "$active" 4399 native-phone.localhost
+python3 tests/check_access_routes.py "$active" 4399 lodge-app.localhost
 app=http://127.0.0.1:7777
-host='Host: native-phone.localhost:7777'
-python3 tests/check_access_routes.py "$active" 7777 native-phone.localhost:7777
+host='Host: lodge-app.localhost:7777'
+python3 tests/check_access_routes.py "$active" 7777 lodge-app.localhost:7777
 # The public Origin survives the proxy's Host rewrite.
-post_host="Host: native-phone.localhost"
-curl -fsS -H "$post_host" -H "$out" -H "$jwt" -H 'Origin: https://native-phone.localhost' \
+post_host="Host: lodge-app.localhost"
+curl -fsS -H "$post_host" -H "$out" -H "$jwt" -H 'Origin: https://lodge-app.localhost' \
     -H 'Content-Type: application/json' -d '{"off":"fixture"}' "$app/api/push" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"]'
 test "$(curl -s -H "$post_host" -H "$out" -H "$jwt" -H 'Origin: https://other.example.invalid' -d '{}' -o /dev/null -w '%{http_code}' "$app/api/push")" = 403
 curl -fsS -H "$host" -H "$out" -H "$jwt" "$app/" > /tmp/index.html

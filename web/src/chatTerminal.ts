@@ -18,14 +18,14 @@ export function chatTerminal(list: Msg[], wolt: string, here = typeof location =
 }
 
 // A lodge with no public address gives no terminal links: the lodge only sends https ones. Opened on this computer,
-// at native-phone.localhost[:port], the lodge itself is localhost on that same port, so the page can make the link,
+// at lodge-app.localhost[:port], the lodge itself is localhost on that same port, so the page can make the link,
 // to the session this chat talks to now and only if that session is this wolt's. Nowhere else: plain http to a
 // terminal is only fine when it never leaves the computer.
 function localTerminal(session: string, wolt: string, here: string): string | undefined {
   if (!session.startsWith(`${wolt}-`)) return undefined;
   try {
     const page = new URL(here);
-    if (page.protocol !== "http:" || page.hostname !== "native-phone.localhost") return undefined;
+    if (page.protocol !== "http:" || page.hostname !== "lodge-app.localhost") return undefined;
     const url = new URL(`http://localhost${page.port ? `:${page.port}` : ""}/tui`);
     url.searchParams.set("session", session);
     return url.href;
