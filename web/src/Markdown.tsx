@@ -10,13 +10,13 @@ function Inl({ nodes, names }: { nodes: Inline[]; names: Set<string> }): ReactNo
       case "b": return <b key={i}><Inl nodes={n.c} names={names} /></b>;
       case "i": return <i key={i}><Inl nodes={n.c} names={names} /></i>;
       case "d": return <s key={i}><Inl nodes={n.c} names={names} /></s>;
-      case "code": return <code key={i} className="font-mono text-[13px] bg-paper border border-line rounded px-1">{n.v}</code>;
+      case "code": return <code key={i} className="font-mono text-ui bg-paper border border-line rounded px-1">{n.v}</code>;
       case "at": return names.has(n.name.toLowerCase()) ? <b key={i} className="text-acc font-semibold">@{n.name}</b> : "@" + n.name;
     }
   })}</>;
 }
 
-const HEAD = ["", "text-[16px] font-bold", "text-[15px] font-bold", "text-[14.5px] font-semibold"];
+const HEAD = ["", "text-lead font-bold", "text-reading font-bold", "text-chat font-semibold"];
 const CELL = "px-2 py-1 border border-line align-top min-w-[4.5rem] break-normal [overflow-wrap:normal]";
 
 function Blocks({ blocks, names }: { blocks: Block[]; names: Set<string> }) {
@@ -26,9 +26,9 @@ function Blocks({ blocks, names }: { blocks: Block[]; names: Set<string> }) {
       case "h": return <div key={i} role="heading" aria-level={b.n} className={`leading-snug ${HEAD[Math.min(b.n, 3)]}`}><Inl nodes={b.i} names={names} /></div>;
       case "hr": return <hr key={i} className="border-0 border-t border-line my-1" />;
       case "quote": return <blockquote key={i} className="m-0 pl-2.5 border-l-[3px] border-line text-dim flex flex-col gap-1.5"><Blocks blocks={b.b} names={names} /></blockquote>;
-      case "code": return <pre key={i} className="m-0 overflow-x-auto bg-paper border border-line rounded-lg px-2.5 py-2 font-mono text-[12.5px] leading-snug whitespace-pre [overflow-wrap:normal]"><code>{b.s}</code></pre>;
+      case "code": return <pre key={i} className="m-0 overflow-x-auto bg-paper border border-line rounded-lg px-2.5 py-2 font-mono text-note leading-snug whitespace-pre [overflow-wrap:normal]"><code>{b.s}</code></pre>;
       case "list": return <List key={i} l={b} names={names} top />;
-      case "table": return <div key={i} className="max-w-full overflow-x-auto"><table className="border-collapse text-[13px] leading-snug">
+      case "table": return <div key={i} className="max-w-full overflow-x-auto"><table className="border-collapse text-ui leading-snug">
         <thead><tr>{b.head.map((h, c) => <th key={c} style={{ textAlign: (b.align[c] || "left") as "left" }} className={`${CELL} bg-paper font-semibold`}><Inl nodes={h} names={names} /></th>)}</tr></thead>
         <tbody>{b.rows.map((r, y) => <tr key={y}>{r.map((x, c) => <td key={c} style={b.align[c] ? { textAlign: b.align[c] as "left" } : undefined} className={CELL}><Inl nodes={x} names={names} /></td>)}</tr>)}</tbody>
       </table></div>;

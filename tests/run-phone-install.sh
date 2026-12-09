@@ -1,9 +1,11 @@
 #!/bin/sh
 # From the checkout root. No published ports, lodge data, or provider credentials.
+# IMAGE is a Woltspace lodge image to install into (it has the node user, curl and uv).
 set -eu
+: "${IMAGE:?set IMAGE to a Woltspace lodge image}"
 docker run --rm -i --add-host fixture.cloudflareaccess.com:127.0.0.1 --user node -e HOME=/tmp/test-home -e WOLTSPACE_WOLTS_DIR=/tmp/test-wolts \
   -e WOLTSPACE_ISOLATION=external -e WOLTSPACE_ENTRYPOINT=1 -e WOLTSPACE_PUBLIC_TUNNEL=false \
-  -v "$PWD:/source:ro" -w /source --entrypoint sh softie-lodge:trial -es <<'INNER'
+  -v "$PWD:/source:ro" -w /source --entrypoint sh "$IMAGE" -es <<'INNER'
 mkdir -p "$HOME" "$WOLTSPACE_WOLTS_DIR/.space/platform"
 cfg="$WOLTSPACE_WOLTS_DIR/.space/platform/config.json"
 printf '%s\n' '{"test_setting":17}' > "$cfg"

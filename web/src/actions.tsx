@@ -14,13 +14,11 @@ const copyText = (s: string) => { navigator.clipboard?.writeText(s).catch(() => 
 
 export const MESSAGE_ACTIONS: Entry[] = [
   (m) => m.text ? { id: "copy", label: "Copy", icon: <Copy size={19} />, run: () => copyText(m.text!) } : null,
-  // an agent's terminal: the desk's tile when the desk is open, else (host only: the room sends links to the host alone)
-  // the agent's session on the host's own lodge
+  // an agent's terminal (host only: the room sends links to the host alone): the agent's session on the host's own lodge
   (m, ctx) => {
     if (m.kind !== "wolt" || !m.wolt) return null;
     if (m.terminal) return { id: "terminal", label: "Open terminal", icon: <SquareTerminal size={19} />, href: m.terminal };  // the very session that wrote it
     const icon = <SquareTerminal size={19} />, label = `${m.wolt}'s terminal`;
-    if (ctx.showTerminal) return { id: "terminal", label, icon, run: () => ctx.showTerminal!(m.wolt!) };
     const href = ctx.terminals?.[m.wolt];
     return href ? { id: "terminal", label, icon, href } : null;
   },
@@ -36,7 +34,7 @@ export const linkActions = (url: string): Action[] => [
 
 // one row of the list: a real link when it goes somewhere (so the browser opens it in a new tab), else a button
 export function ActionRow({ a, done, small }: { a: Action; done: () => void; small?: boolean }) {
-  const cls = `w-full flex items-center gap-3.5 border-0 bg-transparent text-left text-ink no-underline cursor-pointer active:bg-[#18100a0d] hover:bg-[#18100a08] ${small ? "h-10 px-4 text-[14px]" : "h-[52px] px-5 text-[17px]"}`;
+  const cls = `w-full flex items-center gap-3.5 border-0 bg-transparent text-left text-ink no-underline cursor-pointer active:bg-wash hover:bg-wash-faint ${small ? "h-10 px-4 text-body" : "h-[52px] px-5 text-title"}`;
   return a.href
     ? <a role="menuitem" href={a.href} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.stopPropagation(); done(); }} className={cls}>{a.icon}{a.label}</a>
     : <button type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); a.run?.(); done(); }} className={cls}>{a.icon}{a.label}</button>;

@@ -1,4 +1,4 @@
-export type LodgeCommandAction = "new" | "sessions" | "apps" | "help" | "kill" | "board" | "terminal" | "site";
+export type LodgeCommandAction = "new" | "sessions" | "apps" | "help" | "kill" | "terminal" | "site";
 export type LodgeCommand = { tag: LodgeCommandAction; text: string; label: string; description: string };
 
 // Native shortcuts; stopping a session opens a chooser with its own confirmation.
@@ -7,7 +7,6 @@ export const lodgeCommands: LodgeCommand[] = [
   { tag: "sessions", text: "/sessions", label: "Sessions", description: "See sessions and choose one to talk to" },
   { tag: "site", text: "", label: "Site", description: "Open this wolt’s site" },
   { tag: "apps", text: "/apps", label: "Apps", description: "See the lodge’s apps and their links" },
-  { tag: "board", text: "", label: "Board", description: "Open this wolt’s board" },
   { tag: "terminal", text: "", label: "Terminal", description: "Open the session terminal" },
   { tag: "help", text: "/help", label: "Help", description: "Learn how these shortcuts work" },
 ];

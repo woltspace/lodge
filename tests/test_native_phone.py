@@ -8,16 +8,19 @@ woltspace package supplies its bundled library.
 """
 
 import asyncio
+import gc
 import http.client
 import http.server
 import importlib.util
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -48,12 +51,19 @@ class Lodge:
 
     def __init__(self):
         self.events = []
+        self.welcome = {"features": ["fresh_chat", "session_follow_guard"]}
 
     async def event(self, kind, route, sender, body, event_id):
-        self.events.append((kind, route["chat_id"], sender, body))
+        self.events.append((kind, route["chat_id"], sender, {k: v for k, v in body.items() if k != "guard_session"}))
+        if kind == "message" and body.get("fresh_wolt"):
+            c = self.phone.chat_of_route(route["chat_id"])
+            self.phone.lodge_line(c, f"🪵 new session for {c['wolt']}\n{c['wolt']}-trial-chat-{c['thread'][:6]}")
         if kind == "command" and body["name"] == "new" and event_id.endswith(":create"):
             c = self.phone.chat_of_route(route["chat_id"])
             self.phone.lodge_line(c, f"🪵 new session for {c['wolt']}\n{c['wolt']}-trial-chat-{c['thread'][:6]}")
+        if (kind == "command" and body.get("name") == "new") or (kind == "selection" and body.get("action", "").startswith(("stalk:", "neweng:"))):
+            c = self.phone.chat_of_route(route["chat_id"])
+            self.phone.end_session_switch(c, event_id)
         return "accepted"
 
 
@@ -89,6 +99,31 @@ def notification(route, text, session=""):
     return {"method": "message", "sender_session": session, "route": {"chat_id": route}, "text": text + (FOOT + f"session={session}" if session else "")}
 
 
+def test_a_connection_is_closed_when_its_block_ends_not_when_the_collector_comes(phone, tmp_path):
+    def open_on_the_db():
+        n = 0
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                n += os.readlink(f"/proc/self/fd/{fd}").startswith(str(tmp_path / "phone.db"))
+            except OSError:
+                pass
+        return n
+    new_chat(phone)
+    gc.collect()
+    gc.disable()
+    try:
+        before = open_on_the_db()
+        for _ in range(50):
+            phone.after(0)
+            phone.chats()
+        with pytest.raises(sqlite3.OperationalError):
+            with phone.db() as conn:
+                conn.execute("select nothing from nowhere")
+        assert open_on_the_db() <= before
+    finally:
+        gc.enable()
+
+
 # --- your words, to the lodge ------------------------------------------------------------------
 
 def test_a_new_chat_tells_the_lodge_its_wolt_once_then_sends_your_words(phone):
@@ -98,8 +133,7 @@ def test_a_new_chat_tells_the_lodge_its_wolt_once_then_sends_your_words(phone):
     asyncio.run(phone.hand_in(phone.chat(c["thread"]), second))
     route = f"c_{c['thread']}_softie"
     assert phone.CLIENT.events == [
-        ("command", route, ME, {"name": "new", "args": ["softie"]}),
-        ("message", route, ME, {"text": "hello"}),
+        ("message", route, ME, {"text": "hello", "fresh_wolt": "softie"}),
         ("message", route, ME, {"text": "again"}),
     ]
 
@@ -313,6 +347,11 @@ def door(phone, tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def ask(method, path, body=None, **headers):
+        # What a browser on this computer sends with every change; pass "Sec-Fetch-Site": None to send none, as a
+        # script does. A request shaped as through the tunnel gets only what the test gives it.
+        if method == "POST" and "Sec-Fetch-Site" not in headers and "Cf-Connecting-Ip" not in headers:
+            headers["Sec-Fetch-Site"] = "same-origin"
+        headers = {k: v for k, v in headers.items() if v is not None}
         conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
         conn.request(method, path, body if isinstance(body, bytes) else json.dumps(body) if body is not None else None, headers)
         r = conn.getresponse()
@@ -488,19 +527,24 @@ def test_retry_saves_outside_chat_lock_and_removes_unused_copy(door, monkeypatch
     assert len(list((phone.DATA / "uploads").iterdir())) == 1
 
 
-def test_board_and_site_contract(door, monkeypatch):
+def test_site_contract_and_status_is_only_what_a_wolt_is_on(door, monkeypatch):
     phone, ask = door
-    pages = {"status.json": (b'{"board":"board.html"}', "application/json"),
+    status = {"now": "  on the plan  ", "waiting": [{"ask": "Ship it?", "choices": ["Yes"]}], "next": ["tests"], "live": ["v1"], "board": "board.html"}
+    pages = {"status.json": (json.dumps(status).encode(), "application/json"),
              "board.html": (b"my board", "text/html"), "index.html": (b"my site", "text/html")}
     monkeypatch.setattr(phone, "site_get", lambda w, p, *args: pages.get(p) if w == "softie" else None)
     cookie = log_in(phone, ask)
-    for endpoint, content in (("board", "my board"), ("site", "my site")):
-        path = "/api/" + endpoint + "?wolt=softie"
-        assert ask("GET", path, **OTHER_SITE)[0] == 403
-        assert json.loads(ask("GET", path, Cookie=cookie)[2]) == {"html": content}
-        assert ask("GET", path.replace("softie", "unknown"), Cookie=cookie)[0] == 404
-    assert phone.state(0)["status"]["softie"]["board"] == "board.html"
+    path = "/api/site?wolt=softie"
+    assert ask("GET", path, **OTHER_SITE)[0] == 403
+    assert json.loads(ask("GET", path, Cookie=cookie)[2]) == {"html": "my site"}
+    assert ask("GET", path.replace("softie", "unknown"), Cookie=cookie)[0] == 404
     assert ask("GET", "/api/site?wolt=softie&page=../x.html", Cookie=cookie)[0] == 404
+    # the status board is gone: only what the wolt says it is on reaches the page, and there is no board or history to ask for
+    assert phone.state(0)["status"] == {"softie": {"now": "on the plan"}}
+    for gone in ("/api/board?wolt=softie", "/api/status/history?wolt=softie"):
+        assert ask("GET", gone, Cookie=cookie)[0] == 404
+    assert phone.check_status({"waiting": [{"ask": "x"}], "board": "b.html"}) is None
+    assert phone.check_status({"now": ""}) is None and phone.check_status("now") is None
 
 
 def test_the_index_gets_the_lodge_frame_policy_and_other_sites_no_wrapper(door, monkeypatch):
@@ -601,6 +645,424 @@ def test_closed_group_and_context_watermark(phone):
     asyncio.run(run())
 
 
+def removed_member(phone):
+    """A group of softie and commie, commie's member slot, then commie taken out of the group."""
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    root, opening = new_chat(phone)
+    group = phone.keep(root["thread"], "softie", gid=root["thread"], lead="softie", members=["softie", "commie"], closed=False)
+    slot = uuid.uuid5(uuid.NAMESPACE_URL, group["thread"] + "/commie").hex
+    member = phone.keep(slot, "commie", parent=group["thread"])
+    return group, member, opening
+
+
+def test_a_removed_member_route_is_refused_on_every_way_in(phone, tmp_path):
+    group, member, _ = removed_member(phone)
+    route, session = phone.route_of(member), "commie-test-chat-123456"
+    assert asyncio.run(phone.on_send(notification(route, "@softie still here", session)))["status"] == "delivered"
+    phone.keep(group["thread"], "softie", members=["softie"])
+    before, events = len(phone.after(0)), len(phone.CLIENT.events)
+    source = tmp_path / "x"
+    source.write_bytes(b"<html><title>p</title></html>")
+    frames = [notification(route, "@softie injected after removal", session),
+              notification(route, "/react last 👍", session),
+              notification(route, '/page-change p1 {"op":"x"}', session),
+              *(dict(notification(route, "", session), method=method, path=str(source), filename=name)
+                for method, name in (("document", "a.txt"), ("document", "page.html"), ("voice", "voice.ogg")))]
+    for frame in frames:
+        result = asyncio.run(phone.on_send(frame))
+        assert result == {"status": "refused", "error": "not in this group"}, frame["text"]
+    asyncio.run(asyncio.sleep(0.15))
+    assert len(phone.after(0)) == before and len(phone.CLIENT.events) == events
+    assert not any(phone.state(0)["reactions"].values())
+
+
+def test_a_delivery_in_flight_to_a_member_who_leaves_is_dropped(phone):
+    async def run():
+        group, member, opening = removed_member(phone)
+        lock = phone.CHAT_LOCKS.setdefault(member["thread"], asyncio.Lock())
+        await lock.acquire()  # the member's hand-in is waiting its turn when the member is removed
+        m = phone.append("human", email=ME, text="@commie only for you", thread=group["thread"])
+        delivery = asyncio.create_task(phone.group_delivery(group, m))
+        await asyncio.sleep(0.05)
+        phone.keep(group["thread"], "softie", members=["softie"])
+        lock.release()
+        await delivery
+        assert not phone.CLIENT.events
+        await phone.hand_in(phone.chat(member["thread"]), {**m, "email": ME, "group_author": ""})  # a retry
+        assert not phone.CLIENT.events
+    asyncio.run(run())
+
+
+def test_nothing_reaches_or_comes_from_a_removed_member_slot(phone):
+    group, member, _ = removed_member(phone)
+    route, writer = phone.route_of(member), "commie-test-chat-123456"
+    mid = asyncio.run(phone.on_send(notification(route, "@softie an answer", writer)))["message_id"]
+    asyncio.run(asyncio.sleep(0.1))
+    phone.CLIENT.events.clear()
+    assert phone.react(mid, "👍")[0] == 200  # the owner reacts, then commie leaves before the mail goes out
+    phone.keep(group["thread"], "softie", members=["softie"])
+    assert asyncio.run(phone.deliver_reaction())  # dropped, not retried for ever
+    assert not phone.CLIENT.events and not asyncio.run(phone.deliver_reaction())
+    before = len(phone.after(0))
+    import connector_protocol
+    reply = connector_protocol.reply_to_wire(connector_protocol.Reply(text="a lodge line for commie"))
+    asyncio.run(phone.on_say({"event": "e", "route": {"chat_id": route}, "reply": reply}))
+    assert len(phone.after(0)) == before
+    assert phone.react(mid, "🎉", phone.chat(member["thread"]))[0] == 403
+
+
+def opener(text, session="softie-open-chat-123456"):
+    return notification("", text, session)
+
+
+def group_of(phone, thread):
+    return phone.state(0)["groups"][thread]
+
+
+def test_a_wolt_opens_a_group_under_its_own_name_and_only_named_wolts_are_woken(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "commie", "astre", "otto")]
+        own, _ = new_chat(phone)
+        phone.keep(own["thread"], "softie", chosen=True, session="softie-open-chat-123456")
+        frame = notification(phone.route_of(own), "/group-open @commie @astre Core cleanup\nPlease look at the plan. No mentions here.",
+                             "softie-open-chat-123456")
+        got = await phone.on_send(frame)
+        assert got["status"] == "delivered"
+        thread = got["message_id"]
+        assert group_of(phone, thread) == {"thread": thread, "gid": thread, "lead": "softie", "members": ["softie", "commie", "astre"], "closed": False}
+        rows = [m for m in phone.after(0) if m.get("thread", m["id"]) == thread]
+        assert rows[0]["kind"] == "wolt" and rows[0]["wolt"] == "softie" and rows[0]["title"] == "Core cleanup"
+        assert rows[0]["meta"]["from"] == "softie-open-chat-123456" and rows[0]["text"] == "Please look at the plan. No mentions here."
+        assert len(rows) == 1  # the first message names its writer and session; no second line in the group
+        back = [m for m in phone.after(0) if m.get("thread") == own["thread"] and m.get("meta", {}).get("opened") == thread]
+        assert [(m["text"], m["meta"]["via"]) for m in back] == [("softie opened the group Core cleanup", "softie (softie-open-chat-123456)")]
+        await phone.drain_thread(thread)
+        woken = [(phone.chat_of_route(e[1])["wolt"], e[3]["from_wolt"]) for e in phone.CLIENT.events if e[0] == "message"]
+        assert sorted(woken) == [("astre", "softie"), ("commie", "softie")]  # every named wolt once, never the opener
+        messages = [e for e in phone.CLIENT.events if e[0] == "message"]
+        assert len(messages) == 2 and all("Please look at the plan" in e[3]["text"] for e in messages)
+        before = len(phone.CLIENT.events)
+        await phone.drain_thread(thread)
+        assert len(phone.CLIENT.events) == before
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("text,error", [
+    ("/group-open\nhi", "name 1 to 7 other wolts"),
+    ("/group-open @softie @commie\nhi", "you are in the group already"),
+    ("/group-open @commie @commie\nhi", "a wolt is named twice"),
+    ("/group-open @commie @stranger\nhi", "no such wolt here: stranger"),
+    ("/group-open @commie Title only", "the first message is empty"),
+    ("/group-open " + " ".join(f"@w{i}" for i in range(8)) + "\nhi", "name 1 to 7 other wolts"),
+])
+def test_a_group_open_that_is_refused_writes_nothing_and_wakes_nobody(phone, text, error):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ["softie", "commie", *(f"w{i}" for i in range(8))]]
+    got = asyncio.run(phone.on_send(opener(text)))
+    assert got["status"] == "refused" and error in got["error"]
+    assert not phone.after(0) and not phone.CLIENT.events and not phone.state(0)["groups"]
+
+
+def test_a_group_open_fails_closed_without_from_wolt_a_named_session_or_from_a_group(phone):
+    line = "/group-open @commie\nhello"
+    phone.CLIENT.welcome = {"features": ["fresh_chat"]}  # an older lodge
+    assert "cannot hand a wolt's words" in asyncio.run(phone.on_send(opener(line)))["error"]
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    assert asyncio.run(phone.on_send(opener(line, session="")))["error"] == "/group-open works only from a wolt's named session"
+    own, _ = new_chat(phone)  # no session: the fallback that posts unnamed words never takes an action line
+    assert asyncio.run(phone.on_send(notification(phone.route_of(own), "🦝 softie: " + line)))["status"] == "refused"
+    group, member, _ = removed_member(phone)
+    phone.keep(group["thread"], "softie", members=["softie", "commie"])
+    got = asyncio.run(phone.on_send(notification(phone.route_of(member), line.replace("@commie", "@softie"), "commie-test-chat-123456")))
+    assert got == {"status": "refused", "error": "open a group from your own chat, not from a group or another wolt's chat"}
+    other, _ = new_chat(phone, wolt="commie")
+    got = asyncio.run(phone.on_send(notification(phone.route_of(other), line, "softie-open-chat-123456")))
+    assert got["status"] == "refused"
+    assert len(phone.state(0)["groups"]) == 1 and not phone.CLIENT.events
+
+
+def test_a_repeated_group_open_is_one_group_and_quotas_hold_across_restarts_and_at_once(phone):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    line = "/group-open @commie\nsame words"
+    first = asyncio.run(phone.on_send(opener(line)))["message_id"]
+    assert asyncio.run(phone.on_send(opener(line)))["message_id"] == first  # a retry of a lost answer
+    assert len(phone.state(0)["groups"]) == 1
+    with phone.db() as conn:
+        assert conn.execute("select count(*) from wolt_actions").fetchone()[0] == 1
+    lines = [f"/group-open @commie\nnumber {i}" for i in range(6)]
+    results = []
+    threads = [threading.Thread(target=lambda t=t: results.append(asyncio.run(phone.on_send(opener(t))))) for t in lines]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(r["status"] for r in results) == ["delivered"] * 2 + ["refused"] * 4  # 3 an hour, the first included
+    assert all("3 groups an hour" in r["error"] for r in results if r["status"] == "refused")
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}  # the counts live in the database, not in memory
+    with phone.db() as conn:
+        conn.execute("update wolt_actions set at=at-3601")
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ["softie", *(f"w{i}" for i in range(7))]]
+    many = "/group-open " + " ".join(f"@w{i}" for i in range(7)) + "\n"
+    assert asyncio.run(phone.on_send(opener(many + "a")))["status"] == "delivered"
+    assert asyncio.run(phone.on_send(opener(many + "b")))["status"] == "delivered"
+    assert "20 wolts woken an hour" in asyncio.run(phone.on_send(opener(many + "c")))["error"]  # 14 + 7 > 20
+    with phone.db() as conn:
+        conn.execute("update wolt_actions set at=at-3601")
+    for i in range(5):
+        assert asyncio.run(phone.on_send(opener(f"/group-open @w0\nday {i}")))["status"] == "delivered"
+        with phone.db() as conn:
+            conn.execute("update wolt_actions set at=at-3601")
+    assert "10 groups a day" in asyncio.run(phone.on_send(opener("/group-open @w0\nday 9")))["error"]
+
+
+def test_a_group_opening_is_delivered_once_per_member_across_a_restart_and_not_to_a_leaver(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "commie", "astre", "otto")]
+        thread = (await phone.on_send(opener("/group-open @commie @astre @otto\nhello all")))["message_id"]
+        sent, real = [], phone.CLIENT.event
+        async def flaky(kind, route, sender, body, eid):
+            if phone.chat_of_route(route["chat_id"])["wolt"] == "astre" and not sent:
+                sent.append(eid)
+                raise ConnectionError("the lodge went away")
+            return await real(kind, route, sender, body, eid)
+        phone.CLIENT.event = flaky
+        await phone.drain_thread(thread)  # commie and otto may be done; astre failed: the message stays queued
+        with phone.db() as conn:
+            assert conn.execute("select count(*) from delivery").fetchone()[0] == 1
+            conn.execute("update delivery set due=0")
+        phone.keep(thread, "softie", members=["softie", "commie", "astre"])  # otto leaves before the retry
+        await phone.drain_thread(thread)
+        woken = sorted(phone.chat_of_route(e[1])["wolt"] for e in phone.CLIENT.events if e[0] == "message")
+        assert woken.count("commie") == 1 and woken.count("astre") == 1 and "softie" not in woken
+        with phone.db() as conn:
+            assert conn.execute("select count(*) from delivery").fetchone()[0] == 0
+    asyncio.run(run())
+
+
+def test_the_opener_keeps_its_session_in_the_group_and_learns_its_route(phone):
+    async def run():
+        phone.CLIENT.welcome = {"features": ["from_wolt"]}
+        S = "softie-open-chat-123456"
+        thread = (await phone.on_send(opener("/group-open @commie Dam review\nfirst words", S)))["message_id"]
+        slot = uuid.uuid5(uuid.NAMESPACE_URL, thread + "/softie").hex
+        route = phone.route_of({"thread": slot, "wolt": "softie"})
+        assert phone.chat(slot) == {"thread": slot, "wolt": "softie", "parent": thread, "next": S}
+        assert await phone.deliver_lodge_mail() and not await phone.deliver_lodge_mail()
+        kind, to, _, body = phone.CLIENT.events[-1]
+        assert (kind, to) == ("message", route) and body["reply_to"]["text"].endswith("session=" + S)
+        assert f"phone:{route}" in body["text"] and "Dam review" in body["text"]
+        await phone.drain_thread(thread)
+        phone.CLIENT.events.clear()
+        m = phone.append("human", email=ME, text="how is it going?", thread=thread, deliver=True)  # no @: to the lead
+        await phone.drain_thread(thread)
+        to_opener = [e for e in phone.CLIENT.events if e[1] == route]
+        assert ("selection", {"action": "stalk:" + S}) in [(e[0], e[3]) for e in to_opener]  # its session, not a fresh one
+        said = [e for e in to_opener if e[0] == "message"]
+        assert len(said) == 1 and "how is it going?" in said[0][3]["text"] and said[0][3]["reply_to"]["text"].endswith("session=" + S)
+        assert not any(e[0] == "command" and e[3].get("name") == "new" for e in to_opener)
+        phone.CLIENT.events.clear()
+        got = await phone.on_send(notification(route, "@commie the owner asks how it is going", S))
+        assert got["status"] == "delivered"
+        await asyncio.gather(*phone.GROUP_TASKS)
+        assert phone.after(0)[-1]["thread"] == thread and phone.after(0)[-1]["wolt"] == "softie"
+        woken = [e for e in phone.CLIENT.events if e[0] == "message"]
+        assert [phone.chat_of_route(e[1])["wolt"] for e in woken] == ["commie"] and woken[0][3]["from_wolt"] == "softie"
+    asyncio.run(run())
+
+
+def test_a_claimed_session_through_the_real_broker_is_attribution_only(phone):
+    """Through core's broker and the connector client: the lodge names the session; an unnamed send takes no action.
+    Any local process can claim a session name: this is attribution, as the design says, not authentication."""
+    import connector_broker
+    async def run():
+        short = tempfile.TemporaryDirectory(dir="/tmp")
+        run_dir = Path(short.name)
+        events = []
+        async def lodge_side(event, outbox):
+            events.append(event)
+        broker = connector_broker.Broker(run_dir, lambda name, eid: True)
+        broker.add("phone", lodge_side)
+        await broker.start()
+        phone.CLIENT = connector_client.Client("phone", socket_path=str(connector_broker.socket_path(run_dir, "phone")),
+                                               token=connector_broker.new_token(run_dir, "phone"), on_send=phone.on_send)
+        await phone.CLIENT.connect()
+        for _ in range(50):
+            if phone.CLIENT.welcome:
+                break
+            await asyncio.sleep(0.02)
+        own, _ = new_chat(phone)
+        route = {"chat_id": phone.route_of(own)}
+        with pytest.raises(connector_broker.SendFailed, match="named session"):
+            await broker.send("phone", route, "message", "/group-open @commie\nhi")
+        named = await broker.send("phone", route, "message", "/group-open @commie\nhi", sender_session="softie-open-chat-123456")
+        assert named["status"] == "delivered"
+        root = next(m for m in phone.after(0) if m["id"] == named["message_id"])
+        assert root["wolt"] == "softie" and root["meta"]["from"] == "softie-open-chat-123456"
+        await phone.CLIENT.close()
+        await broker.stop()
+        short.cleanup()
+    asyncio.run(run())
+
+
+def test_the_owner_renames_a_chat_and_clears_the_name(door):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "  Dam   plans "}, Cookie=cookie)[0] == 200
+    assert phone.state(0)["names"] == {c["thread"]: "Dam plans"}
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "x" * 200}, Cookie=cookie)[0] == 200
+    assert phone.state(0)["names"][c["thread"]] == "x" * 80
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": ""}, Cookie=cookie)[0] == 200
+    assert phone.state(0)["names"] == {}
+    assert ask("POST", "/api/rename", {"thread": "f" * 32, "name": "a"}, Cookie=cookie)[0] == 404
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": 3}, Cookie=cookie)[0] == 400
+    assert not [m for m in phone.after(0) if "renamed" in m.get("text", "")]  # the owner's own rename needs no notice
+
+
+def test_a_wolt_renames_a_chat_it_is_in_under_its_own_name(phone):
+    own, _ = new_chat(phone)
+    session = "softie-name-chat-123456"
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/rename Dam plans", session)))
+    assert got["status"] == "delivered"
+    assert phone.state(0)["names"] == {own["thread"]: "Dam plans"}
+    note = phone.after(0)[-1]
+    assert note["text"] == "softie renamed this chat to Dam plans" and note["meta"]["via"] == "softie (softie-name-chat-123456)"
+    asyncio.run(phone.on_send(notification(phone.route_of(own), "/rename -", session)))
+    assert phone.state(0)["names"] == {} and phone.after(0)[-1]["text"] == "softie renamed this chat back to its first name"
+    other, _ = new_chat(phone, wolt="commie")
+    for frame in (notification(phone.route_of(other), "/rename Mine now", session),  # not its chat
+                  notification(phone.route_of(own), "/rename", session),  # no name
+                  notification(phone.route_of(own), "🦝 softie: /rename Unnamed")):  # no session
+        assert asyncio.run(phone.on_send(frame))["status"] == "refused"
+    group, member, _ = removed_member(phone)  # in a group: through its member route, while it is a member
+    assert asyncio.run(phone.on_send(notification(phone.route_of(member), "/rename Group name", "commie-test-chat-123456")))["status"] == "delivered"
+    assert phone.state(0)["names"] == {group["thread"]: "Group name"}
+    phone.keep(group["thread"], "softie", members=["softie"])
+    got = asyncio.run(phone.on_send(notification(phone.route_of(member), "/rename Taken back", "commie-test-chat-123456")))
+    assert got == {"status": "refused", "error": "not in this group"}
+    assert phone.state(0)["names"] == {group["thread"]: "Group name"}
+
+
+def test_a_wolt_changes_only_its_own_hat_under_its_own_name(phone):
+    looks = []
+    phone.set_look = lambda wolt, look: (looks.append((wolt, look)), (400, {"error": "no such hat"}) if look["hat"] == "crown" else (200, {"ok": True}))[1]
+    own, _ = new_chat(phone)
+    S = "softie-hat-chat-123456"
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/hat beret", S)))
+    assert got["status"] == "delivered" and looks == [("softie", {"hat": "beret"})]
+    note = phone.after(0)[-1]
+    assert note["text"] == "softie put on the beret" and note["meta"]["via"] == "softie (" + S + ")" and note["thread"] == own["thread"]
+    assert asyncio.run(phone.on_send(notification(phone.route_of(own), "/hat -", S)))["status"] == "delivered"
+    assert looks[-1] == ("softie", {"hat": ""}) and phone.after(0)[-1]["text"] == "softie took its hat off"
+    other, _ = new_chat(phone, wolt="commie")
+    before = (len(looks), len(phone.after(0)))
+    for route, line, session, error in [(phone.route_of(other), "/hat beret", S, "on one of your own routes"),  # commie's hat: not its own
+                                        (phone.route_of(own), "/hat Beret!", S, "use /hat NAME"),
+                                        (phone.route_of(own), "/hat beret", "", "/hat works only from a wolt's named session")]:
+        got = asyncio.run(phone.on_send(notification(route, line, session)))
+        assert got["status"] == "refused" and error in got["error"], (line, got)
+    assert (len(looks), len(phone.after(0))) == before
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/hat crown", S)))  # the lodge says no: no note
+    assert got == {"status": "refused", "error": "no such hat"} and len(phone.after(0)) == before[1]
+def three_wolt_group(phone):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "commie", "astre", "otto")]
+    thread = asyncio.run(phone.on_send(opener("/group-open @commie @otto Dam review\nfirst words")))["message_id"]
+    slot = lambda w: phone.route_of({"thread": uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + w).hex, "wolt": w})
+    for w in ("commie", "otto"):  # their slots, as the first delivery makes them
+        phone.keep(uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + w).hex, w, parent=thread)
+    return thread, slot
+
+
+def test_the_lead_adds_a_wolt_who_reads_nothing_from_before_it_joined(phone):
+    thread, slot = three_wolt_group(phone)
+    S = "softie-open-chat-123456"
+    phone.append("human", email=ME, text="a secret before astre joined", thread=thread)
+    got = asyncio.run(phone.on_send(notification(slot("softie"), "/group-add @astre", S)))
+    assert got["status"] == "delivered"
+    assert group_of(phone, thread)["members"] == ["softie", "commie", "otto", "astre"]
+    note = phone.after(0)[-1]
+    assert note["text"] == "softie added astre" and note["meta"]["via"] == "softie (" + S + ")" and note["thread"] == thread
+    phone.CLIENT.events.clear()
+    m = phone.append("human", email=ME, text="@astre welcome", thread=thread)
+    asyncio.run(phone.group_delivery(phone.chat(thread), m))
+    said = [e[3]["text"] for e in phone.CLIENT.events if e[0] == "message" and e[1] == slot("astre")]
+    assert len(said) == 1 and "softie added astre" in said[0] and "welcome" in said[0]
+    assert "secret before" not in said[0] and "first words" not in said[0]
+    refusals = [(slot("commie"), "/group-add @astre", "commie-x-chat-123456", "only the group's lead adds a wolt"),
+                (slot("softie"), "/group-add @astre", S, "astre is in this group already"),
+                (slot("softie"), "/group-add @stranger", S, "no such wolt here: stranger"),
+                (slot("softie"), "/group-add astre", S, "use /group-add @wolt"),
+                (slot("softie"), "/group-add @astre", "", "/group-add works only from a wolt's named session")]
+    for route, line, session, error in refusals:
+        got = asyncio.run(phone.on_send(notification(route, line, session)))
+        assert got["status"] == "refused" and error in got["error"], (line, got)
+    phone.keep(thread, "softie", members=["softie", "commie", "otto", "astre", *(f"w{i}" for i in range(4))])
+    phone.wolts = lambda: [{"wolt": w, "owner": ME, "creature": "raccoon"} for w in ("softie", "late")]
+    assert "at most 8" in asyncio.run(phone.on_send(notification(slot("softie"), "/group-add @late", S)))["error"]
+
+
+def test_a_member_leaves_but_never_the_lead_or_below_two(phone):
+    thread, slot = three_wolt_group(phone)
+    got = asyncio.run(phone.on_send(notification(slot("otto"), "/group-leave", "otto-x-chat-123456")))
+    assert got["status"] == "delivered" and phone.after(0)[-1]["text"] == "otto left"
+    assert group_of(phone, thread)["members"] == ["softie", "commie"]
+    after = asyncio.run(phone.on_send(notification(slot("otto"), "@softie still here?", "otto-x-chat-123456")))
+    assert after == {"status": "refused", "error": "not in this group"}  # #69's check: the old route is closed
+    lead = asyncio.run(phone.on_send(notification(slot("softie"), "/group-leave", "softie-open-chat-123456")))
+    assert "the lead cannot leave" in lead["error"]
+    last = asyncio.run(phone.on_send(notification(slot("commie"), "/group-leave", "commie-x-chat-123456")))
+    assert "at least 2 wolts" in last["error"] and group_of(phone, thread)["members"] == ["softie", "commie"]
+    own, _ = new_chat(phone)
+    got = asyncio.run(phone.on_send(notification(phone.route_of(own), "/group-leave", "softie-open-chat-123456")))
+    assert got["status"] == "refused"  # not a group route
+
+
+def test_a_wolt_whose_whole_answer_is_a_reaction_is_no_longer_working(phone):
+    c, _ = new_chat(phone)
+    S = "softie-react-chat-123456"
+    c = phone.keep(c["thread"], "softie", chosen=True, session=S)
+    m = phone.append("human", email=ME, text="did it work?", thread=c["thread"])
+    asyncio.run(phone.hand_in(c, m))
+    assert phone.state(0)["working_in"] == {"softie": [c["thread"]]}
+    refused = asyncio.run(phone.on_send(notification(phone.route_of(c), "/react nothing-here 👍", S)))
+    assert refused["status"] == "refused" and phone.state(0)["working_in"] == {"softie": [c["thread"]]}
+    assert asyncio.run(phone.on_send(notification(phone.route_of(c), "/react last 👍", S)))["status"] == "delivered"
+    assert phone.state(0)["working_in"] == {}
+
+
+def working(phone, c):
+    phone.keep(c["thread"], c["wolt"], working_until=time.time() + 300)  # as hand_in marks it
+    assert phone.state(0)["working_in"] == {c["wolt"]: [c.get("parent", c["thread"])]}
+
+
+@pytest.mark.parametrize("line", ["/rename Dam plans", "/hat beret", "/group-open @commie Dam review\nfirst words", "/page-change"])
+def test_a_wolt_whose_whole_answer_is_an_action_line_is_no_longer_working(phone, tmp_path, line):
+    phone.CLIENT.welcome = {"features": ["from_wolt"]}
+    phone.set_look = lambda wolt, look: (200, {"ok": True})
+    c, _ = new_chat(phone)
+    S = "softie-act-chat-123456"
+    c = phone.keep(c["thread"], "softie", chosen=True, session=S)
+    if line == "/page-change":
+        (tmp_path / "plan.html").write_text("<title>Plan</title><p>First</p>")
+        frame = dict(notification(phone.route_of(c), "here", S), method="document", filename="plan.html", path=str(tmp_path / "plan.html"))
+        line = "/page-change " + asyncio.run(phone.on_send(frame))["message_id"] + ' {"value":5}'
+    working(phone, c)
+    assert asyncio.run(phone.on_send(notification(phone.route_of(c), line, S)))["status"] == "delivered"
+    assert phone.state(0)["working_in"] == {}
+
+
+@pytest.mark.parametrize("who,line", [("softie", "/group-add @astre"), ("otto", "/group-leave")])
+def test_a_member_whose_whole_answer_is_a_group_change_is_no_longer_working(phone, who, line):
+    thread, slot = three_wolt_group(phone)
+    c = phone.keep(uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + who).hex, who, parent=thread)
+    working(phone, c)
+    assert asyncio.run(phone.on_send(notification(slot(who), line, who + "-x-chat-123456")))["status"] == "delivered"
+    assert phone.state(0)["working_in"] == {}
+
+
 def test_voice_upload_and_playback(door):
     phone, ask = door
     cookie = log_in(phone, ask)
@@ -624,7 +1086,7 @@ def test_voice_upload_and_playback(door):
     assert (status, headers["Content-Type"], data) == (200, "audio/ogg", b"OggS-note")
 
 
-def test_sessions_apps_status_history_routes(door, monkeypatch):
+def test_sessions_and_apps_routes(door, monkeypatch):
     import io
     phone, ask = door
     cookie = log_in(phone, ask)
@@ -644,9 +1106,6 @@ def test_sessions_apps_status_history_routes(door, monkeypatch):
         return json.loads(body)
     assert read("/api/apps")["apps"][0]["url"] == "https://example.test/apps/desk"
     assert [s["name"] for s in read("/api/sessions?wolt=softie")["sessions"]] == ["one"]
-    for now in ("starting", "done", "done"):
-        phone.log_status("softie", phone.check_status({"now": now}))
-    assert [r["text"] for r in read("/api/status/history?wolt=softie")["history"]] == ["done", "starting"]
 
 
 def test_phone_push_subscription_and_closed_page_delivery(door, monkeypatch):
@@ -717,7 +1176,7 @@ def test_process_killed_after_admission_recovers_root_and_pending_message(phone,
     m = phone.after(0)[0]
     assert phone.chat(m["id"])["wolt"] == "softie"
     asyncio.run(phone.drain_thread(m["id"]))
-    assert [e[0] for e in phone.CLIENT.events] == ["command", "message"]
+    assert [e[0] for e in phone.CLIENT.events] == ["message"]
     with phone.db() as conn:
         assert conn.execute("select count(*) from delivery").fetchone()[0] == 0
 
@@ -776,7 +1235,7 @@ def test_lodge_socket_restarts_before_receipt(phone, tmp_path):
         path = str(Path(short.name) / "sock")
         async def lodge(reader, writer):
             await reader.readline()
-            writer.write(b'{"type":"welcome","v":1,"commands":[],"features":[]}\n')
+            writer.write(b'{"type":"welcome","v":1,"commands":[],"features":["session_follow_guard"]}\n')
             await writer.drain()
             frame = json.loads(await reader.readline())
             received.append(frame)
@@ -1025,6 +1484,36 @@ def test_no_key_on_its_own_computer_opens_nothing_through_the_tunnel(door, edge)
     assert ask("GET", "/api/state", **THROUGH)[0] == 200  # the edge's sign-in is still the way in from outside
 
 
+def test_on_this_computer_a_write_without_the_browsers_word_is_refused(door):
+    phone, ask = door
+    c, _ = new_chat(phone)
+    writes = [("/api/messages", {"text": "hi", "who": {"softie": "in"}}), ("/api/rename", {"thread": c["thread"], "name": "x"}),
+              ("/api/react", {"id": c["thread"], "emoji": "👍"}),
+              (f"/api/files?thread={c['thread']}&name=a.txt&size=3", b"abc"), (f"/api/voice?thread={c['thread']}", b"ogg")]
+    before = len(phone.after(0))
+    for path, body in writes:
+        status, _, raw = ask("POST", path, body, **{"Sec-Fetch-Site": None})  # curl, a script, a wolt posting as the owner
+        assert status == 403 and "A wolt: use your own lines" in json.loads(raw)["error"], path
+    assert len(phone.after(0)) == before and phone.state(0)["names"] == {}
+    assert ask("GET", "/api/state", **{"Sec-Fetch-Site": None})[0] == 200  # reads are unchanged
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "x"}, **{"Sec-Fetch-Site": "same-origin"})[0] == 200
+    assert ask("POST", "/api/messages", {"text": "hi", "who": {"softie": "in"}, "cid": "s1"}, **{"Sec-Fetch-Site": "same-origin"})[0] == 200
+    files = ask("POST", f"/api/files?thread={c['thread']}&name=a.txt&size=3", b"abc", **{"Sec-Fetch-Site": "same-origin"})
+    assert files[0] == 200
+
+
+def test_through_the_tunnel_writes_are_as_before_with_or_without_the_header(door, edge):
+    phone, ask = door
+    own = {"Origin": "https://native-phone.example.com", **THROUGH}
+    c, _ = new_chat(phone)
+    for extra in ({}, {"Sec-Fetch-Site": "same-origin"}):
+        assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "n" + str(len(extra))}, **own, **extra)[0] == 200
+        assert ask("POST", f"/api/files?thread={c['thread']}&name=a.txt&size=3", b"abc", **own, **extra)[0] == 200
+        assert ask("POST", "/api/messages", {"text": "hi", "who": {"softie": "in"}, "cid": "t" + str(len(extra))}, **own, **extra)[0] == 200
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "z"}, **THROUGH)[0] == 200  # no Origin, no header: as before
+    assert ask("POST", "/api/rename", {"thread": c["thread"], "name": "z"}, **{**own, "Sec-Fetch-Site": "cross-site"})[0] == 403
+
+
 def test_through_the_tunnel_only_the_phones_own_page_can_write(door, edge):
     phone, ask = door
     body = {"text": "hi", "who": {"softie": "in"}}
@@ -1206,3 +1695,494 @@ def test_the_page_gets_each_wolts_hat_and_nothing_else_of_its_look(phone):
     s = phone.state(0)
     assert s["looks"] == {"softie": {"hat": "beret"}}
     assert all("look" not in w for w in s["members"]["wolts"])
+
+
+def test_new_session_with_engine_label_switches_chat_and_next_delivery(phone):
+    c, _ = new_chat(phone, "commie")
+    old = "commie-chunky-birch-123abc"
+    new = "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, session=old, next="commie-stale-route-999aaa")
+    line = f"🪵 new session for commie (claude/opus)\nhttps://lodge.example/tui?session={new}"
+    assert phone.lodge_line(phone.chat(c["thread"]), line) == (f"New session: {new}", "new")
+    updated = phone.chat(c["thread"])
+    assert updated["session"] == new and updated.get("next") is None
+    m = phone.append("human", None, email=ME, text="continue", thread=c["thread"])
+    asyncio.run(phone.hand_in(updated, m))
+    events = phone.CLIENT.events
+    assert not any(k == "selection" and b.get("action", "").endswith(old) for k, _, _, b in events)
+    assert any(k == "message" and b["text"] == "continue" for k, _, _, b in events)
+
+
+def test_new_session_notice_for_another_wolt_does_not_change_binding(phone):
+    c, _ = new_chat(phone, "commie")
+    old = "commie-chunky-birch-123abc"
+    phone.keep(c["thread"], c["wolt"], session=old)
+    text = "🪵 new session for Softie (claude/opus)\nhttps://lodge.example/tui?session=softie-sly-pine-123abc"
+    assert phone.lodge_line(phone.chat(c["thread"]), text) == (text, "")
+    assert phone.chat(c["thread"])["session"] == old
+
+
+def test_fresh_chat_hands_first_text_to_capable_lodge_as_one_message(phone):
+    phone.CLIENT.welcome = {"features": ["fresh_chat", "session_follow_guard"]}
+    c, m = new_chat(phone)
+    asyncio.run(phone.hand_in(c, m))
+    assert phone.CLIENT.events == [("message", phone.route_of(c), ME, {"text": "hello", "fresh_wolt": "softie"})]
+    assert phone.chat(c["thread"])["chosen"] is True
+
+
+def test_fresh_chat_falls_back_to_new_then_text_on_older_lodge(phone):
+    phone.CLIENT.welcome = {"features": []}
+    c, m = new_chat(phone)
+    asyncio.run(phone.hand_in(c, m))
+    events = phone.CLIENT.events
+    assert [kind for kind, _, _, _ in events] == ["command", "message"]
+    assert events[0][3]["name"] == "new"
+    assert events[1][3]["text"] == "hello"
+    assert "fresh_wolt" not in events[1][3]
+
+
+def test_old_lodge_accepts_existing_direct_text_without_guard(phone):
+    phone.CLIENT.welcome = {"features": []}
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, session="softie-trial-chat-abcdef")
+    message = phone.append("human", None, email=ME, text="hello again", thread=c["thread"])
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    assert phone.CLIENT.events[-1][3]["text"] == "hello again"
+
+
+def test_expired_switch_holds_followup_until_new_selection(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, session="softie-trial-chat-abcdef",
+               switch_event="lost", switch_started=time.time()-31)
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+    with pytest.raises(phone.RefusedDelivery):
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    updated = phone.chat(c["thread"])
+    assert not updated.get("switch_event") and updated.get("switch_uncertain")
+    assert not phone.CLIENT.events
+    assert any("Check Sessions" in t for t in texts(phone, c["thread"]))
+
+
+def test_full_session_switch_confirmation_with_engine_label_updates_without_ack(phone):
+    c, _ = new_chat(phone, "commie")
+    old, new = "commie-chunky-birch-123abc", "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], session=old, next=old)
+    text = f"🪵 now talking to 🦝 Commie ({new}, claude/opus)\nyour next message goes there."
+    assert phone.lodge_line(phone.chat(c["thread"]), text) == (f"Now talking to {new}", "switch")
+    assert phone.chat(c["thread"])["session"] == new
+    assert phone.lodge_line(phone.chat(c["thread"]), text) == ("", "")
+
+
+def test_session_switch_confirmation_for_other_wolt_keeps_current_binding(phone):
+    c, _ = new_chat(phone, "commie")
+    old = "commie-chunky-birch-123abc"
+    phone.keep(c["thread"], c["wolt"], session=old)
+    text = "now talking to softie-sly-pine-123abc"
+    assert phone.lodge_line(phone.chat(c["thread"]), text) == (text, "")
+    assert phone.chat(c["thread"])["session"] == old
+
+
+def test_opener_receipt_names_queued_session_without_selecting_it_early(phone):
+    from connector_contract import Reply
+    c, _ = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], opener_event=f"phone:{c['thread']}:{c['thread']}")
+    frame = {"type": "say", "event": f"phone:{c['thread']}:{c['thread']}",
+             "route": {"chat_id": phone.route_of(c)},
+             "reply": connector_protocol.reply_to_wire(Reply(f"🪵 opener queued for {name}"))}
+    asyncio.run(phone.on_say(frame))
+    asyncio.run(phone.on_say(frame))
+    assert not phone.chat(c["thread"]).get("session")
+    notes = [m for m in phone.after(0) if m.get("thread") == c["thread"] and m.get("meta", {}).get("note") == "queued"]
+    assert len(notes) == 1 and notes[0]["meta"]["queued_session"] == name
+    assert not notes[0]["meta"].get("session")
+    phone.lodge_line(phone.chat(c["thread"]), f"🪵 {name} notified\nhttps://lodge.example/tui?session={name}")
+    assert phone.chat(c["thread"])["session"] == name
+
+
+def test_fresh_chat_waits_for_a_connection_instead_of_refusing(phone):
+    phone.CLIENT.welcome = None
+    c, m = new_chat(phone)
+    with pytest.raises(phone.AwaitReceipt):
+        asyncio.run(phone.hand_in(c, m))
+    assert phone.CLIENT.events == []
+    assert not phone.chat(c["thread"]).get("chosen")
+
+
+def test_selection_edit_without_route_updates_the_exact_chat(phone):
+    from connector_contract import Reply
+    c, _ = new_chat(phone, "commie")
+    other, _ = new_chat(phone, "commie")
+    old, new = "commie-chunky-birch-123abc", "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], session=old)
+    phone.keep(other["thread"], other["wolt"], session=old)
+    frame = {"event": f"phone:{c['thread']}:talk-test", "reply": connector_protocol.reply_to_wire(
+        Reply(f"🪵 now talking to 🦝 Commie ({new}, claude/opus)\nyour next message goes there."))}
+    asyncio.run(phone.on_edit(frame))
+    assert phone.chat(c["thread"])["session"] == new
+    assert phone.chat(other["thread"])["session"] == old
+
+
+def test_followup_waits_until_fresh_opener_has_a_session(phone):
+    c, _ = new_chat(phone, "commie")
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True, opener_started=time.time())
+    message = phone.append("human", None, email=ME, text="and another thing", thread=c["thread"])
+    name = "commie-dusty-elm-960cdc"
+    async def run():
+        token = phone.DELIVERY_N.set(90210)
+        try:
+            pending = asyncio.create_task(phone.hand_in(phone.chat(c["thread"]), message))
+            await asyncio.sleep(0.05)
+            assert not phone.CLIENT.events
+            phone.keep(c["thread"], c["wolt"], session=name)
+            await pending
+        finally:
+            phone.DELIVERY_N.reset(token)
+    asyncio.run(run())
+    [(kind, _, _, body)] = phone.CLIENT.events
+    assert kind == "message" and body["text"] == "and another thing"
+    assert body["reply_to"]["text"].endswith("session=" + name)
+
+
+def test_lost_opener_receipt_does_not_resend_it_as_an_ordinary_message(phone):
+    c, message = new_chat(phone, "commie")
+    seen = []
+    async def event(kind, route, sender, body, eid):
+        seen.append((kind, body, eid))
+        return "pending" if len(seen) == 1 else "duplicate"
+    phone.CLIENT.event = event
+    token = phone.DELIVERY_N.set(90211)
+    try:
+        with pytest.raises(phone.AwaitReceipt):
+            asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+        phone.keep(c["thread"], c["wolt"], session="commie-dusty-elm-960cdc")
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    finally:
+        phone.DELIVERY_N.reset(token)
+    assert len(seen) == 2 and seen[0] == seen[1]
+    assert seen[0][0] == "message" and seen[0][1]["fresh_wolt"] == "commie"
+
+
+def test_late_opener_wake_does_not_undo_a_newer_session_choice(phone):
+    c, _ = new_chat(phone, "commie")
+    opener, chosen = "commie-dusty-elm-960cdc", "commie-chunky-birch-123abc"
+    phone.keep(c["thread"], c["wolt"], session=chosen, opener_expected=opener)
+    text = f"🪵 {opener} notified\nhttps://lodge.example/tui?session={opener}"
+    line, note = phone.lodge_line(phone.chat(c["thread"]), text)
+    assert note == "lodge" and "still talks to" in line
+    assert phone.chat(c["thread"])["session"] == chosen
+
+
+def test_late_opener_wake_without_its_lost_receipt_preserves_the_newer_choice(phone):
+    c, _ = new_chat(phone, "commie")
+    opener, chosen = "commie-dusty-elm-960cdc", "commie-chunky-birch-123abc"
+    phone.keep(c["thread"], c["wolt"], session=chosen, opener_pending=True)
+    text = f"🪵 {opener} notified\nhttps://lodge.example/tui?session={opener}"
+    line, note = phone.lodge_line(phone.chat(c["thread"]), text)
+    assert note == "lodge" and "still talks to" in line
+    assert phone.chat(c["thread"])["session"] == chosen
+
+
+def test_session_action_lost_receipt_does_not_claim_nothing_changed(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, session="softie-a-b-1234")
+    async def lost(*args):
+        return "pending"
+    phone.CLIENT.event = lost
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    phone.LOOP = loop
+    try:
+        assert phone.session_action(c["thread"], "new") == (200, {"ok": True})
+        for _ in range(100):
+            if any("Couldn't confirm" in text for text in texts(phone, c["thread"])):
+                break
+            threading.Event().wait(.01)
+        assert any("Check Sessions before retrying" in text for text in texts(phone, c["thread"]))
+        assert not any("Nothing changed" in text for text in texts(phone, c["thread"]))
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+
+
+def test_refused_opener_clears_pending_and_tells_owner_to_resend(phone):
+    from connector_contract import Reply
+    c, _ = new_chat(phone, "commie")
+    event = f"phone:{c['thread']}:{c['thread']}"
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True, opener_event=event)
+    frame = {"event": event, "route": {"chat_id": phone.route_of(c)},
+             "reply": connector_protocol.reply_to_wire(Reply("🪵 not queued for commie: mailbox_pending"))}
+    asyncio.run(phone.on_say(frame))
+    updated = phone.chat(c["thread"])
+    assert not updated.get("chosen") and not updated.get("opener_pending")
+    assert any("Send the message again" in text for text in texts(phone, c["thread"]))
+
+
+def test_opener_refused_before_transport_receipt_does_not_restore_pending(phone):
+    from connector_contract import Reply
+    c, message = new_chat(phone, "commie")
+    async def event(kind, route, sender, body, eid):
+        await phone.on_say({"event": eid, "route": route,
+                             "reply": connector_protocol.reply_to_wire(Reply("🪵 not queued for commie: mailbox_pending"))})
+        return "accepted"
+    phone.CLIENT.event = event
+    asyncio.run(phone.hand_in(c, message))
+    updated = phone.chat(c["thread"])
+    assert not updated.get("chosen") and not updated.get("opener_pending")
+    assert any("Send the message again" in text for text in texts(phone, c["thread"]))
+
+
+@pytest.mark.parametrize("entry", ["native", "typed"])
+def test_followup_waits_for_new_session_confirmation_from_either_entry(phone, monkeypatch, entry):
+    from connector_contract import Reply
+    c, _ = new_chat(phone, "commie")
+    old, new = "commie-chunky-birch-123abc", "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, session=old)
+    events = []
+    async def event(kind, route, sender, body, eid):
+        events.append((kind, route, body, eid))
+        return "accepted"
+    phone.CLIENT.event = event
+    async def run():
+        monkeypatch.setattr(phone, "LOOP", asyncio.get_running_loop())
+        if entry == "native":
+            assert phone.session_action(c["thread"], "new") == (200, {"ok": True})
+            await asyncio.sleep(.05)
+        else:
+            command = phone.append("human", None, email=ME, text="/new", thread=c["thread"])
+            await phone.hand_in(phone.chat(c["thread"]), command)
+        assert len(events) == 1 and phone.chat(c["thread"]).get("switch_event")
+        message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+        token = phone.DELIVERY_N.set(90212)
+        try:
+            pending = asyncio.create_task(phone.hand_in(phone.chat(c["thread"]), message))
+            await asyncio.sleep(.05)
+            assert len(events) == 1  # nothing is addressed to the old session while the switch is pending
+            eid = events[0][3]
+            await phone.on_say({"event": eid, "route": {"chat_id": phone.route_of(c)}, "reply": connector_protocol.reply_to_wire(
+                Reply(f"🪵 new session for commie (claude/opus)\nhttps://lodge.example/tui?session={new}"))})
+            await pending
+        finally:
+            phone.DELIVERY_N.reset(token)
+    asyncio.run(run())
+    assert len(events) == 2 and events[-1][2]["reply_to"]["text"].endswith("session=" + new)
+
+
+def test_late_guarded_inbox_notification_preserves_newer_selection(phone):
+    c, _ = new_chat(phone, "commie")
+    old, chosen = "commie-dusty-elm-960cdc", "commie-chunky-birch-123abc"
+    phone.keep(c["thread"], c["wolt"], session=chosen)
+    line = f"🪵 {old} notified\nhttps://lodge.example/tui?session={old}\n[phone-was:{old}]"
+    message, note = phone.lodge_line(phone.chat(c["thread"]), line)
+    assert note == "lodge" and "still talks to" in message
+    assert phone.chat(c["thread"])["session"] == chosen
+
+
+def test_guarded_inbox_notification_follows_when_selection_is_unchanged(phone):
+    c, _ = new_chat(phone, "commie")
+    old, new = "commie-chunky-birch-123abc", "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], session=old)
+    line = f"🪵 {new} notified\nhttps://lodge.example/tui?session={new}\n[phone-was:{old}]"
+    assert phone.lodge_line(phone.chat(c["thread"]), line) == (f"Now talking to {new}", "switch")
+    assert phone.chat(c["thread"])["session"] == new
+
+
+def test_normal_direct_text_requests_session_follow_guard(phone):
+    c, _ = new_chat(phone, "commie")
+    phone.keep(c["thread"], c["wolt"], chosen=True, session="commie-chunky-birch-123abc")
+    message = phone.append("human", None, email=ME, text="hello", thread=c["thread"])
+    observed = []
+    async def event(kind, route, sender, body, eid):
+        observed.append(body)
+        return "accepted"
+    phone.CLIENT.event = event
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    assert observed[0]["guard_session"] is True
+
+
+def test_accepted_opener_with_no_handler_response_times_out_without_sending_followup(phone, monkeypatch):
+    c, _ = new_chat(phone)
+    event = f"phone:{c['thread']}:{c['thread']}"
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True, opener_event=event)
+    async def no_wait(_):
+        pass
+    monkeypatch.setattr(phone.asyncio, "sleep", no_wait)
+    asyncio.run(phone.watch_opener(c["thread"], event))
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_pending") and updated.get("switch_uncertain")
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+    with pytest.raises(phone.RefusedDelivery):
+        asyncio.run(phone.hand_in(updated, message))
+    assert not phone.CLIENT.events
+    assert any("Check Sessions" in t for t in texts(phone, c["thread"]))
+
+
+def test_untagged_wake_failure_fences_pending_opener(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True, opener_event="opener")
+    phone.lodge_line(phone.chat(c["thread"]),
+                     "🪵 your mail for softie is waiting, but softie can't wake now: earlier start unconfirmed")
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_pending") and updated.get("switch_uncertain")
+
+
+def test_new_command_can_recover_pending_opener_without_waiting(phone):
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], c["wolt"], chosen=True, opener_pending=True,
+               opener_started=time.time(), opener_event="lost")
+    message = phone.append("human", None, email=ME, text="/new", thread=c["thread"])
+    asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    assert phone.CLIENT.events[-1][0] == "command"
+    assert phone.CLIENT.events[-1][3]["name"] == "new"
+    assert not phone.chat(c["thread"]).get("opener_pending")
+
+
+def test_late_switch_answer_does_not_override_a_newer_switch(phone):
+    from connector_contract import Reply
+    c, _ = new_chat(phone, "commie")
+    old = "commie-chunky-birch-123abc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, session=old, switch_event="newer", switch_started=time.time())
+    text = "🪵 new session for commie (claude/opus)\nhttps://lodge.example/tui?session=commie-dusty-elm-960cdc"
+    frame = {"event": "older", "route": {"chat_id": phone.route_of(c)}, "reply": connector_protocol.reply_to_wire(Reply(text))}
+    asyncio.run(phone.on_say(frame))
+    assert phone.chat(c["thread"])["session"] == old
+    assert phone.chat(c["thread"])["switch_event"] == "newer"
+
+
+def test_queued_opener_survives_slow_wake_and_routes_followup(phone, monkeypatch):
+    from connector_contract import Reply
+    c, opener = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    async def accept_and_queue(kind, route, sender, body, eid):
+        await phone.on_say({"event": eid, "route": route,
+            "reply": connector_protocol.reply_to_wire(Reply(f"🪵 opener queued for {name}"))})
+        return "accepted"
+    phone.CLIENT.event = accept_and_queue
+    asyncio.run(phone.hand_in(c, opener))
+    pending = phone.chat(c["thread"])
+    assert pending.get("next") == name and not pending.get("opener_pending")
+    async def no_wait(_):
+        pass
+    monkeypatch.setattr(phone.asyncio, "sleep", no_wait)
+    asyncio.run(phone.watch_opener(c["thread"], pending["opener_event"]))
+    assert not any("Could not confirm" in t for t in texts(phone, c["thread"]))
+    phone.lodge_line(phone.chat(c["thread"]), f"🪵 {name} notified\nhttps://lodge.example/tui?session={name}")
+    assert phone.chat(c["thread"])["session"] == name
+    assert not phone.chat(c["thread"]).get("switch_uncertain")
+    phone.CLIENT.event = type(phone.CLIENT).event.__get__(phone.CLIENT)
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+    token = phone.DELIVERY_N.set(123456)
+    try:
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), message))
+    finally:
+        phone.DELIVERY_N.reset(token)
+    assert phone.CLIENT.events[-1][3]["reply_to"]["text"].endswith("session=" + name)
+
+
+def test_session_action_missing_chat_during_switch_returns_404(phone, monkeypatch):
+    c, _ = new_chat(phone)
+    phone.LOOP = object()
+    def missing(*args):
+        raise ValueError("chat no longer exists")
+    monkeypatch.setattr(phone, "begin_session_switch", missing)
+    assert phone.session_action(c["thread"], "new") == (404, {"error": "no such chat"})
+
+
+def test_followup_to_reserved_opener_waits_for_actual_wake(phone):
+    from connector_contract import Reply
+    c, opener = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    async def queue(kind, route, sender, body, eid):
+        await phone.on_say({"event": eid, "route": route,
+            "reply": connector_protocol.reply_to_wire(Reply(f"🪵 opener queued for {name}"))})
+        return "accepted"
+    phone.CLIENT.event = queue
+    asyncio.run(phone.hand_in(c, opener))
+    phone.CLIENT.event = type(phone.CLIENT).event.__get__(phone.CLIENT)
+    followup = phone.append("human", None, email=ME, text="second", thread=c["thread"])
+    token = phone.DELIVERY_N.set(654321)
+    try:
+        with pytest.raises(phone.AwaitReceipt):
+            asyncio.run(phone.hand_in(phone.chat(c["thread"]), followup))
+        assert not phone.CLIENT.events
+        phone.lodge_line(phone.chat(c["thread"]), f"🪵 {name} notified\nhttps://lodge.example/tui?session={name}")
+        asyncio.run(phone.hand_in(phone.chat(c["thread"]), followup))
+    finally:
+        phone.DELIVERY_N.reset(token)
+    assert phone.CLIENT.events[-1][3]["reply_to"]["text"].endswith("session=" + name)
+
+
+def test_two_followups_stay_queued_in_order_until_reserved_session_wakes(phone):
+    from connector_contract import Reply
+    c, opener = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    async def queue(kind, route, sender, body, eid):
+        await phone.on_say({"event": eid, "route": route,
+            "reply": connector_protocol.reply_to_wire(Reply(f"🪵 opener queued for {name}"))})
+        return "accepted"
+    phone.CLIENT.event = queue
+    asyncio.run(phone.hand_in(c, opener))
+    phone.CLIENT.event = type(phone.CLIENT).event.__get__(phone.CLIENT)
+    phone.append("human", "a", email=ME, text="one", thread=c["thread"], deliver=True)
+    phone.append("human", "b", email=ME, text="two", thread=c["thread"], deliver=True)
+    asyncio.run(phone.drain_thread(c["thread"]))
+    assert not phone.CLIENT.events
+    assert any("Waiting for the session" in t for t in texts(phone, c["thread"]))
+    with phone.db() as conn:
+        assert conn.execute("select count(*) from delivery where thread=?", (c["thread"],)).fetchone()[0] == 2
+        conn.execute("update delivery set due=0 where thread=?", (c["thread"],))
+    phone.lodge_line(phone.chat(c["thread"]), f"🪵 {name} notified\nhttps://lodge.example/tui?session={name}")
+    asyncio.run(phone.drain_thread(c["thread"]))
+    messages = [body for kind, _, _, body in phone.CLIENT.events if kind == "message"]
+    assert [body["text"] for body in messages] == ["one", "two"]
+    assert all(body["reply_to"]["text"].endswith("session=" + name) for body in messages)
+
+
+def test_typed_new_can_pass_followup_awaiting_reserved_session(phone):
+    c, _ = new_chat(phone, "commie")
+    phone.keep(c["thread"], c["wolt"], chosen=True, next="commie-dusty-elm-960cdc",
+               opener_waiting_wake=True, opener_wake_started=time.time())
+    phone.append("human", "a", email=ME, text="waiting", thread=c["thread"], deliver=True)
+    phone.append("human", "b", email=ME, text="/new", thread=c["thread"], deliver=True)
+    asyncio.run(phone.drain_thread(c["thread"]))
+    assert phone.CLIENT.events[0][0] == "command" and phone.CLIENT.events[0][3]["name"] == "new"
+
+
+def test_ended_reserved_opener_releases_followup_to_core(phone):
+    c, _ = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, next=name, opener_event="open-event",
+               opener_expected=name, opener_waiting_wake=True, opener_wake_started=time.time())
+    line = "🪵 your mail for commie is waiting, but commie can't wake now: the session it was sent to has ended; send it again to the wolt"
+    phone.lodge_line(phone.chat(c["thread"]), line)
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_waiting_wake") and not updated.get("switch_uncertain")
+    message = phone.append("human", None, email=ME, text="follow up", thread=c["thread"])
+    token = phone.DELIVERY_N.set(777777)
+    try:
+        asyncio.run(phone.hand_in(updated, message))
+    finally:
+        phone.DELIVERY_N.reset(token)
+    assert [event[0] for event in phone.CLIENT.events] == ["message"]
+    assert phone.CLIENT.events[0][3]["reply_to"]["text"].endswith("session=" + name)
+
+
+def test_unconfirmed_reserved_session_backstop_releases_queue_to_manual_recovery(phone):
+    c, _ = new_chat(phone, "commie")
+    name = "commie-dusty-elm-960cdc"
+    phone.keep(c["thread"], c["wolt"], chosen=True, next=name, opener_expected=name,
+               opener_waiting_wake=True, opener_wake_started=time.time()-181)
+    message = phone.append("human", "waiting-backstop", email=ME, text="follow up", thread=c["thread"], deliver=True)
+    async def run():
+        task = asyncio.create_task(phone.delivery_worker())
+        await asyncio.sleep(.15)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    asyncio.run(run())
+    updated = phone.chat(c["thread"])
+    assert not updated.get("opener_waiting_wake") and updated.get("switch_uncertain")
+    assert any("has not confirmed it started" in t for t in texts(phone, c["thread"]))
+    with phone.db() as conn:
+        assert conn.execute("select 1 from delivery_held where n=?", (message["n"],)).fetchone()

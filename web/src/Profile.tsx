@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { MessageCircle, SquarePen } from "lucide-react";
 import { Sheet, Grabber } from "./ui/Sheet";
 import { Action, Actions, Chip, Row, Section, Dot } from "./ui/parts";
+import { IconButton } from "./ui/Button";
+import { Face } from "./ui/Face";
 import type { Wolt } from "./room";
-import { Crown, Pause, Play, Plus, Shirt, Square, SquareTerminal, X } from "lucide-react";
-import { crown, setWolt } from "./Agents";
+import { Plus, Square, SquareTerminal, X } from "lucide-react";
 import { HatGrid, putFace, putLook } from "./HatShop";
 import { mix, woltColor, woltFace } from "./Message";
 import type { Msg, State } from "./room";
@@ -28,7 +29,6 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   // a lodge phone: pausing, crowning and removing are not wired to the lodge yet, so they stay off, and the hat
   // lives in its own row at the bottom rather than behind the face
   const lodge = !!onSession;
-  const [hats, setHats] = useState(false), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState("");
   const [tick, setTick] = useState(0);  // a busy wolt's line of lore changes every few seconds, like in the chats
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 2400); return () => clearInterval(t); }, []);
   if (!w && !p) return null;
@@ -52,65 +52,49 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
   const mayWolt = !!w && !guest && (state.me === state.host || w.owner === state.me);
   const mayHat = w ? mayWolt : p!.email === state.me && !guest;
   const hatNow = w ? woltHat(w.wolt, state.looks) || NO_HAT : (state.faces?.[p!.email] || "").replace(/^hat-/, "");
-  const act = async (f: () => Promise<string | null>) => { setBusy(true); setAsking(false); setNote((await f()) || ""); setBusy(false); };
-  const chip = "flex items-center gap-1.5 h-9 px-3 rounded-full border font-mono text-[12.5px] font-semibold cursor-pointer disabled:opacity-50";
-  const sec = "mt-4 mb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim";
+  const sec = "mt-4 mb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim";
   return <Sheet label={name} onClose={onClose} head={(bye) => <>
       <div className="flex-none px-4 pt-2 pb-3" style={{ background: `linear-gradient(${mix(color, "#ffffff", 0.78)}, transparent)` }}>
         <Grabber />
         <div className="flex items-center gap-3">
-          {/* tap the face for hats, when the hat is yours to change */}
-          <button type="button" disabled={!mayHat || lodge} onClick={() => setHats(!hats)} aria-expanded={mayHat ? hats : undefined} aria-label={mayHat ? `${name}'s hat` : undefined}
-            className={`relative flex-none p-0 border-0 bg-transparent ${mayHat && !lodge ? "cursor-pointer active:scale-95 transition-transform" : "cursor-default"} ${m?.busy ? "" : "idle-bob"}`}>
+          {/* the hat is changed in its own row further down (lodge phone), not behind the face */}
+          <span className={`relative flex-none ${m?.busy ? "" : "idle-bob"}`}>
             <img src={face} alt="" className={`pixel block w-[72px] h-[72px] ${m?.busy ? "gnaw-img" : ""}`} />
-            {mayHat && !lodge && <span className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 grid place-items-center rounded-full border-2 border-paper ${hats ? "bg-acc text-white" : "bg-white text-acc"} shadow`}><Shirt size={12} /></span>}
-          </button>
+          </span>
           <div className="min-w-0 flex-1">
             <div className="font-mono font-bold text-lg truncate" style={{ color }}>{name}{w && state.main === w.wolt && <span className="ml-1 text-acc text-base" title="main agent">★</span>}</div>
-            <div className="font-mono text-[12px] text-dim truncate">
-              {w ? <>{w.creature} · {keeper ? <button type="button" onClick={() => onPick("p:" + keeper.email)} className="p-0 border-0 bg-transparent font-mono text-[12px] text-acc cursor-pointer">{keeper.name}'s</button> : "a guest's"} wolt{state.main === w.wolt ? " · main agent" : ""}</>
+            <div className="font-mono text-small text-dim truncate">
+              {w ? <>{w.creature} · {keeper ? <button type="button" onClick={() => onPick("p:" + keeper.email)} className="p-0 border-0 bg-transparent font-mono text-small text-acc cursor-pointer">{keeper.name}'s</button> : "a guest's"} wolt{state.main === w.wolt ? " · main agent" : ""}</>
                 : p!.email === state.me ? "you" : p!.guest ? "guest" : "human"}
             </div>
-            <div className="mt-1 font-mono text-[12px]">
+            <div className="mt-1 font-mono text-small">
               {m ? (m.busy ? <span key={tick} className="lore new font-semibold">{verbs(w!.creature)[(tick + w!.wolt.length) % verbs(w!.creature).length]}</span> : <span className={m.awake ? "text-go" : "text-dim"}>● {m.word}</span>)
                 : <span className="text-dim">{last ? `last said something ${ago(last.at)}` : "hasn't said anything yet"}</span>}
               {m && last && <span className="text-dim"> · last spoke {ago(last.at)}</span>}
             </div>
           </div>
-          <button type="button" aria-label="Close" onClick={bye} className="flex-none self-start w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
+          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={bye} className="self-start" />
         </div>
       </div>
     </>}>{() => <>
         {w && lodge && <WoltMore w={w} color={color} hat={hatNow} onMessage={onMessage} onNewChat={onNewChat} />}
-        {mayWolt && !lodge && <div className="flex flex-wrap gap-2 pt-1">
-          {mayWolt && <button type="button" disabled={busy} onClick={() => act(() => setWolt(w!.wolt, w!.paused ? "on" : "paused"))}
-            className={`${chip} border-line bg-white ${w!.paused ? "text-acc" : "text-ink"}`}>{w!.paused ? <><Play size={15} />Bring back</> : <><Pause size={15} />Pause</>}</button>}
-          {mayWolt && state.me === state.host && state.main !== undefined && <button type="button" disabled={busy} onClick={() => act(() => crown(state.main === w!.wolt ? null : w!.wolt))}
-            className={`${chip} ${state.main === w!.wolt ? "border-acc bg-[#f6e2d6] text-acc" : "border-line bg-white text-ink"}`}><Crown size={15} />{state.main === w!.wolt ? "Main agent ✓" : "Make main agent"}</button>}
-          {mayWolt && (asking
-            ? <><button type="button" disabled={busy} onClick={() => act(async () => { const r = await setWolt(w!.wolt, "removed"); if (!r) onClose(); return r; })} className={`${chip} border-acc bg-acc text-white`}>Remove {w!.wolt}</button>
-              <button type="button" onClick={() => setAsking(false)} className={`${chip} border-line bg-white text-dim`}>Keep</button></>
-            : <button type="button" onClick={() => setAsking(true)} aria-label={`Remove ${w!.wolt}`} className={`${chip} border-line bg-white text-dim`}><X size={15} />Remove</button>)}
-        </div>}
         {w && onSession && <Sessions wolt={w.wolt} pick={(s) => onSession(w.wolt, s)} />}
         {w && lodge && <WoltAbout w={w} />}
-        {w?.paused && <p className="mt-2 text-[12.5px] text-dim">Paused: it hears nothing in this room, a tag included, and can't post.</p>}
-        {hats && !lodge && <div className="-mx-4 mt-2"><HatGrid off={w ? NO_HAT : ""} hat={hatNow} put={(h) => (w ? putLook(w.wolt, state.looks?.[w.wolt], h) : putFace(h))} /></div>}
-        {note && <p className="mt-1 text-xs text-acc">{note}</p>}
+        {w?.paused && <p className="mt-2 text-note text-dim">Paused: it hears nothing in this room, a tag included, and can't post.</p>}
         {working.length > 0 && <>
           <div className={sec}>Working on it now</div>
           {working.map((t) => { const r = byId.get(t); return <button type="button" key={t || "main"} onClick={() => t && onOpen(t)}
-            className="w-full flex items-center gap-2 py-2 px-2.5 mb-1 rounded-xl border border-line bg-[#fffdf6] gnaw-row text-left cursor-pointer">
-            {t && <ThreadHat id={t} className="w-5 h-5" />}<span className="flex-1 min-w-0 truncate font-mono text-[13px] font-semibold">{t ? threadTitle(r) : "a new chat"}</span><span className="lore font-mono text-[11px] font-semibold">gnawing…</span></button>; })}
+            className="w-full flex items-center gap-2 py-2 px-2.5 mb-1 rounded-xl border border-line bg-panel gnaw-row text-left cursor-pointer">
+            {t && <ThreadHat id={t} className="w-5 h-5" />}<span className="flex-1 min-w-0 truncate font-mono text-ui font-semibold">{t ? threadTitle(r) : "a new chat"}</span><span className="lore font-mono text-meta font-semibold">gnawing…</span></button>; })}
         </>}
         {wolts.length > 0 && <>
           <div className={sec}>Their wolts</div>
           <div className="flex flex-wrap gap-2">
             {wolts.map((x) => { const xm = mood(x, state); return <button type="button" key={x.wolt} onClick={() => onPick("w:" + x.wolt)}
               className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border border-line bg-white cursor-pointer">
-              <img src={woltFace(x.wolt, x.creature)} alt="" className={`pixel w-7 h-7 ${xm.busy ? "gnaw-img" : ""}`} />
-              <span className="font-mono text-[12.5px] font-semibold" style={{ color: woltColor(x.wolt, state.members.wolts) }}>{x.wolt}</span>
-              <span className={`font-mono text-[10.5px] ${xm.busy ? "lore font-semibold" : "text-dim"}`}>{xm.busy ? "gnawing…" : xm.word}</span></button>; })}
+              <Face src={woltFace(x.wolt, x.creature)} size="sm" busy={xm.busy} />
+              <span className="font-mono text-note font-semibold" style={{ color: woltColor(x.wolt, state.members.wolts) }}>{x.wolt}</span>
+              <span className={`font-mono text-label ${xm.busy ? "lore font-semibold" : "text-dim"}`}>{xm.busy ? "gnawing…" : xm.word}</span></button>; })}
           </div>
         </>}
         {/* a little more about them, for when the card is pulled up */}
@@ -119,8 +103,8 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           {[[String(mine.length), mine.length === 1 ? "message" : "messages"], [String(rows.length), rows.length === 1 ? "chat" : "chats"],
             [mine.length ? new Date(mine[0].at * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—", "first said hi"]].map(([n, l]) =>
             <div key={l} className="rounded-xl border border-line bg-white px-2 py-2 text-center">
-              <div className="font-mono font-bold text-[17px]" style={{ color }}>{n}</div>
-              <div className="font-mono text-[10.5px] text-dim">{l}</div></div>)}
+              <div className="font-mono font-bold text-title" style={{ color }}>{n}</div>
+              <div className="font-mono text-label text-dim">{l}</div></div>)}
         </div>
         <div className={sec}>Chats {name === "you" ? "" : "they're in"}</div>
         {rows.length === 0 && <p className="text-sm text-dim py-2">No chats yet.</p>}
@@ -128,10 +112,10 @@ export function Profile({ who, state, person, msgs, onOpen, onPick, onClose, onS
           className="w-full flex items-center gap-2.5 py-2 border-0 border-t border-line bg-transparent text-left cursor-pointer">
           <ThreadHat id={id} className="flex-none w-6 h-6" />
           <span className="flex-1 min-w-0">
-            <span className="block truncate font-mono text-[13px] font-semibold">{threadTitle(byId.get(id))}</span>
-            <span className="block truncate text-[12px] text-dim">{(x.text || (x.audio ? "voice note" : x.files?.length || x.file ? "a file" : "")).replace(/\s+/g, " ").slice(0, 90)}</span>
+            <span className="block truncate font-mono text-ui font-semibold">{threadTitle(byId.get(id))}</span>
+            <span className="block truncate text-small text-dim">{(x.text || (x.audio ? "voice note" : x.files?.length || x.file ? "a file" : "")).replace(/\s+/g, " ").slice(0, 90)}</span>
           </span>
-          <span className="flex-none font-mono text-[10.5px] text-dim">{ago(x.at)}</span>
+          <span className="flex-none font-mono text-label text-dim">{ago(x.at)}</span>
         </button>)}
         {lodge && mayHat && <>
           <div className={sec}>Hat</div>
@@ -165,21 +149,20 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
   const short = (n: string) => n.replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "");  // softie-fuzzy-dam-f56420: fuzzy-dam
   const since = (t: number) => { const s = Date.now() / 1000 - t; return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
   return <div className="mt-3">
-    <div className="mb-1 font-mono font-semibold text-[10.5px] tracking-[.08em] uppercase text-dim">Sessions{list ? ` · ${list.length}` : ""}</div>
-    {err ? <p className="text-[13px] text-dim">The lodge isn't answering.</p>
-      : !list ? <p className="text-[13px] text-dim">…</p>
-      : !list.length ? <p className="text-[13px] text-dim">No live session. Say something in its chat to start one.</p>
+    <div className="mb-1 font-mono font-semibold text-label tracking-[.08em] uppercase text-dim">Sessions{list ? ` · ${list.length}` : ""}</div>
+    {err ? <p className="text-ui text-dim">The lodge isn't answering.</p>
+      : !list ? <p className="text-ui text-dim">…</p>
+      : !list.length ? <p className="text-ui text-dim">No live session. Say something in its chat to start one.</p>
       : list.map((s) => <div key={s.name} className="flex items-center gap-2 py-2 border-t border-line">
         <button type="button" onClick={() => pick(s.name)} className="flex-1 min-w-0 p-0 border-0 bg-transparent text-left cursor-pointer active:opacity-60">
-          <span className="flex items-baseline gap-2"><b className="truncate font-mono text-[14.5px] text-acc">{short(s.name)}</b>{s.name === current && <span className="flex-none text-[10.5px] font-mono font-semibold text-white bg-acc rounded px-1">NOW</span>}<small className="ml-auto flex-none text-dim text-[12px]">{since(s.at)}</small></span>
-          <span className="block truncate text-[12.5px] text-dim">{s.title || s.summary || ""}</span>
+          <span className="flex items-baseline gap-2"><b className="truncate font-mono text-chat text-acc">{short(s.name)}</b>{s.name === current && <span className="flex-none text-label font-mono font-semibold text-white bg-acc rounded px-1">NOW</span>}<small className="ml-auto flex-none text-dim text-small">{since(s.at)}</small></span>
+          <span className="block truncate text-note text-dim">{s.title || s.summary || ""}</span>
         </button>
         {s.terminal && <a href={s.terminal} target="_blank" rel="noopener noreferrer" aria-label={`${s.name}: terminal`}
           className="flex-none w-9 h-9 grid place-items-center rounded-lg border border-line bg-white text-acc no-underline"><SquareTerminal size={17} /></a>}
         {asking === s.name
-          ? <button type="button" onClick={() => stop(s.name)} className="flex-none h-9 px-2.5 rounded-lg border border-acc bg-acc text-white font-mono text-[12px] font-semibold cursor-pointer">Stop?</button>
-          : <button type="button" disabled={stopping === s.name} onClick={() => setAsking(s.name)} aria-label={`${s.name}: stop`}
-            className="flex-none w-9 h-9 grid place-items-center rounded-lg border border-line bg-white text-dim cursor-pointer disabled:opacity-40"><Square size={15} /></button>}
+          ? <button type="button" onClick={() => stop(s.name)} className="flex-none h-9 px-2.5 rounded-lg border border-acc bg-acc text-white font-mono text-small font-semibold cursor-pointer">Stop?</button>
+          : <IconButton press="none" label={`${s.name}: stop`} size="md" tone="outline" disabled={stopping === s.name} onClick={() => setAsking(s.name)} icon={<Square size={15} />} />}
       </div>)}
     {note && <p className="mt-1 text-xs text-acc">{note}</p>}
   </div>;
@@ -190,29 +173,26 @@ function Sessions({ wolt, pick, current }: { wolt: string; pick: (name: string) 
 export function SessionSheet({ wolt, current, terminal, onPick, onNew, onClose }: {
   wolt: string; current: string; terminal?: string; onPick: (name: string) => void; onNew: () => void; onClose: () => void;
 }) {
-  return <div className="absolute inset-0 z-[1650]">
-    <div onClick={onClose} className="absolute inset-0 bg-[#18100a55] animate-[fadein_.15s_ease-out]" />
-    <div role="dialog" aria-label="Sessions" className="absolute inset-x-0 bottom-0 max-h-[85%] max-w-[640px] mx-auto flex flex-col bg-paper rounded-t-[18px] shadow-[0_-6px_24px_#18100a33] animate-[rise_.22s_cubic-bezier(.2,.8,.2,1)]">
+  return <Sheet label="Sessions" onClose={onClose} z="var(--z-index-sheet)" size="fit" bare still>{() => <>
       <div className="flex-none px-4 pt-2">
         <div className="w-10 h-[5px] rounded-full bg-line mx-auto mb-1" />
         <div className="flex items-center">
-          <b className="flex-1 font-mono text-[13px] text-dim tracking-wide">{wolt.toUpperCase()} · SESSIONS</b>
-          <button type="button" aria-label="Close" onClick={onClose} className="w-9 h-9 grid place-items-center border-0 bg-transparent text-dim cursor-pointer"><X size={18} /></button>
+          <b className="flex-1 font-mono text-ui text-dim tracking-wide">{wolt.toUpperCase()} · SESSIONS</b>
+          <IconButton press="none" label="Close" size="md" icon={<X size={18} />} onClick={onClose} />
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
         <div className="rounded-xl border border-line bg-white px-3 py-2.5">
-          <div className="text-[12px] text-dim">This chat talks to</div>
+          <div className="text-small text-dim">This chat talks to</div>
           <div className="flex items-center gap-2">
-            <b className="flex-1 min-w-0 truncate font-mono text-[14.5px] text-acc" title={current}>{current ? current.replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : "the lodge's pick"}</b>
-            {terminal && <a href={terminal} target="_blank" rel="noopener noreferrer" className="flex-none inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-paper text-acc text-[13px] font-semibold no-underline"><SquareTerminal size={16} />Terminal</a>}
+            <b className="flex-1 min-w-0 truncate font-mono text-chat text-acc" title={current}>{current ? current.replace(`${wolt}-`, "").replace(/-[0-9a-f]{6}$/, "") : "the lodge's pick"}</b>
+            {terminal && <a href={terminal} target="_blank" rel="noopener noreferrer" className="flex-none inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-paper text-acc text-ui font-semibold no-underline"><SquareTerminal size={16} />Terminal</a>}
           </div>
         </div>
-        <button type="button" onClick={onNew} className="mt-2 w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border-0 bg-acc text-white font-semibold text-[14.5px] cursor-pointer active:opacity-80"><Plus size={18} />New session</button>
+        <button type="button" onClick={onNew} className="mt-2 w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border-0 bg-acc text-white font-semibold text-chat cursor-pointer active:opacity-80"><Plus size={18} />New session</button>
         <Sessions wolt={wolt} pick={onPick} current={current} />
       </div>
-    </div>
-  </div>;
+    </>}</Sheet>;
 }
 
 // a lodge phone, the wolt's card: what drives it (harness, model), its hat, and the ways in: its chat or a new one
@@ -246,7 +226,7 @@ function WoltAbout({ w }: { w: Wolt }) {
   }, [w.wolt]);
   const about = (w.description || "").trim() || (w.role && !/ creature$/i.test(w.role) ? w.role : "");
   return <>
-    {about && <Section title="Who they are"><p className="m-0 text-[13.5px] border-l-[3px] border-acc pl-2.5">{about}</p></Section>}
+    {about && <Section title="Who they are"><p className="m-0 text-ui-lg border-l-[3px] border-acc pl-2.5">{about}</p></Section>}
     {apps.length > 0 && <Section title="Keeps" aside={`${apps.length} app${apps.length === 1 ? "" : "s"}`}>
       {apps.map((a) => <Row key={a.name} lead={<Dot state={a.running ? "awake" : "off"} />} title={<>{a.emoji && <span className="mr-1">{a.emoji}</span>}{a.name}</>}
         aside={a.running ? "up" : "down"} onClick={a.url ? () => window.open(a.url, "_blank", "noopener") : undefined} />)}

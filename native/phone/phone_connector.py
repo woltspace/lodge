@@ -61,9 +61,9 @@ GUIDE = Path(__file__).resolve().parent / "skill" / "SKILL.md"  # how to write h
 SESSION = re.compile(r"session=([A-Za-z0-9_.-]{1,128})")
 TAIL = re.compile(r"-[a-z]+-[a-z]+-[0-9a-f]{4,}$")  # {wolt}-{word}-{word}-{hex}
 PICKED = re.compile(r"active wolt set to \S+\. next message starts a session\.")
-NEW_SESSION = re.compile(r"\S+ (?:new session for|sent to|\S+ couldn't be woken — started a new conversation with) (\S+)\n(\S+)")
-NOTIFIED = re.compile(r"\S+ (\S+) notified(?:\n(\S+))?")  # the lodge with its inbox on: the mail reached this session
-SWITCHED = re.compile(r"\S+ now talking to .*\((\S+)\)(?:\n.*)?", re.S)
+NEW_SESSION = re.compile(r"\S+ (?:new session for|sent to|\S+ couldn't be woken — started a new conversation with) ([^\n]+)\n(\S+)")
+NOTIFIED = re.compile(r"\S+ (\S+) (?:notified|is busy; it gets your message when its current turn ends)(?:\n(\S+))?(?:\n\[phone-was:([A-Za-z0-9_.-]{0,128})\])?")  # the lodge with its inbox on: the mail reached this session
+SWITCHED = re.compile(r"\S+ now talking to .*\(([A-Za-z0-9_.-]+)(?:,\s*[^)]*)?\)(?:\n.*)?", re.S)
 TALKING = re.compile(r"now talking to (\S+)")  # the short answer to a pick, before the full line
 CHAT = re.compile(r"c_([0-9a-f]{32})_([A-Za-z0-9][A-Za-z0-9_-]{0,28})")
 
@@ -78,9 +78,28 @@ def owners() -> list[str]:
 
 # --- the chats ------------------------------------------------------------------------------
 
+class Closing(sqlite3.Connection):
+    """`with db() as conn` commits (or rolls back) and then closes. A plain connection stays open after its block
+    until the garbage collector finds it, and a busy connector runs out of file handles first."""
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 def db() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(DATA / "phone.db", timeout=10)
+    c = sqlite3.connect(DATA / "phone.db", timeout=10, factory=Closing)
+    try:
+        schema(c)
+    except BaseException:
+        c.close()
+        raise
+    return c
+
+
+def schema(c: sqlite3.Connection) -> None:
     c.execute("pragma journal_mode=wal")
     c.execute("create table if not exists messages(n integer primary key autoincrement, id text unique, cid text, at real, data text)")
     c.execute("create unique index if not exists messages_cid on messages(cid) where cid is not null")
@@ -102,11 +121,13 @@ def db() -> sqlite3.Connection:
     c.execute("""create table if not exists page_changes(page text,n integer,at real,by_who text,op text,
               primary key(page,n))""")
     c.execute("create table if not exists page_activity(page text primary key, first_n integer, due real)")
-    return c
+    c.execute("create table if not exists lodge_mail(n integer primary key, route text, writer text, text text)")
+    c.execute("create table if not exists wolt_actions(n integer primary key, wolt text, kind text, at real, key text, thread text, wakes integer)")
 
 
-def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, page_source=None, **fields) -> dict:
-    """One line in a chat. A message the page sends twice (its answer was lost) is the same message."""
+def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, page_source=None, also=None, **fields) -> dict:
+    """One line in a chat. A message the page sends twice (its answer was lost) is the same message. also(conn, m)
+    writes what must stand or fall with this line, in the same transaction; raising there writes nothing."""
     with LOCK, db() as c:
         if cid and (old := c.execute("select n, data from messages where cid=?", (cid,)).fetchone()):
             return {"n": old[0], **json.loads(old[1])}
@@ -146,7 +167,7 @@ def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, p
             group = json.loads(root[0]) if root else {}
             slots = [thread]
             if group.get("members"):
-                targets = group_targets(m.get("text", ""), group, lead=kind == "human")
+                targets = m["group_to"] if "group_to" in m else group_targets(m.get("text", ""), group, lead=kind == "human")
                 slots = [uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + w).hex for w in targets]
             for slot in slots:
                 row = c.execute("select data from chats where thread=?", (slot,)).fetchone()
@@ -155,6 +176,8 @@ def append(kind: str, cid: str | None = None, *, deliver=False, new_chat=None, p
                 c.execute("insert into delivery_routes values(?,?,?)", (n,slot,json.dumps(plan)))
         if kind == "wolt" and str(m.get("meta", {}).get("via", "")).startswith("notify"):
             c.execute("insert into pushes(n,endpoint) select ?,endpoint from subscriptions", (n,))
+        if also:
+            also(c, {"n": n, **m})
         return {"n": n, **m}
 
 
@@ -185,6 +208,24 @@ def keep(thread: str, wolt: str, **changes) -> dict:
         c.execute("insert into chats(thread, wolt, data) values(?,?,?) on conflict(thread) do update set data=excluded.data",
                   (thread, wolt, json.dumps(data)))
     return {"thread": thread, "wolt": wolt, **data}
+
+
+def answered(c: dict | None) -> None:
+    """A wolt whose whole answer is an action line (/react, /rename, /hat, ...) has answered: the chat stops showing it
+    as working. A wolt that acts and then keeps working shows as not working until its next words."""
+    if c:
+        keep(c["thread"], c["wolt"], working_until=None)
+
+
+def member_now(c: dict | None) -> bool:
+    """A group member's slot speaks for its wolt only while that wolt is in the group now and the group is open: its
+    route, or the uuid behind it, is not a pass that outlives a removal. Read under the lock that changes members, on
+    every way in and again just before every way out. Anything that isn't a member's slot passes."""
+    if not c or not c.get("parent"):
+        return True
+    with LOCK:
+        group = chat(c["parent"])
+        return bool(group) and not group.get("closed") and c["wolt"] in (group.get("members") or [])
 
 
 def route_of(c: dict) -> str:
@@ -294,22 +335,13 @@ PAGE_HTML = 300_000
 
 
 def check_status(d):
-    """A wolt's status as the phone shows it, or None. Words only (the page draws them as text): now, what it waits on
-    you for (a question and up to 4 answers to tap), next (up to 6)."""
+    """What a wolt says it is on, as the phone shows it (status.json's "now"), or None. Words only: the page draws them
+    as text."""
     if not isinstance(d, dict):
         return None
-    words = lambda x, n: x.strip()[:n] if isinstance(x, str) and x.strip() else ""
-    some = lambda x: x if isinstance(x, list) else []  # a list, or nothing: a sentence where a list goes isn't spelled out letter by letter
-    out = {"now": words(d.get("now"), 140)}
-    out["waiting"] = [{"ask": words(w.get("ask"), 200), "choices": [words(c, 40) for c in some(w.get("choices"))[:4] if words(c, 40)]}
-                      for w in some(d.get("waiting"))[:3] if isinstance(w, dict) and words(w.get("ask"), 200)]
-    out["next"] = [words(n, 120) for n in some(d.get("next"))[:6] if words(n, 120)]
-    out["live"] = [words(n, 120) for n in some(d.get("live"))[:8] if words(n, 120)]
-    # its board: a page of its own on its site (a file name there, nothing else), which the phone opens sealed
-    board = d.get("board")
-    if isinstance(board, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.html", board):
-        out["board"] = board
-    return out if out["now"] or out["waiting"] or out["next"] or out["live"] or out.get("board") else None
+    now = d.get("now")
+    now = now.strip()[:140] if isinstance(now, str) else ""
+    return {"now": now} if now else None
 
 
 SITE_PAGE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}){0,5}")  # plain names, a few folders deep: no "..", no leading dot or slash, nothing a URL treats specially
@@ -451,8 +483,8 @@ class SiteTags(html.parser.HTMLParser):
 
 
 def wolt_site(wolt, page=""):
-    """A lodge phone: one page of a wolt's own site, as its HTML, or None. Read from the host's own lodge each time, as
-    the board is, and drawn the same way by the phone: sealed, so what a wolt wrote there runs with no powers at all,
+    """A lodge phone: one page of a wolt's own site, as its HTML, or None. Read from the host's own lodge each time, and
+    drawn by the phone like any page a wolt sends: sealed, so what a wolt wrote there runs with no powers at all,
     not the lodge's and not the phone's. Only a wolt of this phone's, only an .html page of its site (its front page
     when none is named), only from the lodge itself, and never more than a page may hold.
 
@@ -531,28 +563,6 @@ def wolt_site(wolt, page=""):
 _status_cache = (0, {})
 
 
-def log_status(wolt, got):
-    """The board's history: what changed since the wolt's last status (a new "now", a new question, something newly live).
-    The room writes it down, so a wolt keeps only its current status.json and never logs anything twice."""
-    key = "status:" + wolt
-    with LOCK, db() as c:
-        row = c.execute("select v from kv where k=?", (key,)).fetchone()
-        was = json.loads(row[0]) if row else None
-        if was == got:
-            return
-        now, events = time.time(), []
-        if got["now"] and (not was or was.get("now") != got["now"]):
-            events.append(("now", got["now"]))
-        asked = {w.get("ask") for w in (was or {}).get("waiting", [])}
-        events += [("asked", w["ask"]) for w in got["waiting"] if w["ask"] not in asked]
-        if was:  # the first status the room sees: what's live is old news, only what goes live from now on is history
-            events += [("shipped", x) for x in got["live"] if x not in set(was.get("live", []))]
-        c.execute("insert or replace into kv values (?, ?)", (key, json.dumps(got)))
-        for kind, text in events:
-            c.execute("insert into status_log(wolt, at, kind, text) values (?, ?, ?, ?)", (wolt, now, kind, text))
-        c.execute("delete from status_log where wolt = ? and n not in (select n from status_log where wolt = ? order by n desc limit 500)", (wolt, wolt))
-
-
 def wolt_sessions(wolt):
     """A lodge phone: the wolt's live sessions on the host's own lodge (name, title, what it's on, when, its terminal)."""
     try:
@@ -616,6 +626,54 @@ def stop_session(wolt, name):
     return 200, {"ok": True}
 
 
+def begin_session_switch(c: dict, event: str, action: str) -> None:
+    """Atomically mark the pending switch and show its progress in this chat."""
+    with LOCK, db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select data from chats where thread=?", (c["thread"],)).fetchone()
+        if not row:
+            raise ValueError("chat no longer exists")
+        data = json.loads(row[0] or "{}")
+        if data.get("switch_event") == event:
+            return
+        data.update(switch_event=event, switch_started=time.time())
+        data.pop("switch_warned", None)
+        data.pop("opener_pending", None)
+        data.pop("opener_started", None)
+        data.pop("opener_waiting_wake", None)
+        data.pop("opener_wake_started", None)
+        data.pop("opener_waiting_notice", None)
+        data.pop("opener_wake_warned", None)
+        conn.execute("update chats set data=? where thread=?", (json.dumps(data), c["thread"]))
+        text = "Starting new session…" if action == "new" else "Switching session…"
+        delivery_notice(conn, c["thread"], text, {"via": "lodge phone", "note": "lodge"})
+
+
+def end_session_switch(c: dict, event: str) -> None:
+    with LOCK:
+        current = chat(c["thread"]) or c
+        if event and current.get("switch_event") == event:
+            keep(c["thread"], c["wolt"], switch_event=None, switch_warned=None, switch_started=None, switch_uncertain=None)
+
+
+def warn_session_switch(c: dict, event: str) -> None:
+    with LOCK, db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select data from chats where thread=?", (c["thread"],)).fetchone()
+        if not row:
+            return
+        data = json.loads(row[0] or "{}")
+        if not event or data.get("switch_event") != event or data.get("switch_warned") == event:
+            return
+        data["switch_warned"] = event
+        data["switch_event"] = None
+        data["switch_started"] = None
+        data["switch_uncertain"] = True
+        conn.execute("update chats set data=? where thread=?", (json.dumps(data), c["thread"]))
+        message = "Couldn't confirm the session change. Check Sessions before retrying."
+        delivery_notice(conn, c["thread"], message, {"via": "lodge phone", **noted(message, "lodge")})
+
+
 def session_action(thread, action, name=None):
     """A lodge phone: what the owner taps in a chat's sessions sheet, handed to the lodge as what it is (a choice of
     session, a new session), with no words put in the chat. The lodge's answer comes back as a notice; so does a
@@ -642,13 +700,34 @@ def session_action(thread, action, name=None):
     else:
         return 404, {"error": "not in this proof of concept"}
 
+    try:
+        begin_session_switch(c, eid, action)
+    except ValueError:
+        return 404, {"error": "no such chat"}
     async def hand():
         try:
             await send_event(event[0], route, me, event[1], eid)
-        except Exception:
-            log.exception("session action not taken by the lodge")
-            said(chat(c["thread"]), "The lodge didn't take that. Nothing changed.", {"via": "lodge phone", **noted("The lodge didn't take that.", "lodge")})
-    asyncio.run_coroutine_threadsafe(hand(), LOOP)
+            for _ in range(120):
+                await asyncio.sleep(.25)
+                if (chat(c["thread"]) or {}).get("switch_event") != eid:
+                    return
+            warn_session_switch(c, eid)
+        except Exception as exc:
+            log.exception("session action could not be confirmed")
+            if isinstance(exc, RefusedDelivery):
+                end_session_switch(c, eid)
+                message = "The lodge refused the session action. Check Sessions before retrying."
+                said(chat(c["thread"]), message, {"via": "lodge phone", **noted(message, "lodge")})
+            else:
+                # A lost receipt is ambiguous: the action may already have happened.
+                warn_session_switch(c, eid)
+    pending = hand()
+    try:
+        asyncio.run_coroutine_threadsafe(pending, LOOP)
+    except RuntimeError:
+        pending.close()
+        end_session_switch(c, eid)
+        return refuse(502, "Couldn't start the session action. Check Sessions before retrying.")
     return 200, {"ok": True}
 
 
@@ -689,19 +768,9 @@ def wolt_statuses():
             except (ValueError, UnicodeError):
                 continue
             if status:
-                log_status(wolt, status)
                 statuses[wolt] = status
     _status_cache = (now + 20, statuses)
     return statuses
-
-
-def wolt_board(wolt):
-    name = wolt_statuses().get(wolt, {}).get("board")
-    if name:
-        got = site_get(wolt, name, {"text/html"}, PAGE_HTML, time.monotonic() + 4)
-        if got:
-            return got[0].decode("utf-8", "replace")
-    return None
 
 
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀", "✅", "🔥")
@@ -730,7 +799,7 @@ def react(mid, emoji, member=None):
         msg = json.loads(row[0])
         thread = msg.get("thread", mid)
         root = chat(thread)
-        if not root or root.get("closed") or (member and member.get("parent", member["thread"]) != thread):
+        if not root or root.get("closed") or (member and (member.get("parent", member["thread"]) != thread or not member_now(member))):
             return 403, {"error": "message outside this chat"}
         who = "w:" + member["wolt"] if member else "p:" + owners()[0]
         old = conn.execute("select emoji from reactions where msg=? and who=?", (mid,who)).fetchone()
@@ -756,7 +825,7 @@ async def deliver_reaction():
         return False
     seq, route, writer, emoji, mid = row
     slot = chat_of_route(route)
-    if slot and not (slot.get("parent") and chat(slot["parent"]).get("closed")):
+    if slot and member_now(slot):
         body = {"text": f"Your owner reacted {emoji} to your message {mid}.",
                 "reply_to": {"from_bot": True, "text": FOOTER + "\nsession=" + writer}}
         result = await CLIENT.event("message", {"chat_id": route}, owners()[0], body, f"{NAME}:reaction:{seq}")
@@ -767,10 +836,29 @@ async def deliver_reaction():
     return True
 
 
+async def deliver_lodge_mail():
+    """The lodge's own word to one session on one route (a wolt that opened a group: where to write in it). Queued in
+    the transaction that made it true, sent once, and only while that route is still a member's."""
+    with db() as conn:
+        row = conn.execute("select n,route,writer,text from lodge_mail order by n limit 1").fetchone()
+    if not row:
+        return False
+    seq, route, writer, text = row
+    slot = chat_of_route(route)
+    if slot and member_now(slot):
+        body = {"text": text, "reply_to": {"from_bot": True, "text": FOOTER + "\nsession=" + writer}}
+        result = await CLIENT.event("message", {"chat_id": route}, owners()[0], body, f"{NAME}:lodge-mail:{seq}")
+        if result not in ("accepted", "duplicate"):
+            return False
+    with db() as conn:
+        conn.execute("delete from lodge_mail where n=?", (seq,))
+    return True
+
+
 async def reaction_worker():
     while True:
         try:
-            if await deliver_reaction():
+            if await deliver_reaction() or await deliver_lodge_mail():
                 continue
         except Exception:
             log.exception("Reaction delivery failed")
@@ -789,6 +877,67 @@ def page_view(pid, after, have):
         return {"id":pid, "title":title, "line":"", "by":author, "v":version, "n":n,
                 **({"html":source} if have != version else {}),
                 "changes":[{"n":i,"at":at,"by":json.loads(by),"op":json.loads(op)} for i,at,by,op in rows]}
+
+
+class MembersRefused(Exception):
+    pass
+
+
+def change_members(member, wolt, session, add=None):
+    """A group member adds a wolt (only its lead may) or leaves (add=None). The members change under the lock that every
+    way in and out of a group reads (member_now), in one transaction with the note that says who did it.
+    The lead does not leave while only the owner can close a group, and a group keeps at least 2 wolts. A wolt added
+    later starts reading after its own note: the group's earlier lines are never quoted to it."""
+    thread = member["parent"]
+    have = {w["wolt"] for w in wolts()} if add is not None else set()  # asked of the lodge before taking the lock
+    with LOCK, db() as conn:
+        conn.execute("begin immediate")
+        row = conn.execute("select wolt, data from chats where thread=?", (thread,)).fetchone()
+        group = json.loads(row[1] or "{}") if row else {}
+        members = list(group.get("members") or [])
+        if not row or group.get("closed") or wolt not in members:
+            raise MembersRefused("not in this group")
+        if add is None:
+            if wolt == group.get("lead"):
+                raise MembersRefused("the lead cannot leave; ask the owner to close the group")
+            if len(members) - 1 < 2:
+                raise MembersRefused("a group keeps at least 2 wolts; ask the owner to close it")
+            members.remove(wolt)
+            line = f"{wolt} left"
+        else:
+            if wolt != group.get("lead"):
+                raise MembersRefused("only the group's lead adds a wolt")
+            if add in members:
+                raise MembersRefused(f"{add} is in this group already")
+            if len(members) >= 8:
+                raise MembersRefused("a group has at most 8 wolts")
+            if add not in have:
+                raise MembersRefused(f"no such wolt here: {add}")
+            members.append(add)
+            line = f"{wolt} added {add}"
+        conn.execute("update chats set data=? where thread=?", (json.dumps({**group, "members": members}), thread))
+        note = delivery_notice(conn, thread, line, {"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        if add is not None:
+            slot = uuid.uuid5(uuid.NAMESPACE_URL, thread + "/" + add).hex
+            old = conn.execute("select data from chats where thread=?", (slot,)).fetchone()
+            data = {**(json.loads(old[0] or "{}") if old else {}), "parent": thread, "seen_n": note["n"] - 1}
+            conn.execute("insert into chats(thread,wolt,data) values(?,?,?) on conflict(thread) do update set data=excluded.data",
+                         (slot, add, json.dumps(data)))
+    return note
+
+
+def rename_chat(thread, name):
+    """A chat's name, set after it started (the page shows it instead of its first words). An empty name: back to its
+    first one. Only a chat the page lists, never a group member's slot."""
+    if not isinstance(thread, str) or not isinstance(name, str):
+        return 400, {"error": "a rename needs a chat and a name"}
+    name = " ".join(name.split())[:80]
+    with LOCK:
+        c = chat(thread)
+        if not c or c.get("parent"):
+            return 404, {"error": "no such chat"}
+        keep(thread, c["wolt"], renamed=name or None)
+    return 200, {"ok": True, "name": name}
 
 
 def board_change(pid, by, op, *, thread=None, writer=None):
@@ -863,7 +1012,8 @@ def state(n: int, rx: int = 0) -> dict:
                     "wolts": [{k: v for k, v in w.items() if k != "look"} for w in listed]},
         # each wolt's look (its hat), kept by the lodge in the wolt's own wolt.json; the page draws what it knows
         "looks": {w["wolt"]: {"hat": w["look"]["hat"]} for w in listed if isinstance(w.get("look", {}).get("hat"), str)},
-        "working": dict.fromkeys(working, True), "working_in": working, "seen": {}, "tabs": [], "who_default": "out", "main": None, "pages": marks, "names": {},
+        "working": dict.fromkeys(working, True), "working_in": working, "seen": {}, "tabs": [], "who_default": "out", "main": None, "pages": marks,
+        "names": {c["thread"]: c["renamed"] for c in all_chats if c.get("renamed") and not c.get("parent")},
         "groups": {c["thread"]: {k: c[k] for k in ("thread", "gid", "lead", "members", "closed")}
                    for c in all_chats if c.get("members")}, "reactions": reactions, "rx": latest, "terminals": {}, "status": wolt_statuses(),
         "layout": [{"type": "strip"}, {"type": "search"}, {"type": "waiting", "title": "Waiting on you"},
@@ -952,7 +1102,8 @@ async def group_delivery(group, message, author=""):
     group = chat(group["thread"]) or group
     if group.get("closed"):
         return
-    targets = group_targets(message.get("text", ""), group, lead=not author)
+    frozen = message.get("group_to")  # fixed when the message was written (a wolt opening a group), not read from its words
+    targets = list(frozen) if frozen is not None else group_targets(message.get("text", ""), group, lead=not author)
     if not author and not targets:
         said(group, "This group has no available lead. Nobody was sent this message."
              if group.get("lead") not in group["members"] and not re.search(r"@[A-Za-z0-9]", message.get("text", ""))
@@ -1008,10 +1159,10 @@ async def send_event(kind, route, sender, body, eid):
     return result
 
 
-def delivery_notice(conn, thread, text):
+def delivery_notice(conn, thread, text, meta=None):
     who = conn.execute("select wolt from chats where thread=?", (thread,)).fetchone()[0]
     m = dict(id=uuid.uuid4().hex, kind="wolt", at=time.time(), thread=thread, wolt=who,
-             text=text, meta={"via":"lodge phone"})
+             text=text, meta=meta or {"via":"lodge phone"})
     m["n"] = conn.execute("insert into messages(id,at,data) values(?,?,?)", (m["id"],m["at"],json.dumps(m))).lastrowid
     return m
 
@@ -1038,6 +1189,18 @@ async def drain_thread(thread):
             with db() as conn:
                 row = conn.execute("""select d.n,m.data,d.due from delivery d join messages m using(n)
                     where d.thread=? and d.n not in (select n from delivery_held) order by d.n limit 1""", (thread,)).fetchone()
+            # Let an explicit session change recover a chat with a waiting opener.
+            current = chat(thread)
+            if row and current and current.get("opener_waiting_wake"):
+                with db() as conn:
+                    later = conn.execute("""select d.n,m.data,d.due from delivery d join messages m using(n)
+                        where d.thread=? and d.n>? and d.n not in (select n from delivery_held)
+                        order by d.n""", (thread, row[0])).fetchall()
+                for candidate in later:
+                    text = str(json.loads(candidate[1]).get("text") or "").strip()
+                    if candidate[2] <= time.time() and (text == "/new" or text.startswith("/talk ")):
+                        row = candidate
+                        break
             if not row or row[2] > time.time():
                 return
             n, raw, _ = row
@@ -1064,8 +1227,23 @@ async def drain_thread(thread):
 
 async def delivery_worker():
     tasks = {}
+    next_sweep = 0
     try:
         while True:
+            if time.time() >= next_sweep:
+                for c in chats():
+                    if c.get("opener_pending") and time.time() - (c.get("opener_started") or 0) >= 30:
+                        expire_opener(c["thread"], c.get("opener_event") or "")
+                    if c.get("opener_waiting_wake") and not c.get("opener_wake_warned") and time.time() - (c.get("opener_wake_started") or 0) >= 180:
+                        with LOCK:
+                            current = chat(c["thread"])
+                            if current and current.get("opener_waiting_wake") and not current.get("opener_wake_warned") and current.get("opener_expected") == c.get("opener_expected"):
+                                keep(c["thread"], c["wolt"], opener_waiting_wake=None, opener_wake_started=None,
+                                     opener_wake_warned=True, switch_uncertain=True)
+                                said(chat(c["thread"]), "The session has not confirmed it started. Check Sessions or start a new one; waiting messages can be retried.", {"via": "lodge phone"})
+                    if c.get("switch_event") and time.time() - (c.get("switch_started") or 0) >= 30:
+                        warn_session_switch(c, c["switch_event"])
+                next_sweep = time.time() + 5
             with db() as conn:
                 threads = conn.execute("select distinct thread from delivery where due<=? and n not in (select n from delivery_held)", (time.time(),)).fetchall()
             for thread, in threads:
@@ -1095,9 +1273,45 @@ def guide_hint(session) -> str:
             "(formatting, buttons for choices, files, voice).]")
 
 
+def opener_guide(c: dict) -> str:
+    """Carry the app guide with the opener, before its session name is known."""
+    if not GUIDE.is_file():
+        return ""
+    mark = hashlib.sha256(GUIDE.read_bytes()).hexdigest()[:16]
+    keep(c["thread"], c["wolt"], opener_guide_mark=mark)
+    return (f"\n\n[From the Lodge app, said once: load the lodge-app skill before you answer, or read {GUIDE} "
+            "(formatting, buttons for choices, files, voice).]")
+
+
+def finish_opener_guide(c: dict, name: str) -> None:
+    """Record the guide version for the session the lodge actually assigned."""
+    mark = c.get("opener_guide_mark")
+    if mark and name:
+        with LOCK, db() as conn:
+            conn.execute("insert or replace into kv values (?, ?)", ("guide:" + name, json.dumps(mark)))
+    if name:
+        keep(c["thread"], c["wolt"], opener_guide_mark=None, opener_pending=None, opener_started=None)
+
+
+def expire_opener(thread: str, event: str) -> None:
+    with LOCK:
+        current = chat(thread)
+        if not current or current.get("opener_event") != event or not current.get("opener_pending"):
+            return
+        keep(thread, current["wolt"], opener_pending=None, opener_started=None, switch_uncertain=True, working_until=None)
+        said(chat(thread), "Could not confirm the first message or its session. Check Sessions before retrying.", {"via": "lodge phone"})
+
+
+async def watch_opener(thread: str, event: str) -> None:
+    await asyncio.sleep(30)
+    expire_opener(thread, event)
+
+
 async def hand_in(c: dict, m: dict) -> None:
     if c.get("members"):
         await group_delivery(c, m, m.get("wolt", "") if m.get("kind") == "wolt" else "")
+        return
+    if not member_now(c):  # left or removed since this was queued: dropped, not sent
         return
     lock = CHAT_LOCKS.setdefault(c["thread"], asyncio.Lock())
     async with lock:
@@ -1113,8 +1327,77 @@ async def _hand_in(c: dict, m: dict) -> None:
     """Your message in one chat, to the lodge, on that chat's own route."""
     route, sender, text = {"chat_id": route_of(c)}, m["email"], str(m.get("text") or "").strip()
     eid = f"{NAME}:{c['thread']}:{m['id']}"
-    if c.get("parent") and chat(c["parent"]).get("closed"):
+    if not member_now(c):
         return
+    fresh_opener = (not c.get("parent") and text and not text.startswith("/") and not m.get("audio") and not m.get("files")
+                    and ((not c.get("chosen") and not c.get("next") and not c.get("session")) or c.get("opener_event") == eid))
+    if fresh_opener:
+        # Admit the opener before the new session starts; never let an older lodge misread this as ordinary mail.
+        welcome = getattr(CLIENT, "welcome", None)
+        if welcome is None:
+            raise AwaitReceipt("waiting for the lodge connection")
+        if not {"fresh_chat", "session_follow_guard"}.issubset(welcome.get("features") or []):
+            fresh_opener = False
+    if fresh_opener:
+        # Preserve the first attempt time across retries and restarts.
+        keep(c["thread"], c["wolt"], opener_event=eid, opener_pending=True, opener_failed=None,
+             opener_started=c.get("opener_started") or time.time())
+        hint = opener_guide(c)
+        await send_event("message", route, sender, {"text": text[:8000 - len(hint)] + hint, "fresh_wolt": c["wolt"], "guard_session": True}, eid)
+        current = chat(c["thread"]) or c
+        if current.get("opener_failed") == eid:
+            return  # the lodge already said admission failed; do not leave this chat waiting
+        keep(c["thread"], c["wolt"], chosen=True, opener_pending=not bool(current.get("session") or current.get("next")))
+        finish_opener_guide(chat(c["thread"]), current.get("session") or current.get("next") or "")
+        if not (current.get("session") or current.get("next")):
+            asyncio.create_task(watch_opener(c["thread"], eid))
+        return
+    switching_input = text.split()[:1] in (["/new"], ["/talk"]) or (text.isdigit() and c.get("choices"))
+    if c.get("opener_pending") and not c.get("session") and not c.get("next") and not switching_input:
+        # A restart can interrupt the timer; expire an old pending opener on the next delivery too.
+        if time.time() - (c.get("opener_started") or 0) >= 30:
+            keep(c["thread"], c["wolt"], opener_pending=None, opener_started=None, switch_uncertain=True, working_until=None)
+            said(chat(c["thread"]), "Could not confirm the first message or its session. Check Sessions before retrying.", {"via": "lodge phone"})
+            raise RefusedDelivery("The first message could not be confirmed")
+        # A fresh opener is already in custody; later messages wait for its session, never fall into another chat.
+        for _ in range(120):
+            current = chat(c["thread"])
+            if current and (current.get("session") or current.get("next")):
+                c = current
+                break
+            if current and not current.get("opener_pending"):
+                raise RefusedDelivery("The first message could not be confirmed; check Sessions.")
+            await asyncio.sleep(0.25)
+        else:
+            keep(c["thread"], c["wolt"], opener_pending=None, opener_started=None, switch_uncertain=True, working_until=None)
+            said(chat(c["thread"]), "Could not confirm the first message or its session. Check Sessions before retrying.", {"via": "lodge phone"})
+            raise RefusedDelivery("The first message could not be confirmed")
+    if c.get("opener_waiting_wake") and not switching_input:
+        # A reserved name is not selectable until the session is started.
+        with LOCK:
+            current = chat(c["thread"]) or c
+            if current.get("opener_waiting_wake") and not current.get("opener_waiting_notice"):
+                keep(c["thread"], c["wolt"], opener_waiting_notice=True)
+                said(chat(c["thread"]), "Waiting for the session to start; your messages are queued.", {"via": "lodge phone"})
+        raise AwaitReceipt("waiting for the reserved session to start")
+    if c.get("switch_event") and time.time() - (c.get("switch_started") or 0) >= 30:
+        warn_session_switch(c, c["switch_event"])
+        c = chat(c["thread"]) or c
+    if c.get("switch_uncertain") and not switching_input:
+        raise RefusedDelivery("The session change could not be confirmed; select a session first.")
+    if c.get("switch_event") and not switching_input:
+        # The broker receipt is not a completed switch: keep follow-ups on hold until its answer arrives.
+        for _ in range(120):
+            current = chat(c["thread"])
+            if current and not current.get("switch_event"):
+                if current.get("switch_uncertain"):
+                    raise RefusedDelivery("The session change could not be confirmed; select a session first.")
+                c = current
+                break
+            await asyncio.sleep(0.25)
+        else:
+            warn_session_switch(c, c.get("switch_event") or "")
+            raise RefusedDelivery("The session change could not be confirmed; check Sessions.")
     if not c.get("chosen"):
         # A named notification already has a writer. A fresh owner-created chat needs a fresh session.
         if c.get("next") or c.get("session"):
@@ -1140,7 +1423,8 @@ async def _hand_in(c: dict, m: dict) -> None:
             conn.execute("insert or ignore into delivery_routes values(?,?,?)", (n,c["thread"],json.dumps(plan)))
             plan = json.loads(conn.execute("select plan from delivery_routes where n=? and slot=?", (n,c["thread"])).fetchone()[0])
     to = plan["next"] or plan["session"]
-    if to and to != c.get("session"):  # a chat a session started, or one with no session yet: it goes to that writer
+    if (to and to != c.get("session") and not switching_input
+            and not (c.get("opener_failed") and to == c.get("opener_expected"))):  # a dead reserved target is routed by reply, not selected
         await send_event("selection", route, sender, {"action": f"stalk:{to}"}, eid + ":talk")
     with LOCK:
         if to and chat(c["thread"]).get("next") == to:
@@ -1161,7 +1445,7 @@ async def _hand_in(c: dict, m: dict) -> None:
             await send_event("attachment", route, sender, body, f"{eid}:file:{index}")
     elif c.get("parent"):
         group = chat(c["parent"])
-        if group["closed"]:
+        if not member_now(c):  # checked again here, the last step before it goes to the lodge
             return
         prefix, hint = group_context(group, c, m["n"]) + "\n---\n", guide_hint(to)
         body = {"text": prefix + text[:max(0, 8000 - len(prefix) - len(hint))] + hint}
@@ -1172,16 +1456,42 @@ async def _hand_in(c: dict, m: dict) -> None:
         await send_event("message", route, sender, body, eid)
         keep(c["thread"], c["wolt"], seen_n=max(c.get("seen_n", 0), m["n"]))
     elif text.isdigit() and 1 <= int(text) <= len(picked):
-        await send_event("selection", route, sender, {"action": picked[int(text) - 1]}, eid)
+        action = picked[int(text) - 1]
+        switching = action.startswith(("stalk:", "neweng:"))
+        if switching:
+            begin_session_switch(c, eid, "new" if action.startswith("neweng:") else "talk")
+        try:
+            await send_event("selection", route, sender, {"action": action}, eid)
+        except RefusedDelivery:
+            if switching:
+                end_session_switch(c, eid)
+            raise
     elif (words := text.split())[:1] == ["/talk"] and len(words) == 2 and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", words[1]):
         # the page's "talk to this session instead": the lodge has no such command, it is a choice of session
-        await send_event("selection", route, sender, {"action": f"stalk:{words[1]}"}, eid)
+        begin_session_switch(c, eid, "talk")
+        try:
+            await send_event("selection", route, sender, {"action": f"stalk:{words[1]}"}, eid)
+        except RefusedDelivery:
+            end_session_switch(c, eid)
+            raise
     elif text.startswith("/") and len(text) > 1:
         name, *args = text[1:].split()
-        await send_event("command", route, sender, {"name": name.lower()[:32], "args": [] if name.lower() == "new" else args[:8]}, eid)
+        if name.lower() == "new":
+            begin_session_switch(c, eid, "new")
+        try:
+            await send_event("command", route, sender, {"name": name.lower()[:32], "args": [] if name.lower() == "new" else args[:8]}, eid)
+        except RefusedDelivery:
+            end_session_switch(c, eid)
+            raise
     elif text:
+        guard = not c.get("parent")
+        if guard:
+            welcome = getattr(CLIENT, "welcome", None)
+            if welcome is None:
+                raise AwaitReceipt("waiting for the lodge connection")
+            guard = "session_follow_guard" in (welcome.get("features") or [])
         hint = guide_hint(to)
-        await send_event("message", route, sender, {"text": text[:8000 - len(hint)] + hint, **reply}, eid)
+        await send_event("message", route, sender, {"text": text[:8000 - len(hint)] + hint, **({"guard_session": True} if guard else {}), **reply}, eid)
 
 
 def render(reply) -> tuple[str, list[str]]:
@@ -1211,23 +1521,53 @@ def lodge_line(c: dict, text: str) -> tuple[str, str]:
     talks to is the lodge's word, remembered here for the page."""
     t = text.strip()
     if delivery_failed(t):
+        if (c.get("opener_pending") or c.get("opener_waiting_wake")) and t.startswith(f"🪵 your mail for {c['wolt']} ") and "can't wake now:" in t:
+            ended = "the session it was sent to has ended; send it again to the wolt" in t
+            keep(c["thread"], c["wolt"], opener_pending=None, opener_started=None, opener_waiting_wake=None,
+                 opener_wake_started=None, opener_waiting_notice=None, opener_wake_warned=None,
+                 chosen=True if ended else None, switch_uncertain=None if ended else True,
+                 opener_failed=c.get("opener_event"))
         keep(c["thread"], c["wolt"], working_until=None)
     if found := NEW_SESSION.fullmatch(t):
         got = SESSION.search(found.group(2))
         name, before = (got.group(1) if got else found.group(2) if TAIL.search(found.group(2)) and found.group(2).startswith(c["wolt"] + "-") else ""), c.get("session") or ""
-        keep(c["thread"], c["wolt"], session=name, terminal=found.group(2) if found.group(2).startswith("https://") else "")
+        # A display name or engine label may contain spaces; trust only a session of this chat's wolt.
+        if not name or not name.startswith(c["wolt"] + "-") or not TAIL.search(name):
+            return text, ""
+        keep(c["thread"], c["wolt"], session=name, terminal=found.group(2) if found.group(2).startswith("https://") else "", next=None, switch_uncertain=None)
+        finish_opener_guide(c, name)
         if "new session for" in t or "couldn't be woken" in t:
             return (f"New session: {name}" if name else ""), "new"
         return (f"Now talking to {name}" if before and name and name != before else ""), "switch"
-    if found := NOTIFIED.fullmatch(t):  # which session took the mail: the chat's own from now on, said only when it changes
-        name, before, link = found.group(1), c.get("session") or "", found.group(2) or ""
-        keep(c["thread"], c["wolt"], session=name, terminal=link if link.startswith("https://") else "", next=None)
+    if found := NOTIFIED.fullmatch(t):  # a guarded wake only follows while the chat is still where the message was sent
+        name, link, was = found.group(1), found.group(2) or "", found.group(3)
+        with LOCK:
+            current = chat(c["thread"]) or c
+            before = current.get("next") or current.get("session") or ""
+            if was is not None and before != was and before != name:
+                return f"{name} was notified; this chat still talks to {before or 'its current selection'}.", "lodge"
+            if before and before != name and (current.get("opener_expected") == name or current.get("opener_pending")):
+                keep(c["thread"], c["wolt"], opener_pending=None, opener_guide_mark=None)
+                return f"{name} was notified; this chat still talks to {before}.", "lodge"
+            changes = {"session": name, "terminal": link if link.startswith("https://") else "", "next": None}
+            if name in (current.get("opener_expected"), current.get("next")):
+                changes["switch_uncertain"] = None
+                changes["opener_waiting_wake"] = None
+                changes["opener_wake_started"] = None
+                changes["opener_wake_warned"] = None
+                changes["opener_waiting_notice"] = None
+            keep(c["thread"], c["wolt"], **changes)
+            finish_opener_guide(current, name)
+        if " is busy;" in t:
+            return f"{name} is busy; it gets your message when its current turn ends.", "lodge"
         if name == before:
             return "", ""
         return (f"Now talking to {name}", "switch") if before else (f"New session: {name}", "new")
     if found := SWITCHED.fullmatch(t) or TALKING.fullmatch(t):
         name, before = found.group(1), c.get("session") or ""
-        keep(c["thread"], c["wolt"], session=name, next=None, working_until=None)
+        if not name.startswith(c["wolt"] + "-") or not TAIL.search(name):
+            return text, ""
+        keep(c["thread"], c["wolt"], session=name, next=None, working_until=None, switch_uncertain=None)
         return (f"Now talking to {name}", "switch") if name != before else ("", "")  # said once, however often the lodge says it
     return ("" if PICKED.fullmatch(t) else text), ""
 
@@ -1287,13 +1627,42 @@ async def on_say(frame: dict) -> None:
     if not c:
         log.warning("say for a chat this phone doesn't have: dropped")
         return
+    if not member_now(c):
+        log.warning("say for a group member who is no longer in it: dropped")
+        return
     text, actions = render(wire.reply_from_wire(frame["reply"]))
+    # This response is tied to the opener's event, not to whatever session a later action selected.
+    queued = re.fullmatch(r"🪵 opener queued for ([A-Za-z0-9_.-]{1,128})", text.strip())
+    event = str(frame.get("event") or "")
+    # A late switch answer must not undo a newer choice or resolve an uncertain switch.
+    if (c.get("switch_event") or c.get("switch_uncertain")) and event != c.get("switch_event"):
+        if NEW_SESSION.fullmatch(text.strip()) or SWITCHED.fullmatch(text.strip()) or TALKING.fullmatch(text.strip()):
+            return
+    if queued and event == c.get("opener_event"):
+        name = queued.group(1)
+        if name.startswith(c["wolt"] + "-") and TAIL.search(name) and c.get("opener_notice") != event:
+            with LOCK:
+                current = chat(c["thread"]) or c
+                # Admission reserves this session. Do not replace a later user choice.
+                changes = {"opener_notice": event, "opener_expected": name}
+                if (current.get("opener_pending") or current.get("switch_uncertain")) and not (current.get("session") or current.get("next") or current.get("switch_event")):
+                    changes.update(next=name, opener_pending=None, opener_started=None, opener_waiting_wake=True, opener_wake_started=time.time(), switch_uncertain=None)
+                keep(c["thread"], c["wolt"], **changes)
+            said(c, f"Queued for {name}", {"via": "lodge phone", "note": "queued", "queued_session": name})
+        return
+    if event and event == c.get("opener_event") and delivery_failed(text.strip()):
+        # The lodge explicitly refused admission. The accepted transport receipt was not delivery.
+        keep(c["thread"], c["wolt"], chosen=None, opener_event=None, opener_pending=None,
+             opener_expected=None, opener_guide_mark=None, opener_failed=event, working_until=None)
+        said(chat(c["thread"]), text + " Send the message again when ready.", {"via": "lodge phone"})
+        return
     keep(c["thread"], c["wolt"], choices=actions or None)
     note = ""
     if not actions:
         text, note = announced(*lodge_line(c, text))
     if text:
         said(chat(c["thread"]), text, {"via": "lodge reply", **noted(text, note)})
+    end_session_switch(c, event)
 
 
 async def on_ack(frame: dict) -> None:
@@ -1301,15 +1670,28 @@ async def on_ack(frame: dict) -> None:
     parts = str(frame.get("event") or "").split(":")
     c = chat(parts[1]) if len(parts) >= 3 and parts[0] == NAME else None
     text = (wire.ack_from_wire(frame["ack"]).text or "").strip()
-    if c and text:
+    if c and text and member_now(c):
+        event = str(frame.get("event") or "")
+        if (c.get("switch_event") or c.get("switch_uncertain")) and event != c.get("switch_event"):
+            if NEW_SESSION.fullmatch(text) or SWITCHED.fullmatch(text) or TALKING.fullmatch(text):
+                return
         keep(c["thread"], c["wolt"], working_until=None)  # a pick is answered by the lodge, no wolt is working on it
         line, note = announced(*lodge_line(c, text))
         if line:
             said(chat(c["thread"]), line, {"via": "lodge (a pick's answer)", **noted(line, note)})
+        end_session_switch(c, str(frame.get("event") or ""))
 
 
 async def on_edit(frame: dict) -> None:
-    await on_say(frame) if frame.get("route") else None
+    if frame.get("route"):
+        await on_say(frame)
+        return
+    # A selection's edit has only the original event id; recover its exact chat,
+    # just as on_ack does, before feeding it through the same confirmation path.
+    parts = str(frame.get("event") or "").split(":")
+    c = chat(parts[1]) if len(parts) >= 3 and parts[0] == NAME else None
+    if c:
+        await on_say({**frame, "route": {"chat_id": route_of(c)}})
 
 
 def plain(text: str, wolt: str) -> str:
@@ -1324,6 +1706,79 @@ def heard(text: str) -> dict:
     return {} if text.startswith("🪵") else {"meta": {"via": "notify (message)"}}
 
 
+GROUP_OPEN = re.compile(r"/group-open((?:[ \t]+@[A-Za-z0-9][A-Za-z0-9_-]{0,28})*)[ \t]*([^\n]*)\n?(.*)", re.S)
+GROUP_LIMITS = (("group", 3600, 3, "3 groups an hour"), ("group", 86400, 10, "10 groups a day"), ("wakes", 3600, 20, "20 wolts woken an hour"))
+GROUP_SAME = 600  # the same session sending the same line again within this many seconds is the same group
+
+
+class GroupRefused(Exception):
+    pass
+
+
+def group_open(text, wolt, session, c):
+    """A wolt opens a group under its own name: '/group-open @b @c TITLE', the first message on the next lines. The
+    members are the opener and the wolts it names; it leads. The first message is the opener's and goes to exactly the
+    wolts it named, never back to it. The group, that message, its notes, the delivery and the counts are written
+    together or not at all; quotas are counted where they are written, so they hold across restarts and at once."""
+    found = GROUP_OPEN.fullmatch(text)
+    if not found:
+        raise GroupRefused("use /group-open @wolt [@wolt…] [TITLE], then the first message on the next line")
+    named = [n[1:] for n in found[1].split()]
+    title, first = " ".join(found[2].split())[:80], found[3].strip()
+    if c and (c.get("parent") or c["wolt"] != wolt):
+        raise GroupRefused("open a group from your own chat, not from a group or another wolt's chat")
+    if "from_wolt" not in ((getattr(CLIENT, "welcome", None) or {}).get("features") or []):
+        raise GroupRefused("this lodge cannot hand a wolt's words to other wolts yet: no group opened")
+    if not 1 <= len(named) <= 7:
+        raise GroupRefused("name 1 to 7 other wolts")
+    if wolt in named:
+        raise GroupRefused("you are in the group already: name only the others")
+    if len(set(named)) != len(named):
+        raise GroupRefused("a wolt is named twice")
+    have = {w["wolt"]: w for w in wolts()}
+    if wolt not in have or (missing := [n for n in named if n not in have]):
+        raise GroupRefused("no such wolt here: " + (", ".join(missing) if wolt in have else wolt))
+    if not first:
+        raise GroupRefused("the first message is empty")
+    title = title or ", ".join([wolt, *named])[:80]
+    members, me = [wolt, *named], have[wolt]
+    key = hashlib.sha256(f"{session}\n{text}".encode()).hexdigest()
+    via = {"via": f"{wolt} ({session})"}
+
+    def count(conn, m):
+        now = time.time()
+        for kind, span, most, words in GROUP_LIMITS:
+            used = conn.execute("select coalesce(sum(case when ?='wakes' then wakes else 1 end),0) from wolt_actions where wolt=? and kind='group-open' and at>?",
+                                (kind, wolt, now - span)).fetchone()[0]
+            if used + (len(named) if kind == "wakes" else 1) > most:
+                raise GroupRefused(f"over the limit of {words}: no group opened")
+        conn.execute("insert into wolt_actions(wolt,kind,at,key,thread,wakes) values(?,?,?,?,?,?)",
+                     (wolt, "group-open", now, key, m["id"], len(named)))
+        # The opener's own place in the group, with the session that opened it: the owner's words to the group (its
+        # lead) go to that session, and what it writes there on this route is the group's.
+        slot = uuid.uuid5(uuid.NAMESPACE_URL, m["id"] + "/" + wolt).hex
+        conn.execute("insert into chats(thread,wolt,data) values(?,?,?)", (slot, wolt, json.dumps({"parent": m["id"], "next": session})))
+        route = route_of({"thread": slot, "wolt": wolt})
+        conn.execute("insert into lodge_mail(route,writer,text) values(?,?,?)", (route, session, (
+            f"[lodge phone] You opened the group \"{title}\" with {', '.join(named)}, under your name, and you lead it. "
+            f"The owner's messages in it come to you here. Answer this message to write in the group "
+            f"(its route: phone:{route}). There, a message wakes only the members it @names; the owner reads them all.")))
+        if c:  # in the group itself, the first message already shows the opener and its session
+            line = f"{wolt} opened the group {title}"
+            delivery_notice(conn, c["thread"], line, {**via, **noted(line, "lodge"), "opened": m["id"]})
+
+    with LOCK:
+        with db() as conn:
+            again = conn.execute("select thread from wolt_actions where wolt=? and kind='group-open' and key=? and at>?",
+                                 (wolt, key, time.time() - GROUP_SAME)).fetchone()
+        if again:
+            return again[0]
+        root = append("wolt", deliver=True, also=count, new_chat=(wolt, {"members": members, "lead": wolt, "closed": False}),
+                      wolt=wolt, owner=me["owner"], creature=me["creature"], title=title, text=first[:8000], group_to=named,
+                      meta={"via": "notify (message)", "from": session})
+    return root["id"]
+
+
 async def on_send(frame: dict) -> dict:
     """A notification from a wolt's session. It lands in the chat the lodge names; if it names none, in the chat that
     session already talks in; else it starts a chat of its own. A session that is not the chat's own becomes the
@@ -1334,21 +1789,32 @@ async def on_send(frame: dict) -> dict:
     wolt = TAIL.sub("", session) if session else ""
     named = str((frame.get("route") or {}).get("chat_id") or "")
     c = chat_of_route(named)
-    if c and c.get("parent") and chat(c["parent"]).get("closed"):
-        return {"status": "refused", "error": "group closed"}
+    if c and c.get("parent") and not member_now(c):
+        return {"status": "refused", "error": "group closed" if (chat(c["parent"]) or {}).get("closed") else "not in this group"}
     if c and c.get("members"):
         return {"status": "refused", "error": "use the member route for this group"}
     if c and c.get("parent") and session and wolt != c["wolt"]:
         return {"status": "refused", "error": "wrong group member"}
     if not c and named.startswith("c_"):
         return {"status": "refused", "error": "unknown chat route"}
+    action = plain(body, wolt or (c or {}).get("wolt", "")).split(maxsplit=1)[:1] if frame.get("method") == "message" else []
+    if action in (["/group-open"], ["/rename"], ["/group-add"], ["/group-leave"], ["/hat"]) and (not session or not wolt):
+        return {"status": "refused", "error": f"{action[0]} works only from a wolt's named session"}
+    if action == ["/group-open"]:
+        try:
+            opened = group_open(plain(body, wolt), wolt, session, c)
+        except GroupRefused as no:
+            return {"status": "refused", "error": str(no)}
+        answered(c if c and c["wolt"] == wolt else None)
+        return {"status": "delivered", "message_id": opened}
     if not session:
         from connector_contract import CAPABILITIES
         if "sender_session" not in CAPABILITIES or not c:
             if c:
                 keep(c["thread"], c["wolt"], working_until=None)
                 if delivery_failed(body.strip()):
-                    sent = said(c, body, {"via": "lodge"})
+                    lodge_line(c, body)
+                    sent = said(chat(c["thread"]), body, {"via": "lodge"})
                     return {"status": "delivered", "message_id": sent["id"]}
                 text = plain(body, c["wolt"]) if frame.get("method") == "message" else "An unidentified sender offered an attachment."
                 sent = append("wolt", thread=c.get("parent", c["thread"]), wolt=c["wolt"], text=text, **heard(text))
@@ -1416,7 +1882,49 @@ async def on_send(frame: dict) -> dict:
         if not c:
             return {"status":"refused", "error":"a page change needs its chat"}
         code, result = board_change(pid, {"kind":"wolt", "name":wolt}, op, thread=c.get("parent",c["thread"]), writer=session)
-        return {"status":"delivered", "message_id":pid} if code == 200 else {"status":"refused", **result}
+        if code != 200:
+            return {"status":"refused", **result}
+        answered(c if c["wolt"] == wolt else None)
+        return {"status":"delivered", "message_id":pid}
+    if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/hat"]:
+        words = text.split()
+        if not c or c["wolt"] != wolt or len(words) != 2 or not re.fullmatch(r"-|[a-z0-9][a-z0-9_-]{0,31}", words[1]):
+            return {"status": "refused", "error": "use /hat NAME (or /hat - to take it off) on one of your own routes"}
+        hat = "" if words[1] == "-" else words[1]
+        code, result = await asyncio.to_thread(set_look, wolt, {"hat": hat})  # only its own: the wolt the session is
+        if code != 200:
+            return {"status": "refused", "error": result["error"]}
+        line = f"{wolt} put on the {hat}" if hat else f"{wolt} took its hat off"
+        w = next((x for x in wolts() if x["wolt"] == wolt), {"owner": "", "creature": "raccoon"})
+        note = append("wolt", wolt=wolt, owner=w["owner"], creature=w["creature"], thread=c.get("parent", c["thread"]), text=line,
+                      meta={"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        answered(c)
+        return {"status": "delivered", "message_id": note["id"]}
+    if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] in (["/group-add"], ["/group-leave"]):
+        words = text.split()
+        adding = words[0] == "/group-add"
+        if not c or not c.get("parent") or c["wolt"] != wolt or len(words) != (2 if adding else 1) or (adding and not re.fullmatch(r"@[A-Za-z0-9][A-Za-z0-9_-]{0,28}", words[1])):
+            return {"status": "refused", "error": "use /group-add @wolt or /group-leave on your route in that group"}
+        try:
+            note = change_members(c, wolt, session, words[1][1:] if adding else None)
+        except MembersRefused as no:
+            return {"status": "refused", "error": str(no)}
+        answered(c)
+        return {"status": "delivered", "message_id": note["id"]}
+    if session and frame.get("method") == "message" and text.split(maxsplit=1)[:1] == ["/rename"]:
+        name = text[len("/rename"):].strip()
+        if not c or c["wolt"] != wolt or not name:
+            return {"status": "refused", "error": "use /rename NAME (or /rename - for its first name) on your chat route"}
+        root = c.get("parent", c["thread"])
+        code, result = rename_chat(root, "" if name == "-" else name)
+        if code != 200:
+            return {"status": "refused", "error": result["error"]}
+        line = f"{wolt} renamed this chat " + (f"to {result['name']}" if result["name"] else "back to its first name")
+        w = next((x for x in wolts() if x["wolt"] == wolt), {"owner": "", "creature": "raccoon"})
+        note = append("wolt", wolt=wolt, owner=w["owner"], creature=w["creature"], thread=root, text=line,
+                      meta={"via": f"{wolt} ({session})", **noted(line, "lodge")})
+        answered(c)
+        return {"status": "delivered", "message_id": note["id"]}
     if session and frame.get("method") == "message" and text.startswith("/react "):
         parts = text.split()
         if not c or c["wolt"] != wolt or len(parts) != 3:
@@ -1424,6 +1932,7 @@ async def on_send(frame: dict) -> dict:
         code, reply = react(parts[1], "" if parts[2] == "-" else parts[2], c)
         if code != 200:
             return {"status": "refused", "error": reply["error"]}
+        answered(c)
         return {"status": "delivered", "message_id": reply["of"]}
     if not c:  # a session writing to you first: a chat of its own, which your answer continues with that session
         if not wolt or wolt not in {w["wolt"] for w in wolts()}:
@@ -1677,23 +2186,16 @@ class Page(http.server.BaseHTTPRequestHandler):
                 except ImportError:
                     key = ""
                 return self.answer(200, {"key": key})
-            if url.path == "/api/status/history":
-                with db() as conn:
-                    rows = conn.execute("select at,kind,text from status_log where wolt=? order by n desc limit 200",
-                                        (q.get("wolt", [""])[0],)).fetchall()
-                return self.answer(200, {"history": [dict(at=t, kind=k, text=v) for t, k, v in rows]})
             if url.path in ("/api/apps", "/api/sessions"):
                 apps = url.path == "/api/apps"
                 result = lodge_apps() if apps else wolt_sessions(q.get("wolt", [""])[0])
                 if result is None:
                     return self.answer(502, {"error": "the lodge isn't answering"})
                 return self.answer(200, {"apps" if apps else "sessions": result})
-            if url.path in ("/api/board", "/api/site"):
-                wolt = q.get("wolt", [""])[0]
-                board = url.path == "/api/board"
-                content = wolt_board(wolt) if board else wolt_site(wolt, q.get("page", [""])[0])
+            if url.path == "/api/site":
+                content = wolt_site(q.get("wolt", [""])[0], q.get("page", [""])[0])
                 if content is None:
-                    return self.answer(404, {"error": "no board" if board else "no such page"})
+                    return self.answer(404, {"error": "no such page"})
                 return self.answer(200, {"html": content})
             if url.path == "/api/state":
                 try:
@@ -1723,6 +2225,14 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(403, {"error": self.access_error})
         if not (self.known() and self.ours()):
             return self.answer(403, {"error": "only the phone's own page may change things"})
+        if not self.passed_on() and self.headers.get("Sec-Fetch-Site") != "same-origin":
+            # On this computer a change must come from the page in a browser, which always says so. This guards the
+            # page against requests it did not make (CSRF); a local program can still set the header, so it is not a
+            # sign-in. A wolt acts with its own lines instead (/group-open, /rename, /react, /hat through notify);
+            # a script is not the owner.
+            return self.answer(403, {"error": "a change on this computer must come from the phone's own page in a browser. "
+                                     "A wolt: use your own lines through notify (/group-open, /rename, /react, /hat). "
+                                     "A script is not the owner."})
         url = urllib.parse.urlsplit(self.path)
         if url.path in ("/api/files", "/api/voice"):
             q = urllib.parse.parse_qs(url.query, keep_blank_values=True)
@@ -1802,6 +2312,9 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.answer(code, response)
         if url.path == "/api/react" and isinstance(data, dict):
             code, response = react(data.get("id"), data.get("emoji"))
+            return self.answer(code, response)
+        if url.path == "/api/rename" and isinstance(data, dict):
+            code, response = rename_chat(data.get("thread"), data.get("name"))
             return self.answer(code, response)
         if url.path != "/api/messages" or not isinstance(data, dict):
             return self.answer(404, {"error": "not in this proof of concept"})

@@ -64,12 +64,12 @@ export function Listening({ sprite, audio, onSend, onDone, onBlocked }: { sprite
   };
   const round = "w-[72px] h-[72px] rounded-full grid place-items-center cursor-pointer border-0";
   return (
-    <div className="fixed inset-0 z-[2000] bg-[#18100a55]" data-busy>
-      <div role="dialog" aria-label="Listening" className="absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+48px)] max-w-[640px] mx-auto flex flex-col px-[18px] pt-2 pb-[calc(24px+env(safe-area-inset-bottom))] bg-paper rounded-t-[14px] animate-[rise_.22s_ease-out]">
+    <div className="fixed inset-0 z-popover bg-scrim" data-busy>
+      <div role="dialog" aria-label="Listening" className="absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+48px)] max-w-[640px] mx-auto flex flex-col px-[18px] pt-2 pb-[calc(24px+env(safe-area-inset-bottom))] bg-paper rounded-t-card animate-[rise_.22s_ease-out]">
         <div className="w-9 h-[5px] mx-auto mb-4 rounded bg-line" />
         <div className="flex items-center gap-2.5">
           <img src={sprite} alt="" className="pixel w-[42px] h-[42px] animate-[bob_2.8s_ease-in-out_infinite]" />
-          <div><h2 className="m-0 font-mono font-semibold text-[17px] text-acc">Listening</h2><p className="m-0 text-dim text-[13px]">Talk, then tap send. It goes to the room as a voice note.</p></div>
+          <div><h2 className="m-0 font-mono font-semibold text-title text-acc">Listening</h2><p className="m-0 text-dim text-ui">Talk, then tap send. It goes to the room as a voice note.</p></div>
         </div>
         <div ref={bars} aria-hidden className={`wave flex items-center justify-center gap-[3px] h-[72px] mt-7 text-acc ${quiet ? "quiet" : ""}`}>
           {Array.from({ length: 40 }, (_, i) => <i key={i} className="block w-[3px] h-[72px] rounded-sm bg-current transition-transform duration-[90ms]" style={{ transform: "scaleY(.06)", animationDelay: `${-(i * 0.13) % 1.4}s` }} />)}
@@ -78,7 +78,7 @@ export function Listening({ sprite, audio, onSend, onDone, onBlocked }: { sprite
         <div className="flex-1" />
         <div className="flex justify-center gap-14">
           <div><button type="button" aria-label="Cancel" className={`${round} bg-line`} onClick={() => stop(false)}>
-            <svg viewBox="0 0 24 24" className="w-[30px] h-[30px] fill-none stroke-[#5c4d3c] stroke-[2.6] [stroke-linecap:round]"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            <svg viewBox="0 0 24 24" className="w-[30px] h-[30px] fill-none stroke-ink-soft stroke-[2.6] [stroke-linecap:round]"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
             <span className="block mt-2 text-center text-dim font-mono text-xs">cancel</span></div>
           <div><button type="button" aria-label="Send" className={`${round} bg-go shadow-[0_4px_14px_#2e9d5755]`} onClick={() => stop(true)}>
             <svg viewBox="0 0 24 24" className="w-[30px] h-[30px] fill-none stroke-white stroke-[2.6] [stroke-linecap:round] [stroke-linejoin:round]"><path d="M12 19V5M5 12l7-7 7 7" /></svg></button>
