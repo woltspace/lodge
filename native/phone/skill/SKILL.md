@@ -55,6 +55,10 @@ buttons: merge it | show me first | wait
   files open in a viewer in the app.
 - An `.html` file under 300,000 bytes is shown as a page card that opens in a sealed viewer. Sending the
   same file name again from the same session in the same chat updates that card.
+- On a computer, beside a chat with you, the app shows your live site. To show the owner a page you're
+  working on, write it on your site and run `push-view /wolt/<you>/site/page.html`: the side goes to that
+  page and reloads whenever you change it. A sent `.html` file is a copy that never changes: send one
+  when the owner needs it on the phone or wants to keep it.
 
 ## Voice
 

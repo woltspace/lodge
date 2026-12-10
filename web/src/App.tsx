@@ -1017,8 +1017,9 @@ export function App() {
     if (s.kind === "page") setPaging(s.id);
   };
   // a wolt's site, drawn one way everywhere: live from the lodge's own address when this page may frame it, else sealed
-  const siteFor = (wolt: string, answer?: (text: string) => void, full?: string) => lodgeBase
-    ? <TrustedSite key={wolt} base={lodgeBase} wolt={wolt} answer={answer} /> : <SiteView key={wolt} wolt={wolt} full={full} answer={answer} />;
+  // `page`: the page of the site to be on (what push-view last showed in the dock), else its front page
+  const siteFor = (wolt: string, answer?: (text: string) => void, full?: string, page?: string) => lodgeBase
+    ? <TrustedSite key={wolt} base={lodgeBase} wolt={wolt} answer={answer} page={page} /> : <SiteView key={wolt} wolt={wolt} full={full} answer={answer} page={page} />;
   const openTerminal = (id: string, wolt: string, from: From) => openHere({ kind: "terminal", wolt, thread: id }, from);
   // Execute native shortcuts without putting a command message into the conversation.
   function runLodgeCommand(action: "new" | "sessions" | "kill" | "apps" | "terminal" | "site", id: string, wolt: string) {
@@ -1186,7 +1187,7 @@ export function App() {
   // the dock: a lodge phone on a wide screen
   if (!loading && wide && !pageTab) return <div className="h-full">{!loading && <Suspense fallback={null}>
     <Dock state={state} ctx={ctx} chats={deskChats} replies={replies} say={sayIn} composer={composerFor} onActive={setThread} bridge={dockRef} overlays={<>{sheets}{voiceUi}{viewer}</>} first={deskTabs.map((c) => c.id)} thread={thread} newChat={() => setStarting(true)} apps={() => setAppsOpen(true)} push={push} toWolt={toWolt} newWith={(w) => draftChat(w, true)} draftHere={(w) => draftChat(w, false, true)} lodgeBase={lodgeBase}
-      site={(w, answer) => siteFor(w, answer)} /></Suspense>}</div>;
+      site={(w, answer, page) => siteFor(w, answer, undefined, page)} /></Suspense>}</div>;
   if (pageTab) return <div className="h-full">{!loading && <PageViewer tab id={pageTab} mark={state.pages?.[pageTab]} ctx={ctx} close={() => window.close()} />}</div>;
   return room;
 }

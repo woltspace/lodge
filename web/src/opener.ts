@@ -88,7 +88,9 @@ export const closeOf = (p: Place): Close => ({
 export function terminalFor(list: Msg[], wolt: string, lodgeBase: string): { link: string; frame: string } {
   const link = chatTerminal(list, wolt) || "";
   let frame = "";
-  try { if (link && lodgeBase && new URL(link).origin === new URL(lodgeBase).origin) frame = link; } catch { /* not framed */ }
+  // framed beside its chat, the terminal comes alone (view=terminal): not the lodge's own page with its bar and view
+  // pane. A lodge that doesn't know view=terminal shows its whole page, as before
+  try { if (link && lodgeBase && new URL(link).origin === new URL(lodgeBase).origin) { const u = new URL(link); u.searchParams.set("view", "terminal"); frame = u.href; } } catch { /* not framed */ }
   return { link, frame };
 }
 

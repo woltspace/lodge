@@ -200,10 +200,13 @@ export function SayAsk({ wolt, words, send, close }: { wolt: string; words: stri
 // anything else they load, reloading as the wolt edits them. Trusted, as the lodge itself shows a wolt's site: what
 // runs there runs as the host does on their lodge. It keeps its own login there and can't take this page anywhere.
 // answer: where words the site offers to send go (SayAsk); the site asks with parent.postMessage({ shellphone: 1, type: "say", text }).
-export function TrustedSite({ base, wolt, answer }: { base: string; wolt: string; answer?: (text: string) => void }) {
+export function TrustedSite({ base, wolt, answer, page }: { base: string; wolt: string; answer?: (text: string) => void; page?: string }) {
   const [n, setN] = useState(0), [say, setSay] = useState("");
   const frame = useRef<HTMLIFrameElement>(null);
-  const url = `${base}/wolt/${encodeURIComponent(wolt)}/site/`;
+  // the site is served live by the lodge, which reloads it by itself when the wolt changes it (livereload); `page` is
+  // the page the wolt last showed with push-view, else its front page
+  const front = `${base}/wolt/${encodeURIComponent(wolt)}/site/`;
+  const url = front + (page && page !== "index.html" ? page.split("/").map(encodeURIComponent).join("/") : "");
   useEffect(() => {
     if (!answer) return;
     const hear = (e: MessageEvent) => { if (frame.current && e.source === frame.current.contentWindow && e.data?.shellphone === 1) { const words = sayOf(e.data); if (words) setSay(words); } };  // only this site's frame
@@ -212,11 +215,11 @@ export function TrustedSite({ base, wolt, answer }: { base: string; wolt: string
   const b = "flex-none h-7 px-2 inline-flex items-center gap-1 rounded-md border-0 bg-transparent font-mono text-caption text-dim cursor-pointer no-underline hover:bg-wash-strong hover:text-ink";
   return <div className="absolute inset-0 flex flex-col bg-paper">
     <div data-site-bar className="flex-none flex items-center gap-1 h-9 pl-3 pr-1.5 border-b border-line bg-panel">
-      <span className="min-w-0 flex-1 truncate font-mono text-caption text-dim">{wolt}'s site · live from your lodge</span>
-      <button type="button" onClick={() => setN(n + 1)} className={b} title="Back to the site's front page, loaded again"><RotateCw size={13} />reload</button>
+      <span className="min-w-0 flex-1 truncate font-mono text-caption text-dim">{wolt}'s site{page && page !== "index.html" ? ` · ${page}` : ""} · live from your lodge</span>
+      <button type="button" onClick={() => setN(n + 1)} className={b} title="Load this page again"><RotateCw size={13} />reload</button>
       <a href={url} target="_blank" rel="noopener noreferrer" className={b} title="In a tab of its own"><ExternalLink size={13} />new tab</a>
     </div>
-    <iframe ref={frame} key={n} src={url} title={`${wolt}'s site`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" className="min-h-0 flex-1 w-full border-0 bg-white" />
+    <iframe ref={frame} key={`${n}:${url}`} src={url} title={`${wolt}'s site`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerPolicy="no-referrer" className="min-h-0 flex-1 w-full border-0 bg-white" />
     <div data-seal-note className="flex-none px-4 py-1.5 border-t border-line text-center font-mono text-label text-dim">Your own wolt's site, shown as your lodge shows it. Blank? Open it in a new tab once, to sign in to your lodge there.</div>
     {say && answer && <SayAsk wolt={wolt} words={say} send={answer} close={() => setSay("")} />}
   </div>;
@@ -226,9 +229,10 @@ export function TrustedSite({ base, wolt, answer }: { base: string; wolt: string
 // any page a wolt sends. It keeps itself fresh while it is on screen, a link to another page of the same site opens that page here,
 // and the whole site, with everything a sealed page can't load, is one tap away in a tab of its own. A button with
 // data-say offers words to send (SayAsk).
-export function SiteView({ wolt, full, answer }: { wolt: string; full?: string; answer?: (text: string) => void }) {
-  const [page, setPage] = useState("index.html"), [html, setHtml] = useState<string | null>(null), [gone, setGone] = useState(false), [ask, setAsk] = useState(""), [say, setSay] = useState("");
+export function SiteView({ wolt, full, answer, page: shown }: { wolt: string; full?: string; answer?: (text: string) => void; page?: string }) {
+  const [page, setPage] = useState(shown || "index.html"), [html, setHtml] = useState<string | null>(null), [gone, setGone] = useState(false), [ask, setAsk] = useState(""), [say, setSay] = useState("");
   const frame = useRef<HTMLIFrameElement>(null), have = useRef<string | null>(null);
+  useEffect(() => { if (shown) setPage(shown); }, [shown]);  // the wolt showed another page (push-view)
   useEffect(() => {
     // one look at a time, and none left over from the page before: an answer that comes late can't redraw what was replaced
     const end = new AbortController(); let busy = false;
