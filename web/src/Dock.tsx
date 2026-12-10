@@ -22,7 +22,7 @@ import type { Msg, State } from "./room";
 import { place as placeOf, terminalFor, type From, type Surface } from "./opener";
 import { setSide, sideOf, useSide } from "./side";
 
-type Data = { state: State; ctx: Ctx; chats: Chat[]; replies: Map<string, Msg[]>; say: (thread: string, text: string) => void; site: (wolt: string, answer?: (text: string) => void) => ReactNode;  // answer: where words its site offers to send go
+type Data = { state: State; ctx: Ctx; chats: Chat[]; replies: Map<string, Msg[]>; say: (thread: string, text: string) => void; site: (wolt: string, answer?: (text: string) => void, page?: string) => ReactNode;  // answer: where words its site offers to send go
   composer: (chat: Chat) => ReactNode;  // the desk's real message box, for one chat
   lodgeBase: string;  // the lodge's own address, when this page may frame it (the room says so, as for a wolt's site): else ""
   toWolt: (wolt: string) => void;  // a wolt picked on the Wolts page: its chat, or a new one with it
@@ -76,16 +76,29 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   const items = [{ key: "site", label: "Site" },
     ...[...new Map(pages.filter((x) => !off.includes(x.id)).map((x) => [x.title || x.id, x])).values()].slice(-6).reverse().map((x) => ({ key: "p:" + x.id, label: x.title || "page" }))];  // one tab per title: a page sent again under the same name takes the earlier one's place
   const [open, setOpen] = useState(() => stored(SIDE_ON, "1") === "1");
-  // a tab that comes back on screen shows what you left it on; with nothing picked yet, the newest page, else the site
+  // a tab that comes back on screen shows what you left it on; with nothing picked yet, the wolt's live site. A page the
+  // wolt sends is a tab of the side and a card in the chat: it comes to the front when you open it, not by itself
   const setAt = (k: string) => setSide(params.thread, { at: k });
-  const here = items.some((t) => t.key === at) ? at : items.find((t) => t.key.startsWith("p:"))?.key || "site";
-  // a page the wolt sends while you are here comes to the front by itself (not the ones that were already there)
-  const known = useRef<Set<string> | null>(null);
+  const here = items.some((t) => t.key === at) ? at : "site";
+  // the page of its site the wolt last showed with push-view, like the old lodge's split view: the site goes to it, and
+  // a new push-view brings the site to the front. Asked while this tab is on screen, of the session the chat talks to now
+  const [shown, setShown] = useState<string | undefined>(undefined);
+  const last = useRef(-1);
   useEffect(() => {
-    const now = new Set(pages.map((x) => x.id));
-    if (known.current) { const fresh = [...now].filter((id) => !known.current!.has(id)).at(-1); if (fresh) { setAt("p:" + fresh); setOpen(true); } }
-    known.current = now;
-  }, [pages.map((x) => x.id).join("|")]);
+    if (!wolt) return;
+    const end = new AbortController(); last.current = -1;
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      fetch(`/api/view?thread=${encodeURIComponent(params.thread)}`, { cache: "no-store", signal: end.signal }).then((r) => r.ok ? r.json() : null).then((d) => {
+        const v = d?.view as { page: string; at: number } | null | undefined;
+        if (end.signal.aborted || !v || v.at === last.current) return;
+        const first = last.current < 0; last.current = v.at; setShown(v.page);
+        if (!first) { setAt("site"); fold(true); }  // the one it showed before you came only sets where the site opens
+      }).catch(() => { /* no lodge to ask: the site stays where it is */ });
+    };
+    look(); const t = window.setInterval(look, 2000);
+    return () => { end.abort(); clearInterval(t); };
+  }, [params.thread, wolt]);
   const split = useRef<SplitviewApi | null>(null);
   const fold = (on: boolean) => { setOpen(on); store(SIDE_ON, on ? "1" : "0"); };
   // what the dock asks this side to show (opener.ts's "side"): brought out, on that tab, a page you had closed back
@@ -131,7 +144,7 @@ function ChatTab({ params, api }: IDockviewPanelProps<{ thread: string }>) {
   const side = !open || !roomy ? <TrayRail wolt={wolt} onOpen={() => fold(true)} /> : <div className="lodge-side flex-1 min-w-0 min-h-0 flex flex-col border-l border-line bg-paper">
     <TrayTabs items={items} at={here} wolt={wolt} site onPick={(k) => setAt(k)} onMin={() => fold(false)} onDrop={(k) => { const title = pages.find((x) => x.id === k.slice(2))?.title; setOff((was) => [...was, ...pages.filter((x) => x.id === k.slice(2) || (!!title && x.title === title)).map((x) => x.id)]); }} />
     <div className="flex-1 min-h-0 relative overflow-hidden [transform:translateZ(0)] [&_[aria-label='Close_the_page']]:hidden">
-      {here === "site" ? d.site(wolt, (text) => d.say(chat.id, text))
+      {here === "site" ? d.site(wolt, (text) => d.say(chat.id, text), shown)
         : here.startsWith("p:") ? <PageViewer key={here} docked bare id={here.slice(2)} mark={d.state.pages?.[here.slice(2)]} ctx={d.ctx} close={() => setAt("site")} /> : null}
     </div>
   </div>;

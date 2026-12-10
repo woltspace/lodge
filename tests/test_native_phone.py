@@ -547,6 +547,41 @@ def test_site_contract_and_status_is_only_what_a_wolt_is_on(door, monkeypatch):
     assert phone.check_status({"now": ""}) is None and phone.check_status("now") is None
 
 
+def test_view_follows_push_view_for_the_chats_own_session_and_site_only(door, monkeypatch):
+    phone, ask = door
+    cookie = log_in(phone, ask)
+    c, _ = new_chat(phone)
+    phone.keep(c["thread"], "softie", session="softie-test-chat-123456")
+    seen, meta = [], {"url": "/wolt/softie/site/plans/live.html", "updated": 1700}
+
+    class Answer(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def lodge(url, timeout=0):
+        seen.append(url)
+        return Answer(json.dumps(meta).encode())
+    monkeypatch.setattr(phone.urllib.request, "urlopen", lodge)
+    path = "/api/view?thread=" + c["thread"]
+    assert ask("GET", path, **OTHER_SITE)[0] == 403
+    assert json.loads(ask("GET", path, Cookie=cookie)[2]) == {"view": {"page": "plans/live.html", "at": 1700}}
+    assert seen[-1].endswith("/current/meta?session=softie-test-chat-123456")
+    meta["url"] = "/wolt/softie/site/"
+    assert phone.wolt_view(c["thread"]) == {"page": "index.html", "at": 1700}
+    # another wolt's site, an app, a way out of the site, or nothing pushed yet: nothing to follow
+    for url, at in (("/wolt/commie/site/x.html", 1), ("http://shop.localhost:7777/", 1), ("/wolt/softie/site/../x.html", 1),
+                    ("/wolt/softie/site/a.png", 1), ("/wolt/softie/site/x.html", 0), (None, 5)):
+        meta.update(url=url, updated=at)
+        assert phone.wolt_view(c["thread"]) is None, url
+    # a chat with no session yet, a group, or a thread that isn't there never asks the lodge
+    seen.clear()
+    d, _ = new_chat(phone)
+    assert phone.wolt_view(d["thread"]) is None and phone.wolt_view("nope") is None and not seen
+    def broken(url, timeout=0): raise OSError("down")
+    monkeypatch.setattr(phone.urllib.request, "urlopen", broken)
+    assert phone.wolt_view(c["thread"]) is None
+
+
 def test_the_index_gets_the_lodge_frame_policy_and_other_sites_no_wrapper(door, monkeypatch):
     phone, ask = door
     cookie = log_in(phone, ask)

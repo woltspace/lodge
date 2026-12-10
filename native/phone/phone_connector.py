@@ -482,6 +482,29 @@ class SiteTags(html.parser.HTMLParser):
     handle_startendtag = handle_starttag
 
 
+def wolt_view(thread):
+    """A lodge phone: what the session a one-wolt chat talks to now last showed with push-view, as a page of that
+    wolt's own site ({"page", "at"}), or None. The lodge keeps it per session (GET /current/meta), the way the old
+    lodge's split view read it. Anything else push-view can show (an app, another wolt's site) is left out here."""
+    c = chat(thread)
+    session = str((c or {}).get("session") or "")
+    if not c or c.get("members") or not session:
+        return None
+    try:
+        with urllib.request.urlopen(LODGE_API + "/current/meta?session=" + urllib.parse.quote(session, safe=""), timeout=2) as r:
+            d = json.load(r)
+        at, path = int(d.get("updated") or 0), urllib.parse.urlsplit(str(d.get("url") or "")).path
+    except Exception:
+        return None
+    lead = f"/wolt/{c['wolt']}/site/"
+    if not at or not path.startswith(lead):
+        return None
+    page = urllib.parse.unquote(path[len(lead):]) or "index.html"
+    if page.endswith("/"):
+        page += "index.html"
+    return {"page": page, "at": at} if SITE_PAGE.fullmatch(page) and page.endswith(".html") else None
+
+
 def wolt_site(wolt, page=""):
     """A lodge phone: one page of a wolt's own site, as its HTML, or None. Read from the host's own lodge each time, and
     drawn by the phone like any page a wolt sends: sealed, so what a wolt wrote there runs with no powers at all,
@@ -2227,6 +2250,8 @@ class Page(http.server.BaseHTTPRequestHandler):
                 if result is None:
                     return self.answer(502, {"error": "the lodge isn't answering"})
                 return self.answer(200, {"apps" if apps else "sessions": result})
+            if url.path == "/api/view":
+                return self.answer(200, {"view": wolt_view(q.get("thread", [""])[0])})
             if url.path == "/api/site":
                 content = wolt_site(q.get("wolt", [""])[0], q.get("page", [""])[0])
                 if content is None:

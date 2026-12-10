@@ -92,7 +92,7 @@ const m = (wolt, session, terminal) => ({ wolt, meta: session ? { session } : {}
 test('the one terminal rule: the current session\'s https link, framed only at the lodge\'s own address', () => {
   const old = 'https://lodge.example/tui?session=old', cur = 'https://lodge.example/tui?session=new';
   const list = [m('w', 'old', old), m('w', 'new', cur)];
-  assert.deepEqual(terminalFor(list, 'w', 'https://lodge.example'), { link: cur, frame: cur });
+  assert.deepEqual(terminalFor(list, 'w', 'https://lodge.example'), { link: cur, frame: cur + '&view=terminal' });
   assert.deepEqual(terminalFor(list, 'w', 'https://elsewhere.example'), { link: cur, frame: '' });
   assert.deepEqual(terminalFor(list, 'w', ''), { link: cur, frame: '' });
   // the chat moved to a session with no link yet: the old session's link is not offered
