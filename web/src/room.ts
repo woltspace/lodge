@@ -128,13 +128,13 @@ export function useRoom() {
     // a change made from this page (a hat, say) asks the room right away instead of waiting for the next slow poll
     window.addEventListener("room:refresh", kick); const off = () => { off0(); window.removeEventListener("room:refresh", kick); };
     const shown = () => { if (document.visibilityState === "visible") kick(); };
-    if (relayRoom) document.addEventListener("visibilitychange", shown);
+    document.addEventListener("visibilitychange", shown);  // back on screen: ask now, not at the next poll
     async function poll() {
       if (needsName()) { timer = window.setTimeout(poll, 500); return; }
       busy = true;  // a guest picks a name first; until then the room has nothing for them
       try {
         const url = `/api/state?after=${after.current}&rx=${rx.current}${document.visibilityState === "visible" ? "&here=1" : ""}`;
-        const r = await (relayRoom ? call(url) : fetch(url, { cache: "no-store" }));
+        const r = await (relayRoom ? call(url) : fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) })  /* a check the phone froze mid-way gives up, so the next one runs */);
         if (r.status === 403) { busy = false; waiting.splice(0).forEach((f) => f()); setError("You're not on this room's list."); return; }
         const s = (await r.json()) as State & { messages: Msg[]; news?: boolean; rx?: number };
         pushes = !!relayRoom && s.news === true;  // an older host never sends news: keep asking every 2 s

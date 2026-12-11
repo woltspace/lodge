@@ -785,24 +785,37 @@ def lodge_apps():
     return sorted(out, key=lambda a: (not a["running"], a["name"]))
 
 
-def wolt_statuses():
+_status_refreshing = threading.Lock()
+
+
+def _refresh_statuses():
+    """Fetch every wolt's status.json once, then keep it for 60 s. Runs in its own thread, one at a time."""
     global _status_cache
-    now = time.monotonic()
-    if now < _status_cache[0]:
-        return _status_cache[1]
-    statuses = {}
-    for item in wolts():
-        wolt = item["wolt"]
-        got = site_get(wolt, "status.json", {"application/json", "text/plain"}, 20_000, time.monotonic() + 2)
-        if got:
-            try:
-                status = check_status(json.loads(got[0]))
-            except (ValueError, UnicodeError):
-                continue
-            if status:
-                statuses[wolt] = status
-    _status_cache = (now + 20, statuses)
-    return statuses
+    try:
+        statuses = {}
+        for item in wolts():
+            wolt = item["wolt"]
+            got = site_get(wolt, "status.json", {"application/json", "text/plain"}, 20_000, time.monotonic() + 2)
+            if got:
+                try:
+                    status = check_status(json.loads(got[0]))
+                except (ValueError, UnicodeError):
+                    continue
+                if status:
+                    statuses[wolt] = status
+        _status_cache = (time.monotonic() + 60, statuses)
+    except Exception:
+        log.exception("wolt statuses refresh failed")
+        _status_cache = (time.monotonic() + 60, _status_cache[1])
+    finally:
+        _status_refreshing.release()
+
+
+def wolt_statuses():
+    """What each wolt's status.json says. Never waits: a stale answer starts one refresh in the background."""
+    if time.monotonic() >= _status_cache[0] and _status_refreshing.acquire(blocking=False):
+        threading.Thread(target=_refresh_statuses, daemon=True).start()
+    return _status_cache[1]
 
 
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀", "✅", "🔥")

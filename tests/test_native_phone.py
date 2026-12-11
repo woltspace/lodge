@@ -527,6 +527,35 @@ def test_retry_saves_outside_chat_lock_and_removes_unused_copy(door, monkeypatch
     assert len(list((phone.DATA / "uploads").iterdir())) == 1
 
 
+def statuses_fetched(phone):
+    """Start a status refresh and wait for it, as the page sees it on its next check."""
+    phone.wolt_statuses()
+    assert phone._status_refreshing.acquire(timeout=5)
+    phone._status_refreshing.release()
+
+
+def test_wolt_statuses_never_wait_for_a_slow_site(phone, monkeypatch):
+    gate, calls = threading.Event(), []
+    def slow(wolt, page, *args):
+        calls.append(wolt)
+        gate.wait(5)  # a wolt site that takes its time
+        return (json.dumps({"now": "on " + wolt}).encode(), "application/json")
+    monkeypatch.setattr(phone, "site_get", slow)
+    started = time.monotonic()
+    for _ in range(5):
+        assert phone.wolt_statuses() == {}  # nothing known yet, and nobody waits for it
+    assert time.monotonic() - started < 0.5
+    while not calls:
+        time.sleep(0.01)
+    assert calls == ["softie"]  # one refresh at a time: the other four asks started nothing
+    gate.set()
+    assert phone._status_refreshing.acquire(timeout=5)
+    phone._status_refreshing.release()
+    assert calls == ["softie", "commie"]
+    assert phone.wolt_statuses() == {"softie": {"now": "on softie"}, "commie": {"now": "on commie"}}
+    assert calls == ["softie", "commie"]  # fresh for 60 s: no new fetch
+
+
 def test_site_contract_and_status_is_only_what_a_wolt_is_on(door, monkeypatch):
     phone, ask = door
     status = {"now": "  on the plan  ", "waiting": [{"ask": "Ship it?", "choices": ["Yes"]}], "next": ["tests"], "live": ["v1"], "board": "board.html"}
@@ -540,6 +569,7 @@ def test_site_contract_and_status_is_only_what_a_wolt_is_on(door, monkeypatch):
     assert ask("GET", path.replace("softie", "unknown"), Cookie=cookie)[0] == 404
     assert ask("GET", "/api/site?wolt=softie&page=../x.html", Cookie=cookie)[0] == 404
     # the status board is gone: only what the wolt says it is on reaches the page, and there is no board or history to ask for
+    statuses_fetched(phone)
     assert phone.state(0)["status"] == {"softie": {"now": "on the plan"}}
     for gone in ("/api/board?wolt=softie", "/api/status/history?wolt=softie"):
         assert ask("GET", gone, Cookie=cookie)[0] == 404
