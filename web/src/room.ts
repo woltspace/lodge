@@ -81,6 +81,7 @@ export const sendText = (text: string, thread?: string) =>
 // (faces, chats, the last messages) while it asks the room for what's new. A shared room never does: whoever opens
 // it next on this browser could be someone else.
 const SNAP = "lodge-snapshot", SNAP_MSGS = 150;
+const FULL = 500;  // the most messages the room puts in one answer
 function snapshot(): { state: State; msgs: Msg[] } | null {
   if (relayRoom) return null;
   try { const d = JSON.parse(localStorage.getItem(SNAP) || "null"); return d?.state?.lodge ? d : null; } catch { return null; }
@@ -156,6 +157,9 @@ export function useRoom() {
           for (const f of m.files || []) if (!/^(\/|https?:)/.test(f.url)) f.url = "/" + f.url;  // the room gives addresses relative to its root
         }
         for (const m of messages) after.current = Math.max(after.current, m.n);
+        // the room hands over at most FULL messages an answer, oldest first: a full answer means more are waiting, so ask
+        // again at once. Waiting for the next poll made a freshly opened page take 2 s per 500 messages to reach today.
+        if (messages.length >= FULL) again = true;
         if (messages.length) {
           setMsgs((old) => {
             // the room's copy of a voice note replaces the one shown while sending, keeping the recording already loaded
